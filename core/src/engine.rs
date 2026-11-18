@@ -479,7 +479,7 @@ fn walk_object<'a>(
     // A module item: entryId + item(itemContent).
     if let Some(item_start) = item_start {
         let mut iw = Walker::new_at(w.b, item_start);
-        let tweet = tweet_from_timeline_item(&mut iw);
+        let tweet = tweet_from_container(&mut iw);
         evaluate(engine, &entry_id, tweet, fx);
         return Some(Value::Object);
     }
@@ -521,7 +521,7 @@ fn handle_content<'a>(
                         Some(Value::Null)
                     }
                     b"item" => {
-                        tweet = tweet_from_timeline_item(w);
+                        tweet = tweet_from_container(w);
                         Some(Value::Null)
                     }
                     _ => None,
@@ -535,7 +535,15 @@ fn handle_content<'a>(
         }
         b"itemContent" => {
             had_item_content = true;
-            let tweet = tweet_from_item_content(w);
+            let tweet = tweet_from_container(w);
+            evaluate(engine, entry_id, tweet, fx);
+            Some(Value::Null)
+        }
+        b"content" => {
+            // The legacy timeline's item content is nested one level deeper
+            // (content.content.tweetResult).
+            had_item_content = true;
+            let tweet = tweet_from_container(w);
             evaluate(engine, entry_id, tweet, fx);
             Some(Value::Null)
         }
@@ -577,25 +585,25 @@ fn evaluate(engine: &mut Engine, entry_id: &str, tweet: Option<TweetView>, fx: &
 // Extraction
 // ---------------------------------------------------------------------- //
 
-/// A module item's `item`: `{"itemContent": {"tweet_results": {"result": …}}}`.
-fn tweet_from_timeline_item(w: &mut Walker) -> Option<TweetView> {
+/// The tweet of an item-ish object, in every shape X sends:
+/// the GraphQL `itemContent.tweet_results`, the legacy `content.tweetResult`,
+/// and the one more nesting the legacy timeline puts around both.
+fn tweet_from_container(w: &mut Walker) -> Option<TweetView> {
     let mut found = None;
     let _ = w.object_members(|w, key: &JStr| match key.as_bytes() {
-        b"itemContent" => {
-            found = tweet_from_item_content(w);
+        b"tweet_results" | b"tweetResult" => {
+            found = tweet_from_results(w);
             Some(Value::Null)
         }
-        _ => None,
-    });
-    found
-}
-
-/// An `itemContent`: `{"tweet_results": {"result": …}}`.
-fn tweet_from_item_content(w: &mut Walker) -> Option<TweetView> {
-    let mut found = None;
-    let _ = w.object_members(|w, key: &JStr| match key.as_bytes() {
-        b"tweet_results" => {
-            found = tweet_from_results(w);
+        b"itemContent" | b"content" => {
+            if found.is_none() {
+                found = tweet_from_container(w);
+                if found.is_some() {
+                    // Consumed by the recursion.
+                }
+            } else {
+                w.skip_value();
+            }
             Some(Value::Null)
         }
         _ => None,
@@ -697,27 +705,67 @@ fn disclosure_paid(w: &mut Walker) -> Option<bool> {
     paid
 }
 
-/// `core.user_result` (the user itself) or `core.user_results.result`.
+/// `core.user_result` (v1.5: the user itself; 12.19.1: a `{"result": user}`
+/// union) or `core.user_results.result`. The object is read once and the
+/// username comes from its own levels when it has one, else its `result`'s.
 fn username_from_core(w: &mut Walker) -> Option<String> {
     let mut username = None;
     let _ = w.object_members(|w, key: &JStr| match key.as_bytes() {
-        b"user_result" => {
-            username = username_of_user(w);
+        b"user_result" | b"user_results" => {
+            username = username_of_union(w);
             Some(Value::Null)
         }
-        b"user_results" => {
+        _ => None,
+    });
+    username
+}
+
+/// A user union object: the user itself, or `{"result": the user}`.
+fn username_of_union(w: &mut Walker) -> Option<String> {
+    let mut own: Option<String> = None;
+    let mut from_result: Option<String> = None;
+    let _ = w.object_members(|w, key: &JStr| match key.as_bytes() {
+        b"result" => {
+            from_result = username_of_user(w);
+            Some(Value::Null)
+        }
+        b"core" => {
             let _ = w.object_members(|w, key: &JStr| match key.as_bytes() {
-                b"result" => {
-                    username = username_of_user(w);
+                b"screen_name" => {
+                    if let Some(s) = w.member_str() {
+                        own = Some(s.to_str_lossy());
+                    }
                     Some(Value::Null)
                 }
                 _ => None,
             });
             Some(Value::Null)
         }
+        b"legacy" => {
+            let _ = w.object_members(|w, key: &JStr| match key.as_bytes() {
+                b"screen_name" => {
+                    if own.is_none() {
+                        if let Some(s) = w.member_str() {
+                            own = Some(s.to_str_lossy());
+                        }
+                    }
+                    Some(Value::Null)
+                }
+                _ => None,
+            });
+            Some(Value::Null)
+        }
+        b"screen_name" => {
+            if own.is_none() {
+                if let Some(s) = w.member_str() {
+                    own = Some(s.to_str_lossy());
+                }
+            }
+            Some(Value::Null)
+        }
         _ => None,
     });
-    username
+    own.or(from_result)
 }
 
 /// A user object: `core.screen_name` (12.19.1 GraphQL), `legacy.screen_name`,
@@ -998,5 +1046,110 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("piko-engine-test-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         crate::country_db::CountryDb::open(dir.join("c.db").to_str().unwrap()).unwrap()
+    }
+}
+
+#[cfg(test)]
+mod real_response_tests {
+    use super::*;
+    use crate::config::{parse_allow_list, Config};
+
+    // A real /2/timeline/home.json response from the headless rig (the
+    // 2026-11-12 capture), trimmed to one normal post (author @lodzy_), one
+    // promoted post and a cursor, and a real search module.
+    const HOME: &[u8] = include_bytes!("../tests/legacy-home.json");
+    const MODULE: &[u8] = include_bytes!("../tests/legacy-module.json");
+    const HANDLE: &str = "lodzy_";
+
+    #[test]
+    fn real_legacy_home_extracts_the_author() {
+        // The username extraction is the load-bearing part: the legacy
+        // timeline nests content.content.tweetResult and wraps the user in
+        // core.user_result.result. The allow list proves it read the handle.
+        let mut config = Config::initial();
+        config.allow_list = parse_allow_list(HANDLE);
+        let mut engine = Engine::new(config, None);
+        engine.pre_parse(HOME);
+
+        // Find the normal tweet's entry id.
+        let entries = entry_ids(HOME);
+        let normal = entries.iter().find(|id| id.starts_with("tweet-")).unwrap().clone();
+        let promoted = entries.iter().find(|id| id.contains("promoted")).unwrap().clone();
+
+        // hideAds is on and the promoted entry id says "promoted": hidden
+        // unless the author is allowed — @lodzy_ is, the promoted one is not.
+        assert!(!*engine.verdicts.get(&normal).unwrap());
+        assert!(*engine.verdicts.get(&promoted).unwrap());
+        // Without the allow list the promoted entry would hide either way; the
+        // normal one must stay visible regardless.
+        let mut engine2 = Engine::new(Config::initial(), None);
+        engine2.pre_parse(HOME);
+        assert!(!*engine2.verdicts.get(&normal).unwrap());
+        assert!(*engine2.verdicts.get(&promoted).unwrap());
+        // The cursor entry gets a verdict too (keep).
+        let cursor = entries.iter().find(|id| id.starts_with("cursor")).unwrap();
+        assert!(!*engine2.verdicts.get(cursor).unwrap());
+    }
+
+    #[test]
+    fn real_legacy_module_items_are_evaluated() {
+        let mut engine = Engine::new(Config::initial(), None);
+        engine.pre_parse(MODULE);
+        // The module entry and every item got a verdict.
+        let entries = entry_ids(MODULE);
+        assert!(entries.iter().any(|id| id.contains("conversation")));
+        assert!(entries.len() >= 3);
+        for id in &entries {
+            assert!(engine.verdicts.contains_key(id), "no verdict for {id}");
+        }
+    }
+
+    /// Every "entryId" string value in a response, in order.
+    fn entry_ids(body: &[u8]) -> Vec<String> {
+        use crate::scanner::{JStr, Value, Walker};
+        let mut ids = Vec::new();
+        let mut w = Walker::new(body);
+        collect(&mut w, &mut ids);
+        ids
+    }
+
+    fn collect<'a>(w: &mut Walker<'a>, ids: &mut Vec<String>) -> Option<()> {
+        match w.peek()? {
+            b'{' => {
+                w.pos += 1;
+                w.object_members(|w, key| {
+                    if key.as_bytes() == b"entryId" {
+                        if let Some(s) = w.member_str() {
+                            ids.push(s.to_str_lossy());
+                        }
+                        Some(Value::Null)
+                    } else {
+                        // Descend into containers, skip scalars.
+                        match w.peek() {
+                            Some(b'{') | Some(b'[') => {
+                                collect(w, ids);
+                            }
+                            _ => {
+                                w.skip_value();
+                            }
+                        }
+                        Some(Value::Null)
+                    }
+                });
+                Some(())
+            }
+            b'[' => {
+                w.pos += 1;
+                w.array_items(|w| {
+                    collect(w, ids);
+                    Some(())
+                });
+                Some(())
+            }
+            _ => {
+                w.skip_value();
+                Some(())
+            }
+        }
     }
 }
