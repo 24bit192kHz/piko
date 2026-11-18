@@ -19,6 +19,13 @@ fn core() -> &'static RwLock<Engine> {
     CORE.get_or_init(|| RwLock::new(Engine::new(Config::initial(), None)))
 }
 
+/// Runs a JNI call's body; a panic (a bug, or a response shape nobody expected) is
+/// caught here and the call answers `default` (the Java path then decides), so it
+/// can never unwind into the VM or take the app down.
+fn guard<T, F: FnOnce() -> T + std::panic::UnwindSafe>(default: T, f: F) -> T {
+    std::panic::catch_unwind(f).unwrap_or(default)
+}
+
 fn take_string<'a>(env: &mut JNIEnv<'a>, s: JString<'a>) -> Option<String> {
     env.get_string(&s).ok().map(|j| j.to_string_lossy().into_owned())
 }
@@ -103,12 +110,14 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nInit<'lo
     _class: JClass<'local>,
     db_path: JString<'local>,
 ) {
-    let Some(path) = take_string(&mut env, db_path) else { return };
-    let Ok(db) = CountryDb::open(&path) else { return };
-    let mut engine = core().write().unwrap();
-    if engine.db.is_none() {
-        engine.db = Some(db);
-    }
+    guard((), std::panic::AssertUnwindSafe(move || {
+        let Some(path) = take_string(&mut env, db_path) else { return };
+        let Ok(db) = CountryDb::open(&path) else { return };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        if engine.db.is_none() {
+            engine.db = Some(db);
+        }
+    }))
 }
 
 /// A new settings snapshot from the Java side.
@@ -118,9 +127,11 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nUpdateCo
     _class: JClass<'local>,
     json: JString<'local>,
 ) {
-    let Some(json) = take_string(&mut env, json) else { return };
-    let mut engine = core().write().unwrap();
-    engine.config = engine.config.overlay(json.as_bytes());
+    guard((), std::panic::AssertUnwindSafe(move || {
+        let Some(json) = take_string(&mut env, json) else { return };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        engine.config = engine.config.overlay(json.as_bytes());
+    }))
 }
 
 /// One pass over a raw response. Returns the side-effect JSON as bytes, or
@@ -130,32 +141,35 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nPreParse
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     body: JByteArray<'local>,
+    length: jint,
 ) -> jbyteArray {
-    // A direct view of the body while the pass runs (no JNI calls inside).
-    let elements = match unsafe { env.get_array_elements(&body, jni::objects::ReleaseMode::CopyBack) } {
-        Ok(elements) => elements,
-        Err(_) => return std::ptr::null_mut(),
-    };
-    let bytes: &[u8] = unsafe {
-        std::slice::from_raw_parts(elements.as_ptr() as *const u8, elements.len())
-    };
-    let result: Option<Vec<u8>> = {
-        let mut engine = core().write().unwrap();
-        let fx = engine.pre_parse(bytes);
-        drop(elements);
-        if fx.logs.is_empty() && fx.lookups.is_empty() {
-            None
-        } else {
-            Some(side_effects_json(&fx).into_bytes())
+    guard(std::ptr::null_mut(), std::panic::AssertUnwindSafe(move || {
+        // A direct view of the body while the pass runs (no JNI calls inside).
+        let elements = match unsafe { env.get_array_elements(&body, jni::objects::ReleaseMode::NoCopyBack) } {
+            Ok(elements) => elements,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let bytes: &[u8] = unsafe {
+            std::slice::from_raw_parts(elements.as_ptr() as *const u8, (length.max(0) as usize).min(elements.len()))
+        };
+        let result: Option<Vec<u8>> = {
+            let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+            let fx = engine.pre_parse(bytes);
+            drop(elements);
+            if fx.logs.is_empty() && fx.lookups.is_empty() {
+                None
+            } else {
+                Some(side_effects_json(&fx).into_bytes())
+            }
+        };
+        match result {
+            Some(json) => match env.byte_array_from_slice(&json) {
+                Ok(arr) => arr.into_raw(),
+                Err(_) => std::ptr::null_mut(),
+            },
+            None => std::ptr::null_mut(),
         }
-    };
-    match result {
-        Some(json) => match env.byte_array_from_slice(&json) {
-            Ok(arr) => arr.into_raw(),
-            Err(_) => std::ptr::null_mut(),
-        },
-        None => std::ptr::null_mut(),
-    }
+    }))
 }
 
 /// 0 = keep the entry, 1 = hide it, 2 = no verdict (the Java path decides).
@@ -165,13 +179,15 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nVerdict<
     _class: JClass<'local>,
     entry_id: JString<'local>,
 ) -> jint {
-    let Some(id) = take_string(&mut env, entry_id) else { return 2 };
-    let engine = core().read().unwrap();
-    match engine.verdicts.get(&id) {
-        Some(false) => 0,
-        Some(true) => 1,
-        None => 2,
-    }
+    guard(2, std::panic::AssertUnwindSafe(move || {
+        let Some(id) = take_string(&mut env, entry_id) else { return 2 };
+        let engine = core().read().unwrap_or_else(|e| e.into_inner());
+        match engine.verdicts.get(&id) {
+            Some(false) => 0,
+            Some(true) => 1,
+            None => 2,
+        }
+    }))
 }
 
 /// The country hide reason for a handle: null when the author is not blocked,
@@ -183,15 +199,17 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nCountryH
     _class: JClass<'local>,
     handle: JString<'local>,
 ) -> jstring {
-    let Some(handle) = take_string(&mut env, handle) else { return std::ptr::null_mut() };
-    let mut engine = core().write().unwrap();
-    match engine.country_decision(Some(&handle)) {
-        CountryDecision::Hide(reason) => {
-            give_string(&mut env, &reason).unwrap_or(std::ptr::null_mut())
+    guard(std::ptr::null_mut(), std::panic::AssertUnwindSafe(move || {
+        let Some(handle) = take_string(&mut env, handle) else { return std::ptr::null_mut() };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        match engine.country_decision(Some(&handle)) {
+            CountryDecision::Hide(reason) => {
+                give_string(&mut env, &reason).unwrap_or(std::ptr::null_mut())
+            }
+            CountryDecision::Keep => std::ptr::null_mut(),
+            CountryDecision::Unknown => give_string(&mut env, "").unwrap_or(std::ptr::null_mut()),
         }
-        CountryDecision::Keep => std::ptr::null_mut(),
-        CountryDecision::Unknown => give_string(&mut env, "").unwrap_or(std::ptr::null_mut()),
-    }
+    }))
 }
 
 /// The known country of a handle (for the flag decoration), or null.
@@ -201,13 +219,15 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nCountryO
     _class: JClass<'local>,
     handle: JString<'local>,
 ) -> jstring {
-    let Some(handle) = take_string(&mut env, handle) else { return std::ptr::null_mut() };
-    let mut engine = core().write().unwrap();
-    let country = engine.db.as_mut().and_then(|db| db.country(&handle));
-    match country {
-        Some(c) => give_string(&mut env, &c).unwrap_or(std::ptr::null_mut()),
-        None => std::ptr::null_mut(),
-    }
+    guard(std::ptr::null_mut(), std::panic::AssertUnwindSafe(move || {
+        let Some(handle) = take_string(&mut env, handle) else { return std::ptr::null_mut() };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        let country = engine.db.as_mut().and_then(|db| db.country(&handle));
+        match country {
+            Some(c) => give_string(&mut env, &c).unwrap_or(std::ptr::null_mut()),
+            None => std::ptr::null_mut(),
+        }
+    }))
 }
 
 /// The flag emoji for a country name (or the EU flag for a European region).
@@ -217,12 +237,14 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nFlagFor<
     _class: JClass<'local>,
     country: JString<'local>,
 ) -> jstring {
-    let Some(country) = take_string(&mut env, country) else { return std::ptr::null_mut() };
-    let mut engine = core().write().unwrap();
-    match engine.countries.flag_for(&country) {
-        Some(f) => give_string(&mut env, &f).unwrap_or(std::ptr::null_mut()),
-        None => std::ptr::null_mut(),
-    }
+    guard(std::ptr::null_mut(), std::panic::AssertUnwindSafe(move || {
+        let Some(country) = take_string(&mut env, country) else { return std::ptr::null_mut() };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        match engine.countries.flag_for(&country) {
+            Some(f) => give_string(&mut env, &f).unwrap_or(std::ptr::null_mut()),
+            None => std::ptr::null_mut(),
+        }
+    }))
 }
 
 /// The region kind for an account that hides its country, or null.
@@ -232,12 +254,14 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nRegionKi
     _class: JClass<'local>,
     country: JString<'local>,
 ) -> jstring {
-    let Some(country) = take_string(&mut env, country) else { return std::ptr::null_mut() };
-    let mut engine = core().write().unwrap();
-    match engine.countries.region_kind(&country) {
-        Some(k) => give_string(&mut env, &k).unwrap_or(std::ptr::null_mut()),
-        None => std::ptr::null_mut(),
-    }
+    guard(std::ptr::null_mut(), std::panic::AssertUnwindSafe(move || {
+        let Some(country) = take_string(&mut env, country) else { return std::ptr::null_mut() };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        match engine.countries.region_kind(&country) {
+            Some(k) => give_string(&mut env, &k).unwrap_or(std::ptr::null_mut()),
+            None => std::ptr::null_mut(),
+        }
+    }))
 }
 
 // --- CountryStore facade (the Java class keeps its exact public API) --- //
@@ -252,13 +276,15 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStorePut
     country: JString<'local>,
     accurate: jni::sys::jboolean,
 ) -> jni::sys::jboolean {
-    let Some(handle) = take_string(&mut env, handle) else { return 0 };
-    let country = take_string(&mut env, country);
-    let mut engine = core().write().unwrap();
-    match engine.db.as_mut() {
-        Some(db) => db.put_from_x(&handle, country.as_deref(), accurate != 0) as jni::sys::jboolean,
-        None => 0,
-    }
+    guard(0, std::panic::AssertUnwindSafe(move || {
+        let Some(handle) = take_string(&mut env, handle) else { return 0 };
+        let country = take_string(&mut env, country);
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        match engine.db.as_mut() {
+            Some(db) => db.put_from_x(&handle, country.as_deref(), accurate != 0) as jni::sys::jboolean,
+            None => 0,
+        }
+    }))
 }
 
 /// `CountryStore.putFromCloud`: the shared cache's answer.
@@ -270,15 +296,17 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStorePut
     country: JString<'local>,
     accurate: jni::sys::jboolean,
 ) -> jni::sys::jboolean {
-    let Some(handle) = take_string(&mut env, handle) else { return 0 };
-    let country = take_string(&mut env, country);
-    let mut engine = core().write().unwrap();
-    match engine.db.as_mut() {
-        Some(db) => {
-            db.put_from_cloud(&handle, country.as_deref(), accurate != 0) as jni::sys::jboolean
+    guard(0, std::panic::AssertUnwindSafe(move || {
+        let Some(handle) = take_string(&mut env, handle) else { return 0 };
+        let country = take_string(&mut env, country);
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        match engine.db.as_mut() {
+            Some(db) => {
+                db.put_from_cloud(&handle, country.as_deref(), accurate != 0) as jni::sys::jboolean
+            }
+            None => 0,
         }
-        None => 0,
-    }
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -287,11 +315,13 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreMar
     _class: JClass<'local>,
     handle: JString<'local>,
 ) {
-    let Some(handle) = take_string(&mut env, handle) else { return };
-    let mut engine = core().write().unwrap();
-    if let Some(db) = engine.db.as_mut() {
-        db.mark_x_asked(&handle);
-    }
+    guard((), std::panic::AssertUnwindSafe(move || {
+        let Some(handle) = take_string(&mut env, handle) else { return };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        if let Some(db) = engine.db.as_mut() {
+            db.mark_x_asked(&handle);
+        }
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -301,12 +331,14 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreMar
     handle: JString<'local>,
     country: JString<'local>,
 ) {
-    let Some(handle) = take_string(&mut env, handle) else { return };
-    let country = take_string(&mut env, country).unwrap_or_default();
-    let mut engine = core().write().unwrap();
-    if let Some(db) = engine.db.as_mut() {
-        db.mark_contributed(&handle, &country);
-    }
+    guard((), std::panic::AssertUnwindSafe(move || {
+        let Some(handle) = take_string(&mut env, handle) else { return };
+        let country = take_string(&mut env, country).unwrap_or_default();
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        if let Some(db) = engine.db.as_mut() {
+            db.mark_contributed(&handle, &country);
+        }
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -316,12 +348,14 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreNee
     handle: JString<'local>,
     now: jlong,
 ) -> jni::sys::jboolean {
-    let Some(handle) = take_string(&mut env, handle) else { return 0 };
-    let mut engine = core().write().unwrap();
-    match engine.db.as_mut() {
-        Some(db) => db.needs_cloud(&handle, now) as jni::sys::jboolean,
-        None => 0,
-    }
+    guard(0, std::panic::AssertUnwindSafe(move || {
+        let Some(handle) = take_string(&mut env, handle) else { return 0 };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        match engine.db.as_mut() {
+            Some(db) => db.needs_cloud(&handle, now) as jni::sys::jboolean,
+            None => 0,
+        }
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -331,12 +365,14 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreNee
     handle: JString<'local>,
     now: jlong,
 ) -> jni::sys::jboolean {
-    let Some(handle) = take_string(&mut env, handle) else { return 0 };
-    let mut engine = core().write().unwrap();
-    match engine.db.as_mut() {
-        Some(db) => db.needs_x(&handle, now) as jni::sys::jboolean,
-        None => 0,
-    }
+    guard(0, std::panic::AssertUnwindSafe(move || {
+        let Some(handle) = take_string(&mut env, handle) else { return 0 };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        match engine.db.as_mut() {
+            Some(db) => db.needs_x(&handle, now) as jni::sys::jboolean,
+            None => 0,
+        }
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -344,8 +380,10 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreCou
     _env: JNIEnv,
     _class: JClass,
 ) -> jint {
-    let engine = core().read().unwrap();
-    engine.db.as_ref().map(|db| db.count()).unwrap_or(0)
+    guard(0, std::panic::AssertUnwindSafe(move || {
+        let engine = core().read().unwrap_or_else(|e| e.into_inner());
+        engine.db.as_ref().map(|db| db.count()).unwrap_or(0)
+    }))
 }
 
 /// `CountryStore.get`: the record as JSON
@@ -357,34 +395,36 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreGet
     _class: JClass<'local>,
     handle: JString<'local>,
 ) -> jstring {
-    let Some(handle) = take_string(&mut env, handle) else { return std::ptr::null_mut() };
-    let mut engine = core().write().unwrap();
-    let Some(rec) = engine.db.as_mut().and_then(|db| db.get(&handle)) else {
-        return std::ptr::null_mut();
-    };
-    let mut out = String::with_capacity(96);
-    out.push_str("{\"co\":");
-    json_opt(&rec.country, &mut out);
-    out.push_str(",\"src\":");
-    json_opt(&rec.source, &mut out);
-    out.push_str(",\"acc\":");
-    out.push_str(&(rec.accurate as u8).to_string());
-    out.push(',');
-    out.push_str("\"cq\":");
-    out.push_str(&rec.cloud_asked_at.to_string());
-    out.push(',');
-    out.push_str("\"xq\":");
-    out.push_str(&rec.x_asked_at.to_string());
-    out.push(',');
-    out.push_str("\"xa\":");
-    out.push_str(&rec.x_answered_at.to_string());
-    out.push(',');
-    out.push_str("\"ct\":");
-    out.push_str(&rec.contributed_at.to_string());
-    out.push_str(",\"cco\":");
-    json_opt(&rec.contributed_country, &mut out);
-    out.push('}');
-    give_string(&mut env, &out).unwrap_or(std::ptr::null_mut())
+    guard(std::ptr::null_mut(), std::panic::AssertUnwindSafe(move || {
+        let Some(handle) = take_string(&mut env, handle) else { return std::ptr::null_mut() };
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        let Some(rec) = engine.db.as_mut().and_then(|db| db.get(&handle)) else {
+            return std::ptr::null_mut();
+        };
+        let mut out = String::with_capacity(96);
+        out.push_str("{\"co\":");
+        json_opt(&rec.country, &mut out);
+        out.push_str(",\"src\":");
+        json_opt(&rec.source, &mut out);
+        out.push_str(",\"acc\":");
+        out.push_str(&(rec.accurate as u8).to_string());
+        out.push(',');
+        out.push_str("\"cq\":");
+        out.push_str(&rec.cloud_asked_at.to_string());
+        out.push(',');
+        out.push_str("\"xq\":");
+        out.push_str(&rec.x_asked_at.to_string());
+        out.push(',');
+        out.push_str("\"xa\":");
+        out.push_str(&rec.x_answered_at.to_string());
+        out.push(',');
+        out.push_str("\"ct\":");
+        out.push_str(&rec.contributed_at.to_string());
+        out.push_str(",\"cco\":");
+        json_opt(&rec.contributed_country, &mut out);
+        out.push('}');
+        give_string(&mut env, &out).unwrap_or(std::ptr::null_mut())
+    }))
 }
 
 fn json_opt(s: &Option<String>, out: &mut String) {
@@ -399,10 +439,12 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreCle
     _env: JNIEnv,
     _class: JClass,
 ) {
-    let mut engine = core().write().unwrap();
-    if let Some(db) = engine.db.as_mut() {
-        db.clear();
-    }
+    guard((), std::panic::AssertUnwindSafe(move || {
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        if let Some(db) = engine.db.as_mut() {
+            db.clear();
+        }
+    }))
 }
 
 // --- Shared state with the Java fallback path --- //
@@ -413,8 +455,10 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nIsHidden
     _class: JClass,
     id: jlong,
 ) -> jni::sys::jboolean {
-    let mut engine = core().write().unwrap();
-    engine.is_hidden(id) as jni::sys::jboolean
+    guard(0, std::panic::AssertUnwindSafe(move || {
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        engine.is_hidden(id) as jni::sys::jboolean
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -423,8 +467,10 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nQuotedOf
     _class: JClass,
     id: jlong,
 ) -> jlong {
-    let mut engine = core().write().unwrap();
-    engine.quoted_of(id).unwrap_or(0)
+    guard(0, std::panic::AssertUnwindSafe(move || {
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        engine.quoted_of(id).unwrap_or(0)
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -433,8 +479,10 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nRemember
     _class: JClass,
     id: jlong,
 ) {
-    let mut engine = core().write().unwrap();
-    engine.remember_hidden(id);
+    guard((), std::panic::AssertUnwindSafe(move || {
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        engine.remember_hidden(id);
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -444,8 +492,10 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nRemember
     id: jlong,
     quoted_id: jlong,
 ) {
-    let mut engine = core().write().unwrap();
-    engine.remember_quote(id, quoted_id);
+    guard((), std::panic::AssertUnwindSafe(move || {
+        let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
+        engine.remember_quote(id, quoted_id);
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -454,6 +504,8 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nIsQuoteM
     _class: JClass,
     quoted_id: jlong,
 ) -> jni::sys::jboolean {
-    let engine = core().read().unwrap();
-    engine.is_quote_muted(quoted_id) as jni::sys::jboolean
+    guard(0, std::panic::AssertUnwindSafe(move || {
+        let engine = core().read().unwrap_or_else(|e| e.into_inner());
+        engine.is_quote_muted(quoted_id) as jni::sys::jboolean
+    }))
 }

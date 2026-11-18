@@ -38,3 +38,29 @@ gradle → morphe CLI. The core patch writes it into the APK's
 
 The country database is the same `piko_countries.db`, owned by the core;
 `CountryStore` keeps its API and forwards to it.
+
+## Hardening and A/B (2026-11-18)
+
+- Panics can't reach the app: `panic = "unwind"` and every JNI export runs in
+  `catch_unwind` (a panic answers "no verdict", the Java path decides); the
+  engine lock survives a poisoned state. `tests/robust.rs` feeds every fixture
+  cut at 1000 points and with random byte flips: no panic.
+- Only timelines are held in memory: `preParse` peeks the first 4 KiB for
+  `"instructions"` / `"entryId"`; anything else streams through untouched. The
+  body is read into one growable array (no extra copy), and the native side
+  no longer copies it back.
+- A/B in one APK (Waydroid): `adb shell setprop debug.piko.nocore 1` runs the
+  Java path alone; `setprop debug.piko.debug 1` logs `PikoPerf` timings and runs
+  the 1:1 check.
+
+Waydroid (x86_64 host; the arm64 .so runs under translation, Java is JIT'd x86):
+
+| run | cold start | PSS | decision time |
+|---|---|---|---|
+| Rust core | 832 ms | 704 MB | pass 16.6 ms/response (translated) |
+| Java only | 827 ms | 727 MB | 80–104 µs/entry ≈ 2–2.5 ms/response |
+
+0 core diffs over 178 entries, 0 crashes, smoke 21/21. Natively (desktop
+x86_64, `cargo bench`) the pass takes 0.7–1.3 ms per 120–290 KB response, the
+same order as the Java path's 2 ms: the gain is about 1 ms per timeline page,
+off the UI thread. PSS differences are within run-to-run noise (700–780 MB).

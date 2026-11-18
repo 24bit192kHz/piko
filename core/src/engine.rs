@@ -73,7 +73,7 @@ pub struct Engine {
     lookups: HashSet<String>,
 }
 
-const VERDICT_CAP: usize = 100_000;
+const VERDICT_CAP: usize = 20_000;
 const QUOTES_CAP: usize = 20_000;
 const HIDDEN_CAP: usize = 20_000;
 

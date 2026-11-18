@@ -47,7 +47,7 @@ public class TimelineEntry {
         hideTodaysNews = (Pref.hideTodaysNews() && SettingsStatus.hideTodaysNews);
         hideExploreTrends = (Pref.hideExploreTrends() && SettingsStatus.hideExploreItems);
         hideExplorePostsForYou = (Pref.hideExplorePostsForYou() && SettingsStatus.hideExploreItems);
-        CORE_DIFF = boolPref(app.morphe.extension.twitter.settings.Settings.PIKO_DEBUG);
+        CORE_DIFF = app.morphe.extension.twitter.core.PikoCore.PERF;
     }
 
     /** When the debug setting is on, the Rust verdict and the Java path are both
@@ -137,16 +137,21 @@ public class TimelineEntry {
             int verdict = app.morphe.extension.twitter.core.PikoCore.verdict(entryId);
             if (verdict != app.morphe.extension.twitter.core.PikoCore.UNKNOWN) {
                 if (CORE_DIFF) {
+                    long start = System.nanoTime();
                     Object tweet = SponsoredPosts.takeEntryTweet();
                     boolean javaHide = javaDecides(entryId, tweet);
+                    app.morphe.extension.twitter.core.PikoCore.perfJava(System.nanoTime() - start);
                     if ((verdict == app.morphe.extension.twitter.core.PikoCore.HIDE) != javaHide) {
                         PikoUtils.logger("core diff: entry " + entryId + " rust=" + verdict + " java=" + javaHide);
                     }
                 }
                 return verdict == app.morphe.extension.twitter.core.PikoCore.HIDE ? null : jsonTimelineEntry;
             }
+            long start = CORE_DIFF ? System.nanoTime() : 0;
             Object tweet = SponsoredPosts.takeEntryTweet();
-            if (javaDecides(entryId, tweet)) {
+            boolean hide = javaDecides(entryId, tweet);
+            if (CORE_DIFF) app.morphe.extension.twitter.core.PikoCore.perfJava(System.nanoTime() - start);
+            if (hide) {
                 return null;
             }
         } catch (Exception ignored) {
@@ -159,16 +164,21 @@ public class TimelineEntry {
             int verdict = app.morphe.extension.twitter.core.PikoCore.verdict(entryId);
             if (verdict != app.morphe.extension.twitter.core.PikoCore.UNKNOWN) {
                 if (CORE_DIFF) {
+                    long start = System.nanoTime();
                     Object tweet = SponsoredPosts.takeEntryTweet();
                     boolean javaHide = javaDecides(entryId, tweet);
+                    app.morphe.extension.twitter.core.PikoCore.perfJava(System.nanoTime() - start);
                     if ((verdict == app.morphe.extension.twitter.core.PikoCore.HIDE) != javaHide) {
                         PikoUtils.logger("core diff: item " + entryId + " rust=" + verdict + " java=" + javaHide);
                     }
                 }
                 return verdict == app.morphe.extension.twitter.core.PikoCore.HIDE ? null : jsonTimelineModuleItem;
             }
+            long start = CORE_DIFF ? System.nanoTime() : 0;
             Object tweet = SponsoredPosts.takeEntryTweet();
-            if (javaDecides(entryId, tweet)) {
+            boolean hide = javaDecides(entryId, tweet);
+            if (CORE_DIFF) app.morphe.extension.twitter.core.PikoCore.perfJava(System.nanoTime() - start);
+            if (hide) {
                 return null;
             }
         } catch (Exception ignored) {

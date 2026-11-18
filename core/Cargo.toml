@@ -20,7 +20,7 @@ memchr = "2"
 opt-level = 3
 lto = true
 strip = true
-panic = "abort"
+panic = "unwind"
 codegen-units = 1
 
 [dev-dependencies]

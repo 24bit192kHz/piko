@@ -43,6 +43,7 @@ public final class PikoCore {
     private static void init() {
         if (initTried) return;
         initTried = true;
+        if ("1".equals(prop("debug.piko.nocore"))) return; // A/B: the Java path alone
         try {
             System.loadLibrary("piko_core");
             loaded = true;
@@ -174,32 +175,121 @@ public final class PikoCore {
      * verdicts before X parses the response. Returns a replay of the same
      * bytes (the ResponseLogger pattern), so X's own parsing is untouched.
      */
-    public static InputStream preParse(InputStream inputStream) {
+    public static InputStream preParse(InputStream in) {
         init();
-        byte[] body = readAll(inputStream);
-        if (loaded && body != null) {
+        if (!loaded || in == null) return in;
+        // Only a timeline names its entries near the start ("instructions" / "entryId" in the
+        // first bytes, GraphQL and legacy alike). Anything else streams through untouched,
+        // never held in memory; a timeline the peek misses still gets the Java path's verdicts.
+        byte[] buf = new byte[PEEK];
+        int len = 0;
+        try {
+            for (int r; len < PEEK && (r = in.read(buf, len, PEEK - len)) > 0; ) len += r;
+        } catch (Throwable t) {
+            return replay(buf, len, in); // X's own read then meets the same failure
+        }
+        boolean complete = len < PEEK;
+        if (!mentionsEntries(buf, len)) {
+            return complete ? new ByteArrayInputStream(buf, 0, len) : replay(buf, len, in);
+        }
+        if (!complete) {
             try {
-                byte[] effects = nPreParse(body);
-                if (effects != null) applyEffects(effects);
+                buf = java.util.Arrays.copyOf(buf, Math.max(PEEK * 16, len + in.available()));
+                for (int r; (r = in.read(buf, len, buf.length - len)) > 0; ) {
+                    len += r;
+                    if (len == buf.length) buf = java.util.Arrays.copyOf(buf, buf.length * 2);
+                }
             } catch (Throwable t) {
-                PikoUtils.logger(t);
+                return replay(buf, len, in);
             }
         }
-        return body == null ? inputStream : new ByteArrayInputStream(body);
-    }
-
-    private static byte[] readAll(InputStream in) {
         try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream(Math.max(8192, in.available()));
-            byte[] buf = new byte[16384];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            in.close();
-            return out.toByteArray();
+            long start = PERF ? System.nanoTime() : 0;
+            byte[] effects = nPreParse(buf, len);
+            if (PERF) perfPass(System.nanoTime() - start, len);
+            if (effects != null) applyEffects(effects);
         } catch (Throwable t) {
             PikoUtils.logger(t);
+        }
+        return new ByteArrayInputStream(buf, 0, len);
+    }
+
+    private static final int PEEK = 4096;
+    private static final byte[] INSTRUCTIONS = "\"instructions\"".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] ENTRY_ID = "\"entryId\"".getBytes(StandardCharsets.US_ASCII);
+
+    private static boolean mentionsEntries(byte[] b, int len) {
+        return indexOf(b, len, INSTRUCTIONS) >= 0 || indexOf(b, len, ENTRY_ID) >= 0;
+    }
+
+    private static int indexOf(byte[] b, int len, byte[] needle) {
+        outer:
+        for (int i = 0, last = len - needle.length; i <= last; i++) {
+            if (b[i] != needle[0]) continue;
+            for (int k = 1; k < needle.length; k++) if (b[i + k] != needle[k]) continue outer;
+            return i;
+        }
+        return -1;
+    }
+
+    /** The bytes already read, then the rest of the original stream. */
+    private static InputStream replay(byte[] head, int len, InputStream rest) {
+        return new java.io.SequenceInputStream(new ByteArrayInputStream(head, 0, len), rest);
+    }
+
+    // region Timing (piko_debug): the Rust pass per response vs the Java path per entry
+
+    public static final boolean PERF = isDebug();
+
+    /** The debug setting, or (test rigs without the settings screen) {@code adb shell setprop debug.piko.debug 1}. */
+    private static boolean isDebug() {
+        if ("1".equals(prop("debug.piko.debug"))) return true;
+        try {
+            return app.morphe.extension.twitter.Utils.getBooleanPref(Settings.PIKO_DEBUG) == Boolean.TRUE;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static String prop(String key) {
+        try {
+            return (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, key);
+        } catch (Throwable t) {
             return null;
         }
     }
+
+    private static long passNs, passBytes, passCount, javaNs, javaCount, lookupNs, lookupCount;
+
+    private static synchronized void perfPass(long ns, int bytes) {
+        passNs += ns;
+        passBytes += bytes;
+        passCount++;
+        perfLog();
+    }
+
+    /** The Java path's decision time for one entry (measured while CORE_DIFF runs both). */
+    public static synchronized void perfJava(long ns) {
+        javaNs += ns;
+        javaCount++;
+        if (!loaded && javaCount % 20 == 0) perfLog();
+    }
+
+    public static synchronized void perfLookup(long ns) {
+        lookupNs += ns;
+        lookupCount++;
+    }
+
+    private static void perfLog() {
+        android.util.Log.i("PikoPerf", String.format(java.util.Locale.ROOT,
+                "rust pass: %d responses, %.3f ms avg, %d KiB avg | rust lookup: %d, %.1f us avg | java path: %d entries, %.1f us avg, %.3f ms/response",
+                passCount, passCount == 0 ? 0 : passNs / 1e6 / passCount, passCount == 0 ? 0 : passBytes / 1024 / passCount,
+                lookupCount, lookupCount == 0 ? 0 : lookupNs / 1e3 / lookupCount,
+                javaCount, javaCount == 0 ? 0 : javaNs / 1e3 / javaCount,
+                passCount == 0 ? 0 : javaNs / 1e6 / passCount) + " | java ms total " + javaNs / 1000000);
+    }
+
+    // endregion
 
     /** The side effects the Rust pass asks for: hidden-log entries and lookups. */
     private static void applyEffects(byte[] effects) {
@@ -235,7 +325,11 @@ public final class PikoCore {
     /** KEEP, HIDE, or UNKNOWN when the core has no verdict for the entry. */
     public static int verdict(String entryId) {
         if (entryId == null || !loaded) return UNKNOWN;
-        return nVerdict(entryId);
+        if (!PERF) return nVerdict(entryId);
+        long start = System.nanoTime();
+        int v = nVerdict(entryId);
+        perfLookup(System.nanoTime() - start);
+        return v;
     }
 
     // endregion
@@ -368,7 +462,7 @@ public final class PikoCore {
 
     private static native void nUpdateConfig(String json);
 
-    private static native byte[] nPreParse(byte[] body);
+    private static native byte[] nPreParse(byte[] body, int length);
 
     private static native int nVerdict(String entryId);
 
