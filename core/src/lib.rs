@@ -7,10 +7,10 @@
 //! replayed from a cache), the Java side falls back to its own path, so the
 //! app behaves exactly like the original build in every case.
 
-mod config;
+pub mod config;
 mod countries;
 mod country_db;
-mod engine;
+pub mod engine;
 mod lru;
 mod scanner;
 
