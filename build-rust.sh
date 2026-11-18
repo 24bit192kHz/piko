@@ -44,13 +44,14 @@ $JAVA_HOME/bin/java -Xmx4g -jar $CLI patch -p "$MPP" -e "Bring back twitter" -e 
 grep -E "SEVERE|ERROR" "$O.log" && exit 1
 grep -q "Rust decision core" "$O.log" || echo "   warning: Rust decision core patch did not apply (see $O.log)"
 
-# 4. Store every dex uncompressed (ART then runs them from the APK), and sign.
-python3 -I "$P/scripts/store-dex.py" "$O.raw.apk" "$O.stored.apk" && mv "$O.stored.apk" "$O.raw.apk"
+# 4. Store every dex and native library uncompressed (ART runs them from the
+#    APK; extractNativeLibs=false requires it), and sign.
+python3 -I "$P/scripts/store-natives.py" "$O.raw.apk" "$O.stored.apk" && mv "$O.stored.apk" "$O.raw.apk"
 sign "$O.raw.apk" "$O.apk"
 rm -f "$O.raw.apk"
 
 # 5. Check the .so landed stored and aligned.
-unzip -v "$O.apk" | grep libpiko_core || { echo "libpiko_core.so missing from the APK"; exit 1; }
+unzip -v "$O.apk" | grep libpiko_core | grep -q Stored || { echo "libpiko_core.so is not stored: $O.apk"; exit 1; }
 unzip -p "$O.apk" lib/arm64-v8a/libpiko_core.so > /dev/null || exit 1
 
 echo "built $(du -h "$O.apk" | cut -f1) $(pwd)/$O.apk ($(grep -c 'Applied:' "$O.log") patches)"
