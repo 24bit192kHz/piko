@@ -16,9 +16,7 @@ import android.content.Context;
 import android.content.Intent;
 
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.Map;
 import java.util.Set;
 
 import app.morphe.extension.crimera.PikoUtils;
@@ -30,25 +28,13 @@ import app.morphe.extension.twitter.settings.Settings;
 public final class MuteFeatures {
     private static final String COMPOSER = "com.twitter.app.safety.mutedkeywords.composer.MutedKeywordComposerActivity";
     private static final String MUTED_LIST = "com.twitter.app.safety.mutedkeywords.list.MutedKeywordsListActivity";
-    private static final int MEMORY = 20_000;
-
-    // Post id -> the post it quotes, and ids of posts hidden here (most recent kept).
-    private static final Map<Long, Long> quotes = Collections.synchronizedMap(lru());
-    private static final Map<Long, Boolean> hidden = Collections.synchronizedMap(lru());
+    // Post id -> the post it quotes, and ids of posts hidden here, live in the
+    // Rust core (PikoCore), shared with its own pass over each response.
 
     private static String mutedRaw;
     private static Set<Long> muted = Collections.emptySet();
 
     private MuteFeatures() {
-    }
-
-    private static <V> Map<Long, V> lru() {
-        return new LinkedHashMap<Long, V>(256, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<Long, V> eldest) {
-                return size() > MEMORY;
-            }
-        };
     }
 
     private static boolean bool(app.morphe.extension.crimera.settings.BooleanSetting setting) {
@@ -68,15 +54,15 @@ public final class MuteFeatures {
     }
 
     static void rememberQuote(long id, long quotedId) {
-        quotes.put(id, quotedId);
+        app.morphe.extension.twitter.core.PikoCore.rememberQuote(id, quotedId);
     }
 
     static void rememberHidden(long id) {
-        hidden.put(id, Boolean.TRUE);
+        app.morphe.extension.twitter.core.PikoCore.rememberHidden(id);
     }
 
     static boolean isHidden(long id) {
-        return hidden.containsKey(id);
+        return app.morphe.extension.twitter.core.PikoCore.isHidden(id);
     }
 
     private static Set<Long> mutedQuotes() {
@@ -101,7 +87,8 @@ public final class MuteFeatures {
     }
 
     static boolean isQuoteMuted(long quotedId) {
-        return mutedQuotes().contains(quotedId);
+        return app.morphe.extension.twitter.core.PikoCore.isQuoteMuted(quotedId)
+                || mutedQuotes().contains(quotedId);
     }
 
     /**
@@ -112,7 +99,8 @@ public final class MuteFeatures {
         try {
             Long id = new Tweet(tweetObject).getTweetId();
             if (id == null) return;
-            Long quoted = quotes.get(id);
+            Long quoted = app.morphe.extension.twitter.core.PikoCore.quotedOf(id);
+            if (quoted != null && quoted == 0L) quoted = null;
             long target = quoted != null ? quoted : id;
             Set<Long> set = new LinkedHashSet<>(mutedQuotes());
             boolean added = set.add(target);

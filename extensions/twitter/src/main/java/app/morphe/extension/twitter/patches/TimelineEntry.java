@@ -29,6 +29,7 @@ import app.morphe.extension.crimera.PikoUtils;
 public class TimelineEntry {
     public static final boolean hideAds;
     private static final boolean hideWTF,hideCTS,hideCTJ,hideDetailedPosts,hideRBMK,hidePinnedPosts,hidePremiumPrompt,showSensitiveMedia,hideTopPeopleSearch,hideTodaysNews,hideExploreTrends,hideExplorePostsForYou;
+    private static final boolean CORE_DIFF;
     // Explore's "Posts For You" is a module "tweet-<module id>" whose items are "tweet-<module id>-tweet-<post id>".
     private static final java.util.regex.Pattern POSTS_FOR_YOU_ITEM = java.util.regex.Pattern.compile("^tweet-(\\d+)-tweet-\\d+$");
     private static final java.util.Set<String> hiddenPostsForYouModules = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
@@ -46,6 +47,21 @@ public class TimelineEntry {
         hideTodaysNews = (Pref.hideTodaysNews() && SettingsStatus.hideTodaysNews);
         hideExploreTrends = (Pref.hideExploreTrends() && SettingsStatus.hideExploreItems);
         hideExplorePostsForYou = (Pref.hideExplorePostsForYou() && SettingsStatus.hideExploreItems);
+        CORE_DIFF = boolPref(app.morphe.extension.twitter.settings.Settings.PIKO_DEBUG);
+    }
+
+    /** When the debug setting is on, the Rust verdict and the Java path are both
+     * computed and any disagreement is logged (the 1:1 check on real traffic). */
+    private static boolean boolPref(app.morphe.extension.crimera.settings.BooleanSetting setting) {
+        try {
+            return Boolean.TRUE.equals(app.morphe.extension.twitter.Utils.getBooleanPref(setting));
+        } catch (Throwable t) {
+            return setting.defaultValue;
+        }
+    }
+
+    private static boolean javaDecides(String entryId, Object tweet) {
+        return isEntryIdRemove(entryId, tweet) || SponsoredPosts.shouldHide(tweet);
     }
 
     private static boolean isEntryIdRemove(String entryId, Object tweet) {
@@ -115,8 +131,22 @@ public class TimelineEntry {
     public static JsonTimelineEntry checkEntry(JsonTimelineEntry jsonTimelineEntry) {
         try {
             String entryId = jsonTimelineEntry.a;
+            // The Rust core's verdict when it has one (the hot path): a single
+            // lookup, no reflection. No verdict (a timeline replayed from a
+            // cache, or the library missing): the Java path decides, as before.
+            int verdict = app.morphe.extension.twitter.core.PikoCore.verdict(entryId);
+            if (verdict != app.morphe.extension.twitter.core.PikoCore.UNKNOWN) {
+                if (CORE_DIFF) {
+                    Object tweet = SponsoredPosts.takeEntryTweet();
+                    boolean javaHide = javaDecides(entryId, tweet);
+                    if ((verdict == app.morphe.extension.twitter.core.PikoCore.HIDE) != javaHide) {
+                        PikoUtils.logger("core diff: entry " + entryId + " rust=" + verdict + " java=" + javaHide);
+                    }
+                }
+                return verdict == app.morphe.extension.twitter.core.PikoCore.HIDE ? null : jsonTimelineEntry;
+            }
             Object tweet = SponsoredPosts.takeEntryTweet();
-            if (isEntryIdRemove(entryId, tweet) || SponsoredPosts.shouldHide(tweet)) {
+            if (javaDecides(entryId, tweet)) {
                 return null;
             }
         } catch (Exception ignored) {
@@ -126,8 +156,19 @@ public class TimelineEntry {
     public static JsonTimelineModuleItem checkEntry(JsonTimelineModuleItem jsonTimelineModuleItem) {
         try {
             String entryId = jsonTimelineModuleItem.a;
+            int verdict = app.morphe.extension.twitter.core.PikoCore.verdict(entryId);
+            if (verdict != app.morphe.extension.twitter.core.PikoCore.UNKNOWN) {
+                if (CORE_DIFF) {
+                    Object tweet = SponsoredPosts.takeEntryTweet();
+                    boolean javaHide = javaDecides(entryId, tweet);
+                    if ((verdict == app.morphe.extension.twitter.core.PikoCore.HIDE) != javaHide) {
+                        PikoUtils.logger("core diff: item " + entryId + " rust=" + verdict + " java=" + javaHide);
+                    }
+                }
+                return verdict == app.morphe.extension.twitter.core.PikoCore.HIDE ? null : jsonTimelineModuleItem;
+            }
             Object tweet = SponsoredPosts.takeEntryTweet();
-            if (isEntryIdRemove(entryId, tweet) || SponsoredPosts.shouldHide(tweet)) {
+            if (javaDecides(entryId, tweet)) {
                 return null;
             }
         } catch (Exception ignored) {

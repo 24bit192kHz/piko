@@ -104,6 +104,9 @@ public final class CountryStore {
 
     /** The record for a handle (memory, then the database), or null if it was never seen. */
     public static synchronized Record get(String handle) {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            return app.morphe.extension.twitter.core.PikoCore.storeGet(handle);
+        }
         String h = normalize(handle);
         if (h == null) return null;
         Record rec = memory.get(h);
@@ -132,6 +135,9 @@ public final class CountryStore {
 
     /** The known country of a handle, or null. Never touches the network. */
     public static String country(String handle) {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            return app.morphe.extension.twitter.core.PikoCore.countryOf(handle);
+        }
         Record rec = get(handle);
         return rec == null ? null : rec.country;
     }
@@ -164,6 +170,9 @@ public final class CountryStore {
 
     /** X's own answer (a lookup, or about_profile in a response the app received). */
     public static synchronized boolean putFromX(String handle, String country, boolean accurate) {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            return app.morphe.extension.twitter.core.PikoCore.storePutFromX(handle, country, accurate);
+        }
         String h = normalize(handle);
         if (h == null) return false;
         Record rec = edit(h);
@@ -183,6 +192,9 @@ public final class CountryStore {
 
     /** The shared cache's answer; null means it had nothing. A known country is never replaced by "unknown". */
     public static synchronized boolean putFromCloud(String handle, String country, boolean accurate) {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            return app.morphe.extension.twitter.core.PikoCore.storePutFromCloud(handle, country, accurate);
+        }
         String h = normalize(handle);
         if (h == null) return false;
         Record rec = edit(h);
@@ -199,6 +211,10 @@ public final class CountryStore {
     }
 
     public static synchronized void markContributed(String handle, String country) {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            app.morphe.extension.twitter.core.PikoCore.storeMarkContributed(handle, country);
+            return;
+        }
         String h = normalize(handle);
         if (h == null) return;
         Record rec = edit(h);
@@ -208,6 +224,10 @@ public final class CountryStore {
     }
 
     public static synchronized void markXAsked(String handle) {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            app.morphe.extension.twitter.core.PikoCore.storeMarkXAsked(handle);
+            return;
+        }
         String h = normalize(handle);
         if (h == null) return;
         Record rec = edit(h);
@@ -217,17 +237,26 @@ public final class CountryStore {
 
     /** Whether the shared cache should be asked about a handle now. */
     public static boolean needsCloud(String handle, long now) {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            return app.morphe.extension.twitter.core.PikoCore.storeNeedsCloud(handle, now);
+        }
         Record rec = get(handle);
         return rec == null || (rec.country == null && now - rec.cloudAskedAt >= CLOUD_RETRY_MS);
     }
 
     /** Whether X should be asked about a handle now (the shared cache had nothing). */
     public static boolean needsX(String handle, long now) {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            return app.morphe.extension.twitter.core.PikoCore.storeNeedsX(handle, now);
+        }
         Record rec = get(handle);
         return rec != null && rec.country == null && rec.cloudAskedAt > 0 && now - rec.xAskedAt >= X_RETRY_MS;
     }
 
     public static synchronized int count() {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            return app.morphe.extension.twitter.core.PikoCore.storeCount();
+        }
         SQLiteDatabase db = db();
         if (db == null) return 0;
         try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM countries WHERE co IS NOT NULL", null)) {
@@ -236,6 +265,10 @@ public final class CountryStore {
     }
 
     public static synchronized void clear() {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+            app.morphe.extension.twitter.core.PikoCore.storeClear();
+            return;
+        }
         memory.clear();
         misses.clear();
         SQLiteDatabase db = db();

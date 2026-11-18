@@ -101,19 +101,32 @@ public final class CountryFilter {
     /**
      * Why a post by this author should be hidden ("Account based in Yemen"), or null. Unknown
      * authors are queued for lookup and shown for now.
+     *
+     * <p>Decisions come from the Rust core (its own pass over each response
+     * already made them for the timeline; a render-time question is answered
+     * from the same store). The core missing: the Java path decides, as before.
      */
     public static String hideReason(String handle) {
-        List<String> blocked = CountrySettings.blocked();
-        if (handle == null || blocked.isEmpty()) return null;
         try {
-            String country = CountryStore.country(handle);
-            if (country == null) {
+            String coreReason = app.morphe.extension.twitter.core.PikoCore.countryHideReason(handle);
+            if (coreReason != null) return coreReason;
+            if (handle != null && app.morphe.extension.twitter.core.PikoCore.countryUnknown(handle)) {
                 CountryLookup.request(handle);
                 return null;
             }
-            String reason = Countries.isBlocked(country, blocked) ? "Account based in " + country : null;
-            if (CountryLookup.DEBUG && reason != null) CountryLookup.debug("hide: " + handle + " (" + country + ")");
-            return reason;
+            if (!app.morphe.extension.twitter.core.PikoCore.loaded()) {
+                List<String> blocked = CountrySettings.blocked();
+                if (handle == null || blocked.isEmpty()) return null;
+                String country = CountryStore.country(handle);
+                if (country == null) {
+                    CountryLookup.request(handle);
+                    return null;
+                }
+                String reason = Countries.isBlocked(country, blocked) ? "Account based in " + country : null;
+                if (CountryLookup.DEBUG && reason != null) CountryLookup.debug("hide: " + handle + " (" + country + ")");
+                return reason;
+            }
+            return null;
         } catch (Throwable t) {
             PikoUtils.logger(t);
             return null;
@@ -175,14 +188,14 @@ public final class CountryFilter {
     private static CharSequence decorate(View header, String name, String handle) {
         if (name == null || handle == null || !CountrySettings.showFlags()) return name;
         try {
-            String country = CountryStore.country(handle);
+            String country = app.morphe.extension.twitter.core.PikoCore.countryOf(handle);
             if (country == null) {
                 CountryLookup.request(handle);
                 return name;
             }
-            String flag = Countries.flagFor(country);
+            String flag = app.morphe.extension.twitter.core.PikoCore.flagFor(country);
             if (flag != null) return name + " " + flag;
-            String kind = Countries.regionKind(country);
+            String kind = app.morphe.extension.twitter.core.PikoCore.regionKind(country);
             if (kind == null) return name;
             CharSequence withIcon = RegionIcons.append(header.getContext(), name, kind);
             return withIcon == null ? name : withIcon;
@@ -331,5 +344,14 @@ public final class CountryFilter {
     /** For the settings screen: how many countries X has sent along with users since start. */
     public static int capturedCount() {
         return capturedCount;
+    }
+
+    /**
+     * The effective blocked-countries list, for the Rust core's settings sync.
+     * Reading it also performs the legacy-default migration and registers the
+     * settings listener, exactly as the decision path does.
+     */
+    public static java.util.List<String> blockedListForCore() {
+        return CountrySettings.blocked();
     }
 }
