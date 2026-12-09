@@ -10,6 +10,7 @@ missing appended.
 
   fill-nfb-strings.py <app.ipa>
 """
+import os
 import re
 import shutil
 import sys
@@ -47,7 +48,9 @@ def main(ipa):
         for info in src.infolist():
             data = patched[info.filename].encode("utf-8") if info.filename in patched else src.read(info)
             dst.writestr(info, data, compress_type=info.compress_type)
+    mode = os.stat(ipa).st_mode
     shutil.move(tmp, ipa)
+    os.chmod(ipa, mode)
 
 
 if __name__ == "__main__":
