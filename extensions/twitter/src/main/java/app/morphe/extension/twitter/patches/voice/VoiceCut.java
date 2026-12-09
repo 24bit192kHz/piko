@@ -11,12 +11,15 @@ import java.util.List;
 
 /**
  * Removes the pauses from a voice note the way clearcut does: Silero VAD v6 at 16 kHz, then jumpcutter's
- * SpeechRegionPlanner (hysteresis 0.5 / 0.35, 75 ms kept around speech, gaps under 180 ms kept), and the kept
- * parts joined with short crossfades at the note's own sample rate. Pure Java, no Android classes.
+ * SpeechRegionPlanner (hysteresis 0.5 / 0.35, gaps under 180 ms kept), and the kept parts joined with short
+ * crossfades at the note's own sample rate. Pure Java, no Android classes.
+ * <p>More is kept around speech than clearcut's 75 ms: 150 ms before and 200 ms after (measured in the Control Panel
+ * for Twitter port on studio speech in noise: 75 ms cut about 0.56 s of soft speech per 12 s, breaths, soft onsets and
+ * word tails; 150/200 about 0.1 s, for a note about 8% longer).
  */
 public final class VoiceCut {
     public static final float THRESHOLD = 0.5f, OFFSET_RATIO = 0.7f;
-    public static final int MARGIN_MS = 75, MIN_SILENCE_MS = 180, FPS = 100, CROSSFADE_MS = 8;
+    public static final int MARGIN_BEFORE_MS = 150, MARGIN_AFTER_MS = 200, MIN_SILENCE_MS = 180, FPS = 100, CROSSFADE_MS = 8;
 
     private VoiceCut() {
     }
@@ -73,13 +76,12 @@ public final class VoiceCut {
             speaking = speaking ? p >= offset : p >= onset;
             mask[i] = speaking;
         }
-        int margin = Math.max(0, Math.round(MARGIN_MS * FPS / 1000f));
+        int before = Math.max(0, Math.round(MARGIN_BEFORE_MS * FPS / 1000f));
+        int after = Math.max(0, Math.round(MARGIN_AFTER_MS * FPS / 1000f));
         boolean[] padded = mask.clone();
-        if (margin > 0) {
-            for (int i = 0; i < frames; i++) {
-                if (!mask[i]) continue;
-                for (int j = Math.max(0, i - margin), e = Math.min(frames, i + margin + 1); j < e; j++) padded[j] = true;
-            }
+        for (int i = 0; i < frames; i++) {
+            if (!mask[i]) continue;
+            for (int j = Math.max(0, i - before), e = Math.min(frames, i + after + 1); j < e; j++) padded[j] = true;
         }
         int minSil = Math.max(1, Math.round(MIN_SILENCE_MS * FPS / 1000f));
         for (int i = 0; i < frames; ) {            // bridge only short internal gaps

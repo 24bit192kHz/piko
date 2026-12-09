@@ -7,6 +7,7 @@
 package app.morphe.extension.twitter.patches.voice;
 
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
@@ -19,7 +20,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
 
-/** Voice note audio in and out: AAC decode to mono float, AAC encode like X Chat's own recorder, WAV for playback. */
+/** Voice audio in and out: AAC decode to mono float, AAC encode, WAV for playback. */
 final class VoiceAudio {
     private static final long TIMEOUT_US = 10_000;
 
@@ -128,11 +129,21 @@ final class VoiceAudio {
         }
     }
 
-    /** AAC-LC mono in an MP4, with X Chat's own recorder settings (32 kbps). */
-    static void encodeAac(float[] pcm, int rate, File out) throws IOException {
+    /** AAC-LC mono in an MP4 at {@code bitrate} bits per second. */
+    static void encodeAac(float[] pcm, int rate, int bitrate, File out) throws IOException {
+        encodeAac(VoiceEngine.toShorts(pcm), rate, bitrate, out);
+    }
+
+    /**
+     * AAC-LC mono in an MP4 at {@code bitrate} bits per second. The encoder's codec config (the 2-byte
+     * AudioSpecificConfig) goes into the MP4's header only: some encoders hand it out once more as an ordinary first
+     * buffer, and written as audio it is a broken first frame that Chrome's decoder refuses (the whole note then
+     * doesn't play on x.com).
+     */
+    static void encodeAac(short[] pcm16, int rate, int bitrate, File out) throws IOException {
         MediaFormat format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 1);
-        format.setInteger(MediaFormat.KEY_AAC_PROFILE, 2);
-        format.setInteger(MediaFormat.KEY_BIT_RATE, 32000);
+        format.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+        format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
         format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384);
         MediaCodec enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
         MediaMuxer mux = null;
@@ -141,10 +152,9 @@ final class VoiceAudio {
             enc.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             enc.start();
             mux = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-            short[] pcm16 = new short[pcm.length];
-            for (int i = 0; i < pcm.length; i++) pcm16[i] = (short) Math.round(Math.max(-1f, Math.min(1f, pcm[i])) * 32767f);
             int track = -1, pos = 0;
-            boolean inDone = false, outDone = false;
+            byte[] csd = null;
+            boolean inDone = false, outDone = false, wroteAudio = false;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             // Feed every free input buffer, then drain every ready output; block (briefly) only when neither moved.
             while (!outDone) {
@@ -171,14 +181,23 @@ final class VoiceAudio {
                     if (o == MediaCodec.INFO_TRY_AGAIN_LATER) break;
                     moved = true;
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        track = mux.addTrack(enc.getOutputFormat());
+                        MediaFormat f = enc.getOutputFormat();
+                        ByteBuffer c = f.getByteBuffer("csd-0");
+                        if (c != null) {
+                            csd = new byte[c.remaining()];
+                            c.duplicate().get(csd);
+                        }
+                        track = mux.addTrack(f);
                         mux.start();
                         muxStarted = true;
                     } else if (o >= 0) {
                         ByteBuffer buf = enc.getOutputBuffer(o);
-                        if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0 && muxStarted) {
+                        boolean config = (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                                || (!wroteAudio && info.size <= 8 && sameBytes(buf, info, csd));
+                        if (!config && info.size > 0 && muxStarted) {
                             buf.position(info.offset).limit(info.offset + info.size);
                             mux.writeSampleData(track, buf, info);
+                            wroteAudio = true;
                         }
                         enc.releaseOutputBuffer(o, false);
                         if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true;
@@ -198,6 +217,29 @@ final class VoiceAudio {
                 }
                 mux.release();
             }
+        }
+    }
+
+    private static boolean sameBytes(ByteBuffer buf, MediaCodec.BufferInfo info, byte[] csd) {
+        if (buf == null || info.size <= 0) return false;
+        if (csd == null) return info.size == 2;   // an AudioSpecificConfig, never a real AAC frame
+        if (info.size != csd.length) return false;
+        for (int i = 0; i < csd.length; i++) if (buf.get(info.offset + i) != csd[i]) return false;
+        return true;
+    }
+
+    /** 16-bit mono WAV (what the player plays for a cleaned copy of a note). */
+    static void writeWav(short[] pcm, int rate, File out) throws IOException {
+        ByteBuffer h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
+        int bytes = pcm.length * 2;
+        h.put(new byte[]{'R', 'I', 'F', 'F'}).putInt(36 + bytes).put(new byte[]{'W', 'A', 'V', 'E', 'f', 'm', 't', ' '})
+                .putInt(16).putShort((short) 1).putShort((short) 1).putInt(rate).putInt(rate * 2).putShort((short) 2)
+                .putShort((short) 16).put(new byte[]{'d', 'a', 't', 'a'}).putInt(bytes);
+        ByteBuffer body = ByteBuffer.allocate(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        body.asShortBuffer().put(pcm);
+        try (OutputStream os = new FileOutputStream(out)) {
+            os.write(h.array());
+            os.write(body.array());
         }
     }
 
