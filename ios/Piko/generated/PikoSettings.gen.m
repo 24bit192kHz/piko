@@ -86,6 +86,10 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_community_notes", @"desc": @"", @"key": @"misc_hide_comm_notes"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_quick_promote", @"desc": @"piko_pref_hide_quick_promote_desc", @"key": @"timeline_hide_promote_button"}]},
+        @{@"section": @"Export", @"title": @"piko_title_backup", @"rows": @[
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_import_settings", @"desc": @"piko_pref_app_restart_rec", @"key": @"import_pref"},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_export_settings", @"desc": @"", @"key": @"export_pref"},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_reset_settings", @"desc": @"", @"key": @"reset_pref"}]},
         @{@"section": @"About", @"title": @"piko_title_about", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_debug", @"desc": @"", @"key": @"piko_debug"}]},
     ];

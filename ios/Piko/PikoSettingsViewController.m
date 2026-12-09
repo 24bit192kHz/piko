@@ -1,7 +1,12 @@
 #import "PikoSettingsViewController.h"
 #import "PikoBridge.h"
 #import "PikoHiddenLog.h"
+#import "PikoBackup.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "PikoSettings.gen.h"
+
+@interface PikoSettingsViewController () <UIDocumentPickerDelegate>
+@end
 
 @implementation PikoSettingsViewController {
     NSArray<NSDictionary *> *_sections;
@@ -89,7 +94,82 @@
         [self presentViewController:a animated:YES completion:nil];
     } else if ([key isEqualToString:@"ads_show_hidden_posts_log"]) {
         [self showHiddenPostsLog];
+    } else if ([key isEqualToString:@"export_pref"]) {
+        [self exportSettingsFrom:[tableView cellForRowAtIndexPath:ip]];
+    } else if ([key isEqualToString:@"import_pref"]) {
+        UIDocumentPickerViewController *picker =
+            [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeJSON, UTTypeText ] asCopy:YES];
+        picker.delegate = self;
+        [self presentViewController:picker animated:YES completion:nil];
+    } else if ([key isEqualToString:@"reset_pref"]) {
+        [self confirmReset];
     }
+}
+
+#pragma mark - Backup (Android's file: BackupPrefFragment / RestorePrefFragment)
+
+- (void)say:(NSString *)message {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:message message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)exportSettingsFrom:(UIView *)source {
+    NSData *json = PikoBackupExport([NSUserDefaults.standardUserDefaults persistentDomainForName:@"piko"] ?: @{});
+    NSDateFormatter *f = [NSDateFormatter new];
+    f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    f.dateFormat = @"yyyy_MM_dd_HH_mm_ss";
+    NSURL *file = [[NSURL fileURLWithPath:NSTemporaryDirectory()]
+        URLByAppendingPathComponent:[NSString stringWithFormat:@"backup_%@.json", [f stringFromDate:NSDate.date]]];
+    if (![json writeToURL:file atomically:YES]) {
+        [self say:[NSString stringWithFormat:PikoString(@"piko_pref_export_failed"), @"Piko"]];
+        return;
+    }
+    UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[ file ] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = source ?: self.view;
+    __weak typeof(self) weakSelf = self;
+    share.completionWithItemsHandler = ^(__unused UIActivityType type, BOOL completed, __unused NSArray *items, NSError *error) {
+        [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+        if (completed) [weakSelf say:PikoString(@"piko_pref_export_success")];
+        else if (error) [weakSelf say:[NSString stringWithFormat:PikoString(@"piko_pref_export_failed"), @"Piko"]];
+    };
+    [self presentViewController:share animated:YES completion:nil];
+}
+
+- (void)documentPicker:(__unused UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    if (!url) {
+        [self say:PikoString(@"piko_pref_import_no_uri")];
+        return;
+    }
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    NSDictionary *values = PikoBackupParse([NSData dataWithContentsOfURL:url]);
+    if (scoped) [url stopAccessingSecurityScopedResource];
+    if (!values) {
+        [self say:[NSString stringWithFormat:PikoString(@"piko_pref_import_failed"), @"Piko"]];
+        return;
+    }
+    NSUserDefaults *d = PikoDefaults();
+    [values enumerateKeysAndObjectsUsingBlock:^(NSString *k, id v, __unused BOOL *stop) { [d setObject:v forKey:k]; }];
+    [self.tableView reloadData];
+    [self say:PikoString(@"piko_pref_import_success")];
+}
+
+- (void)confirmReset {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:PikoString(@"piko_pref_reset_settings")
+                                                               message:nil
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) weakSelf = self;
+    [a addAction:[UIAlertAction actionWithTitle:PikoString(@"piko_dialog_delete_title")
+                                          style:UIAlertActionStyleDestructive
+                                        handler:^(__unused UIAlertAction *x) {
+        // Back to the defaults (registered separately, so they stay); the core gets them at once.
+        NSUserDefaults *d = PikoDefaults();
+        for (NSString *k in [[NSUserDefaults.standardUserDefaults persistentDomainForName:@"piko"] allKeys]) [d removeObjectForKey:k];
+        [weakSelf.tableView reloadData];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 /// HiddenPostsLog.showDialog: time, reason, @user, then the text.

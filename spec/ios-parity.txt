@@ -124,9 +124,6 @@ DELETE_FONT                     ios: no font settings on iOS
 ADD_EMOJI_FONT                  ios: no font settings on iOS
 DELETE_EMOJI_FONT               ios: no font settings on iOS
 # Backup, logging, about
-EXPORT_PREF                     gap: settings backup
-IMPORT_PREF                     gap: settings backup
-RESET_PREF                      gap: settings reset
 IMPORT_LOGIN_TOKEN              gap: login token import
 EXPORT_LOGIN_TOKEN              gap: login token export
 LOG_RES                         android: response logging for debugging
