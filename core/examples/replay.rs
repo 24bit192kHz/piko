@@ -1,14 +1,25 @@
 //! Replays responses captured on iOS (Piko → debug on: tmp/piko-capture) through the same core on a
-//! computer: what was hidden, how long it took, and whether the result matches the phone's.
+//! computer: what was hidden, how long it took, and whether the result matches the phone's
+//! (byte for byte when the capture has the phone's output hash, as dev builds write; else by length).
 //!
 //!   cargo run --release --example replay -- <capture dir> [store.db]
 
 use piko_core::api;
 use std::time::Instant;
 
+/// FNV-1a 64, as PikoBridge.m hashes the phone's output.
+fn fnv(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in bytes {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}")
+}
+
 fn entries(b: &[u8]) -> usize {
     let s = String::from_utf8_lossy(b);
-    s.matches(r#""entryId":"#).count()
+    s.matches(r#""entryId":"#).count() + s.matches(r#""entry_id":"#).count()
 }
 
 fn main() {
@@ -35,7 +46,10 @@ fn main() {
         total_ns += ns;
         phone_ns += meta["ns"].as_u64().unwrap_or(0) as u128;
         let after = out.as_deref().unwrap_or(&body);
-        let same = after.len() as u64 == meta["out"].as_u64().unwrap_or(0);
+        let same = match meta["hash"].as_str() {
+            Some(h) => fnv(after) == h,
+            None => after.len() as u64 == meta["out"].as_u64().unwrap_or(0),
+        };
         if !same { mismatches += 1; }
         let op = url.split('?').next().unwrap().rsplit('/').next().unwrap();
         println!("{} {:<34} entries {:>3} → {:<3} {:>7.2} ms (phone {:>7.2} ms){}",

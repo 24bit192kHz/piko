@@ -35,7 +35,7 @@ struct Ctx<'a> {
     countries: countries::Countries,
 }
 
-const LISTS: [&str; 3] = ["entries", "moduleItems", "items"];
+const LISTS: [&str; 4] = ["entries", "moduleItems", "module_items", "items"];
 
 fn walk(v: &mut Value, ctx: &mut Ctx) {
     match v {
@@ -85,7 +85,9 @@ fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
 }
 
 fn hidden(item: &Value, engine: &Engine) -> bool {
+    // X for Android sends entryId, X for iOS entry_id.
     item.get("entryId")
+        .or_else(|| item.get("entry_id"))
         .and_then(Value::as_str)
         .is_some_and(|id| engine.verdicts.get(id) == Some(&true))
 }

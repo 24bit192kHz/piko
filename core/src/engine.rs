@@ -680,7 +680,8 @@ fn walk_object<'a>(
     let mut content_start: Option<usize> = None;
     let mut item_start: Option<usize> = None;
     let _ = w.object_members(|w, key: &JStr| match key.as_bytes() {
-        b"entryId" => {
+        // X for iOS spells it entry_id; same ids, same rules.
+        b"entryId" | b"entry_id" => {
             if let Some(s) = w.member_str() {
                 entry_id = Some(s.to_str_lossy());
             }
@@ -761,7 +762,8 @@ fn handle_content<'a>(
                 let mut item_entry_id: Option<String> = None;
                 let mut tweet: Option<TweetView> = None;
                 let _ = w.object_members(|w, key: &JStr| match key.as_bytes() {
-                    b"entryId" => {
+                    // X for iOS spells it entry_id; same ids, same rules.
+                    b"entryId" | b"entry_id" => {
                         if let Some(s) = w.member_str() {
                             item_entry_id = Some(s.to_str_lossy());
                         }
@@ -1383,7 +1385,7 @@ mod real_response_tests {
             b'{' => {
                 w.pos += 1;
                 w.object_members(|w, key| {
-                    if key.as_bytes() == b"entryId" {
+                    if matches!(key.as_bytes(), b"entryId" | b"entry_id") {
                         if let Some(s) = w.member_str() {
                             ids.push(s.to_str_lossy());
                         }
