@@ -48,6 +48,28 @@ call at launch and compares each result with what the core answers on Linux, i.e
 build's code (FNV-1a hash of the body, entry count, hidden-log count), plus per-response timings.
 It shows PASS/FAIL in an alert and writes `Documents/piko-selftest.txt`. Never publish that build.
 
+X for iOS spells the timeline keys differently (`entry_id`, the item's `content`,
+`promoted_metadata`); `core/tests/ios_schema.rs` re-spells every captured Android response that
+way and requires the same verdicts, kept entries and hidden-log.
+
+**Live check on a device or emulator (dev build, local only: it carries your session):**
+
+```sh
+make -C ios/Piko FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless PIKO_DEV=1
+ios/dev-ipa.py ios/out/Piko-Twitter-*.ipa ios/Piko/.theos/obj/Piko.dylib x.com_cookies.txt <handle> dev.ipa
+# sign + install dev.ipa, use the app, then pull Documents/piko-capture over USB:
+#   afcclient --documents com.atebits.Tweetie2   (get -r /Documents/piko-capture …)
+cargo run --release --example replay -- piko-capture     # from core/
+```
+
+The dev build signs in from the cookies export through NeoFreeBird's own login (for emulators
+whose web views cannot load x.com/login), captures every response it rewrites with the result's
+hash, the store at launch and every country it learns, and shares Documents. `replay` runs the
+same responses through the Linux core with the same store timeline and reports any response
+whose result differs from the phone's. On an emulated iPhone 11 (iOS 16.6, X 12.50) with a real
+account: 66 of 66 responses equal (home, following, explore, search, posts, profile,
+notifications), and turning "Hide promoted posts" off in the Piko screen kept the next page's ads.
+
 ## Build
 
 ```sh
