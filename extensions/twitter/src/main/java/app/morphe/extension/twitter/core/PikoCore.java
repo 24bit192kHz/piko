@@ -299,6 +299,16 @@ public final class PikoCore {
             if (json.optBoolean("countriesChanged")) {
                 app.morphe.extension.twitter.patches.country.CountryFilter.countriesChanged();
             }
+            // X's own "about this account" answers: shared with the cache like a lookup's.
+            org.json.JSONArray learned = json.optJSONArray("learned");
+            if (learned != null) {
+                for (int i = 0; i < learned.length(); i++) {
+                    org.json.JSONArray e = learned.optJSONArray(i);
+                    if (e == null) continue;
+                    app.morphe.extension.twitter.patches.country.CountryLookup.contribute(
+                            e.optString(0, null), e.optString(1, null), e.optBoolean(2, true));
+                }
+            }
             org.json.JSONArray lookups = json.optJSONArray("lookups");
             if (lookups != null) {
                 for (int i = 0; i < lookups.length(); i++) {

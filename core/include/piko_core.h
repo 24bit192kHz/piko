@@ -48,9 +48,19 @@ int32_t piko_follower_count(void);
  * entries removed, flags added): *out_body / *out_len hold the new body.
  * *out_effects receives the side effects as JSON, or NULL:
  *   {"logs":[[reason, username|null, text|null], ...],
- *    "lookups":[handle, ...], "countriesChanged":true}
+ *    "lookups":[handle, ...],
+ *    "learned":[[handle, country, accurate], ...]   (X's own answers: share with the cache),
+ *    "countriesChanged":true}
  */
 int32_t piko_rewrite(const uint8_t *body, size_t len, uint8_t **out_body, size_t *out_len, char **out_effects);
+
+/*
+ * piko_rewrite for one GraphQL request: url is the request URL (its operation
+ * names the screen: a profile timeline, bookmarks, a conversation whose focal
+ * post muting never hides), variables its "variables" JSON or NULL.
+ */
+int32_t piko_rewrite_request(const char *url, const char *variables, const uint8_t *body, size_t len,
+                             uint8_t **out_body, size_t *out_len, char **out_effects);
 
 /* 0 keep, 1 hide, 2 no verdict. */
 int32_t piko_verdict(const char *entry_id);

@@ -84,6 +84,9 @@ pub struct SideEffects {
     pub lookups: Vec<String>,
     /// New accounts that follow you were learned: rows on screen need a new look.
     pub countries_changed: bool,
+    /// Countries X itself sent (an account's "about" data): (handle, country, accurate).
+    /// The apps share these with the cache, as they do X's answers to their own lookups.
+    pub learned: Vec<(String, String, bool)>,
 }
 
 /// The country decision for a handle, mirroring `CountryFilter.hideReason`:
@@ -157,7 +160,12 @@ impl Engine {
     /// lookup requests), in the order the Java path would produce them.
     pub fn pre_parse(&mut self, body: &[u8]) -> SideEffects {
         let mut fx = SideEffects::default();
+        // X's own "about this account" answers (any response, entries or not).
+        if memchr::memmem::find(body, b"\"account_based_in\"").is_some() {
+            self.collect_about(body, &mut fx);
+        }
         if !Walker::mentions_entries(body) {
+            fx.countries_changed = std::mem::take(&mut self.countries_changed);
             return fx;
         }
         // Withheld accounts are rare: one byte search decides whether the users need a look.
@@ -172,6 +180,38 @@ impl Engine {
         fx.lookups = self.lookups.drain().collect();
         fx.countries_changed = std::mem::take(&mut self.countries_changed);
         fx
+    }
+
+    /// Every user object carrying X's "account based in" answer: stored as X's
+    /// answer, as the lookups store it (`CountryLookup.lookupX`).
+    fn collect_about(&mut self, body: &[u8], fx: &mut SideEffects) {
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(body) else { return };
+        let Some(db) = self.db.as_mut() else { return };
+        let mut stack = vec![&v];
+        while let Some(v) = stack.pop() {
+            match v {
+                serde_json::Value::Object(m) => {
+                    let about = m.get("about_profile");
+                    let country = about.and_then(|a| a.get("account_based_in")).and_then(|c| c.as_str());
+                    let handle = m
+                        .get("core")
+                        .and_then(|c| c.get("screen_name"))
+                        .or_else(|| m.get("legacy").and_then(|l| l.get("screen_name")))
+                        .and_then(|h| h.as_str())
+                        .and_then(norm_handle);
+                    if let (Some(country), Some(handle)) = (country.filter(|c| !c.is_empty()), handle) {
+                        let accurate = about.and_then(|a| a.get("location_accurate")).and_then(|b| b.as_bool()) != Some(false);
+                        if db.put_from_x(&handle, Some(country), accurate) {
+                            self.countries_changed = true;
+                        }
+                        fx.learned.push((handle, country.to_string(), accurate));
+                    }
+                    stack.extend(m.values());
+                }
+                serde_json::Value::Array(a) => stack.extend(a.iter()),
+                _ => {}
+            }
+        }
     }
 
     /// Every user object marked withheld in your country, wherever it sits in the response.
@@ -1331,7 +1371,7 @@ mod real_response_tests {
 
     /// Every "entryId" string value in a response, in order.
     fn entry_ids(body: &[u8]) -> Vec<String> {
-        use crate::scanner::{JStr, Value, Walker};
+        use crate::scanner::Walker;
         let mut ids = Vec::new();
         let mut w = Walker::new(body);
         collect(&mut w, &mut ids);

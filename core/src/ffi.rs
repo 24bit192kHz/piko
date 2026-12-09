@@ -74,6 +74,41 @@ pub extern "C" fn piko_follower_count() -> i32 {
     api::guard(0, api::follower_count)
 }
 
+/// Hands a rewrite's result to C: `*out_body` / `*out_len` (free with
+/// `piko_free_bytes`) and `*out_effects` (free with `piko_free_string`).
+fn hand_out(
+    result: (Option<Vec<u8>>, Option<String>),
+    out_body: *mut *mut u8,
+    out_len: *mut usize,
+    out_effects: *mut *mut c_char,
+) -> i32 {
+    let (new_body, effects) = result;
+    if !out_effects.is_null() {
+        unsafe { *out_effects = give(effects) };
+    }
+    match new_body {
+        Some(mut v) if !out_body.is_null() && !out_len.is_null() => {
+            v.shrink_to_fit();
+            let mut v = std::mem::ManuallyDrop::new(v);
+            unsafe {
+                *out_len = v.len();
+                *out_body = v.as_mut_ptr();
+            }
+            1
+        }
+        _ => 0,
+    }
+}
+
+fn clear_outs(out_body: *mut *mut u8, out_effects: *mut *mut c_char) {
+    if !out_body.is_null() {
+        unsafe { *out_body = std::ptr::null_mut() };
+    }
+    if !out_effects.is_null() {
+        unsafe { *out_effects = std::ptr::null_mut() };
+    }
+}
+
 /// One pass over a response body. Returns 1 when the body changed: `*out_body`
 /// / `*out_len` then hold the new body (free with `piko_free_bytes`). Side
 /// effects (JSON, see `api::side_effects_json`) go to `*out_effects` when not
@@ -86,33 +121,37 @@ pub extern "C" fn piko_rewrite(
     out_len: *mut usize,
     out_effects: *mut *mut c_char,
 ) -> i32 {
-    if !out_body.is_null() {
-        unsafe { *out_body = std::ptr::null_mut() };
-    }
-    if !out_effects.is_null() {
-        unsafe { *out_effects = std::ptr::null_mut() };
-    }
+    clear_outs(out_body, out_effects);
     if body.is_null() || len == 0 {
         return 0;
     }
     api::guard(0, || {
         let bytes = unsafe { std::slice::from_raw_parts(body, len) };
-        let (new_body, effects) = api::rewrite(bytes);
-        if !out_effects.is_null() {
-            unsafe { *out_effects = give(effects) };
-        }
-        match new_body {
-            Some(mut v) if !out_body.is_null() && !out_len.is_null() => {
-                v.shrink_to_fit();
-                let mut v = std::mem::ManuallyDrop::new(v);
-                unsafe {
-                    *out_len = v.len();
-                    *out_body = v.as_mut_ptr();
-                }
-                1
-            }
-            _ => 0,
-        }
+        hand_out(api::rewrite(bytes), out_body, out_len, out_effects)
+    })
+}
+
+/// `piko_rewrite` for one GraphQL request: `url` is the request URL (its
+/// operation names the screen: a profile timeline, bookmarks, a conversation
+/// whose focal post muting never hides), `variables` its variables JSON or NULL.
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_rewrite_request(
+    url: *const c_char,
+    variables: *const c_char,
+    body: *const u8,
+    len: usize,
+    out_body: *mut *mut u8,
+    out_len: *mut usize,
+    out_effects: *mut *mut c_char,
+) -> i32 {
+    clear_outs(out_body, out_effects);
+    if body.is_null() || len == 0 {
+        return 0;
+    }
+    api::guard(0, || {
+        let bytes = unsafe { std::slice::from_raw_parts(body, len) };
+        let url = unsafe { str_arg(url) }.unwrap_or("");
+        hand_out(api::rewrite_request(url, unsafe { str_arg(variables) }, bytes), out_body, out_len, out_effects)
     })
 }
 

@@ -190,3 +190,22 @@ fn threads_started_by_someone_you_dont_follow() {
     e.pre_parse(&body);
     assert!(!hidden(&e, "home-conversation-1"));
 }
+
+/// X's own "about this account" answer (no timeline entries) is stored as X's
+/// answer and reported so the app can share it with the cache.
+#[test]
+fn about_answers_are_learned() {
+    let mut e = engine("{}");
+    let body = br#"{"data":{"user_result_by_screen_name":{"result":{"__typename":"User","rest_id":"9","core":{"screen_name":"NewOne"},"about_profile":{"account_based_in":"India","location_accurate":false,"source":"Web"}}}}}"#;
+    let fx = e.pre_parse(body);
+    assert_eq!(fx.learned, vec![("newone".to_string(), "India".to_string(), false)]);
+    assert!(fx.countries_changed);
+    assert_eq!(e.db.as_mut().unwrap().country("newone").as_deref(), Some("India"));
+    // Already known: still reported (the cache wants fresh answers), but nothing changed on screen.
+    let fx = e.pre_parse(body);
+    assert_eq!(fx.learned.len(), 1);
+    assert!(!fx.countries_changed);
+    // An empty answer teaches nothing.
+    let fx = e.pre_parse(br#"{"data":{"user":{"result":{"core":{"screen_name":"x"},"about_profile":{"account_based_in":""}}}}}"#);
+    assert!(fx.learned.is_empty());
+}

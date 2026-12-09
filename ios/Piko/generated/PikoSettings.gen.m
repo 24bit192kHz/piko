@@ -161,7 +161,6 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowText), @"title": @"piko_pref_country_allowed", @"desc": @"piko_pref_country_allowed_desc", @"key": @"country_allowed"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_country_show_flags", @"desc": @"piko_pref_country_show_flags_desc", @"key": @"country_show_flags"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_country_cloud_lookup", @"desc": @"piko_pref_country_cloud_lookup_desc", @"key": @"country_cloud_lookup"},
-            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_country_x_lookup", @"desc": @"piko_pref_country_x_lookup_desc", @"key": @"country_x_lookup"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_country_contribute", @"desc": @"piko_pref_country_contribute_desc", @"key": @"country_contribute"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_mute_hide_replies_to_hidden", @"desc": @"piko_pref_mute_hide_replies_to_hidden_desc", @"key": @"mute_hide_replies_to_hidden"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_unfollowed_threads", @"desc": @"piko_pref_hide_unfollowed_threads_desc", @"key": @"hide_unfollowed_threads"},

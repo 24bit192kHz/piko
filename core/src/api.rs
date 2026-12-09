@@ -106,6 +106,27 @@ pub fn rewrite(body: &[u8]) -> (Option<Vec<u8>>, Option<String>) {
     (out, side_effects_json(&fx))
 }
 
+/// `rewrite` for one GraphQL request (iOS): the screen and open post the
+/// request names (`request::context`) apply to this response alone, under the
+/// same lock, so concurrent requests cannot see each other's screen.
+pub fn rewrite_request(url: &str, variables: Option<&str>, body: &[u8]) -> (Option<Vec<u8>>, Option<String>) {
+    let (screen, focal) = crate::request::operation_of(url)
+        .map(|op| crate::request::context(op, variables))
+        .unwrap_or((None, None));
+    let mut engine = write();
+    let saved_screen = screen.map(|s| std::mem::replace(&mut engine.screen, s));
+    let added = focal.filter(|id| engine.open_posts.insert(*id));
+    let fx = engine.pre_parse(body);
+    let out = crate::rewrite::without_hidden(body, &engine);
+    if let Some(s) = saved_screen {
+        engine.screen = s;
+    }
+    if let Some(id) = added {
+        engine.open_posts.remove(&id);
+    }
+    (out, side_effects_json(&fx))
+}
+
 /// 0 keep, 1 hide, 2 no verdict.
 pub fn verdict(entry_id: &str) -> i32 {
     match read().verdicts.get(entry_id) {
@@ -150,9 +171,9 @@ pub fn muted_reason(text: Option<&str>, id: i64) -> Option<String> {
 }
 
 /// The side effects an app applies: `{"logs":[[reason,user,text],…],
-/// "lookups":[handle,…],"countriesChanged":true}`; `None` when there are none.
+/// "lookups":[handle,…],"learned":[[handle,country,accurate],…],"countriesChanged":true}`; `None` when there are none.
 pub fn side_effects_json(fx: &SideEffects) -> Option<String> {
-    if fx.logs.is_empty() && fx.lookups.is_empty() && !fx.countries_changed {
+    if fx.logs.is_empty() && fx.lookups.is_empty() && !fx.countries_changed && fx.learned.is_empty() {
         return None;
     }
     let logs: Vec<serde_json::Value> = fx
@@ -166,6 +187,10 @@ pub fn side_effects_json(fx: &SideEffects) -> Option<String> {
     }
     if !fx.lookups.is_empty() {
         m.insert("lookups".into(), serde_json::json!(fx.lookups));
+    }
+    if !fx.learned.is_empty() {
+        let learned: Vec<serde_json::Value> = fx.learned.iter().map(|(h, c, a)| serde_json::json!([h, c, a])).collect();
+        m.insert("learned".into(), serde_json::Value::Array(learned));
     }
     if fx.countries_changed {
         m.insert("countriesChanged".into(), serde_json::Value::Bool(true));
