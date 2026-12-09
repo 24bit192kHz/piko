@@ -5,6 +5,9 @@
 #import "PikoSettings.gen.h"
 #import "PikoLookup.h"
 #import "PikoHiddenLog.h"
+#ifdef PIKO_DEV
+#import "PikoDevLogin.h"
+#endif
 
 NSUserDefaults *PikoDefaults(void) {
     static NSUserDefaults *defaults;
@@ -201,10 +204,21 @@ static long long PikoMe(void) {
         }
     } @catch (__unused NSException *e) {
     }
+    // X 12.50 has no host-controller account getter: the signed-in session's twid cookie
+    // ("u=<id>", which NeoFreeBird's login sets) names the same account.
+    for (NSHTTPCookie *c in NSHTTPCookieStorage.sharedHTTPCookieStorage.cookies) {
+        if (![c.name isEqualToString:@"twid"] || ![c.domain hasSuffix:@"x.com"]) continue;
+        NSString *v = [c.value.stringByRemovingPercentEncoding stringByTrimmingCharactersInSet:
+                       [NSCharacterSet characterSetWithCharactersInString:@"\""]];
+        NSRange eq = [v rangeOfString:@"="];
+        long long id_ = (eq.location == NSNotFound ? v : [v substringFromIndex:eq.location + 1]).longLongValue;
+        if (id_ > 0) return id_;
+    }
     return 0;
 }
 
 static NSString *lastConfig; // the config the core has now (also written with each capture)
+static BOOL haveMe;          // your account id has reached the core
 
 void PikoSyncConfig(void) {
     NSUserDefaults *d = PikoDefaults();
@@ -217,7 +231,9 @@ void PikoSyncConfig(void) {
     json[@"countryBlockEnabled"] = @(blockEnabled);
     json[@"blockedCountries"] = blockEnabled ? blocked : @"";
     json[@"mutedIds"] = [d stringForKey:@"piko_muted_ids"] ?: @"";
-    json[@"me"] = @(PikoMe());
+    long long me = PikoMe();
+    haveMe = me > 0;
+    json[@"me"] = @(me);
     NSString *s = JSONString(json);
     // Any write to Piko's defaults (the hidden-posts log too) lands here: send only changes.
     @synchronized (PikoDefaults()) {
@@ -240,11 +256,20 @@ void PikoStart(void) {
                                                          queue:nil
                                                     usingBlock:^(__unused NSNotification *n) { PikoSelfTestShow(); }];
 #endif
+#ifdef PIKO_DEV
+        // Dev builds: in Documents with the captures, so a replay can use the phone's own store.
+        NSURL *dir = [[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
+                                                           inDomains:NSUserDomainMask] firstObject];
+#else
         NSURL *dir = [[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                            inDomains:NSUserDomainMask] firstObject];
+#endif
         [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
         piko_init([dir URLByAppendingPathComponent:@"piko_countries.db"].path.UTF8String);
         PikoSyncConfig();
+#ifdef PIKO_DEV
+        PikoDevLoginInstall();
+#endif
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
                                                         object:PikoDefaults()
                                                          queue:nil
@@ -302,7 +327,21 @@ static void ApplyEffects(const char *effects) {
 /// Debug ("piko_debug" on): each GraphQL response with its request and the core's config goes to
 /// tmp/piko-capture, the newest 300 kept, so it can be replayed through the same core on a computer
 /// (core/examples/replay.rs). Also logs how long the core took.
-static void Capture(NSString *url, NSString *variables, NSData *body, size_t outLen, uint64_t ns) {
+static uint64_t CaptureFnv(const uint8_t *b, size_t n) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    for (size_t i = 0; i < n; i++) { h ^= b[i]; h *= 0x100000001b3ULL; }
+    return h;
+}
+
+static BOOL CaptureOn(void) {
+#ifdef PIKO_DEV
+    return YES;
+#else
+    return [PikoDefaults() boolForKey:@"piko_debug"];
+#endif
+}
+
+static void Capture(NSString *url, NSString *variables, NSData *body, size_t outLen, uint64_t outHash, uint64_t ns) {
     static dispatch_queue_t q;
     static unsigned long seq;
     static dispatch_once_t once;
@@ -310,13 +349,20 @@ static void Capture(NSString *url, NSString *variables, NSData *body, size_t out
     NSString *config = lastConfig ?: @"{}";
     NSLog(@"[piko] %.2f ms %lu→%zu B %@", ns / 1e6, (unsigned long)body.length, outLen, request_op(url));
     dispatch_async(q, ^{
+#ifdef PIKO_DEV
+        // Dev builds share Documents (UIFileSharingEnabled) so a computer can pull the captures.
+        NSString *dir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject
+                         stringByAppendingPathComponent:@"piko-capture"];
+#else
         NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"piko-capture"];
+#endif
         NSFileManager *fm = NSFileManager.defaultManager;
         [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
         NSString *base = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%013.0f-%04lu",
                                                              NSDate.date.timeIntervalSince1970 * 1000, seq++ % 10000]];
         NSDictionary *meta = @{@"url": url, @"variables": variables ?: NSNull.null, @"config": config,
-                               @"ns": @(ns), @"in": @(body.length), @"out": @(outLen)};
+                               @"ns": @(ns), @"in": @(body.length), @"out": @(outLen),
+                               @"hash": [NSString stringWithFormat:@"%016llx", outHash]};
         [[NSJSONSerialization dataWithJSONObject:meta options:0 error:nil] writeToFile:[base stringByAppendingString:@".json"] atomically:NO];
         [body writeToFile:[base stringByAppendingString:@".body"] atomically:NO];
         NSArray *all = [[fm contentsOfDirectoryAtPath:dir error:nil] sortedArrayUsingSelector:@selector(compare:)];
@@ -332,12 +378,18 @@ NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
     uint8_t *out = NULL;
     size_t outLen = 0;
     char *effects = NULL;
+    // Signed in after launch: send your id with the first response that follows.
+    if (!haveMe) PikoSyncConfig();
     NSString *variables = Variables(request);
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     int32_t changed = piko_rewrite_request(url.UTF8String, variables.UTF8String, data.bytes, data.length,
                                            &out, &outLen, &effects);
     uint64_t ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0;
-    if ([PikoDefaults() boolForKey:@"piko_debug"]) Capture(url, variables, data, changed == 1 ? outLen : data.length, ns);
+    if (CaptureOn()) {
+        BOOL c = changed == 1 && out;
+        Capture(url, variables, data, c ? outLen : data.length,
+                c ? CaptureFnv(out, outLen) : CaptureFnv(data.bytes, data.length), ns);
+    }
     if (effects) {
         ApplyEffects(effects);
         piko_free_string(effects);

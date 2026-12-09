@@ -15,6 +15,10 @@ Piko_FILES = Tweak.x PikoBridge.m PikoLookup.m PikoHiddenLog.m PikoSettingsViewC
 Piko_CFLAGS = -fobjc-arc -I$(CORE_DIR)/include -Igenerated -Wno-deprecated-declarations -Wno-unused-function
 Piko_LDFLAGS = $(CORE_LIB) -lsqlite3
 Piko_FRAMEWORKS = UIKit Foundation QuartzCore UniformTypeIdentifiers
+ifeq ($(PIKO_DEV),1)
+Piko_FILES += PikoDevLogin.m
+Piko_CFLAGS += -DPIKO_DEV
+endif
 ifeq ($(PIKO_SELFTEST),1)
 Piko_CFLAGS += -DPIKO_SELFTEST
 endif
