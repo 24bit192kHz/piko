@@ -2,7 +2,7 @@
 
 The rules of Piko for Android on the iOS X app: hiding ads, promoted and suggested
 modules, filtering by country (with flags), muted words and quotes, unfollowed
-threads and withheld accounts. It runs next to [NeoFreeBird](https://github.com/NeoFreeBird/app),
+threads, withheld accounts, community notes and the "Promote" button. It runs next to [NeoFreeBird](https://github.com/NeoFreeBird/app),
 which handles the look, downloads, login and the rest. Look-and-feel settings,
 fonts included, are NeoFreeBird's (iOS keeps Apple's fonts unless you change them there).
 
@@ -36,11 +36,11 @@ and the generator refuses to build either app when a new Android setting has non
 
 | | count | |
 |---|---|---|
-| On the Piko screen, decided by the shared core | 29 | ads, promoted/suggested modules, countries, flags, muted words/quotes, unfollowed threads, withheld, hidden-posts log |
+| On the Piko screen, decided by the shared core | 31 | ads, promoted/suggested modules, countries, flags, muted words/quotes, unfollowed threads, withheld, hidden-posts log, community notes, "Promote" button |
 | NeoFreeBird's own setting | 35 | downloads, view counts, poll results, link unshortening, reply sorting, Grok, undo… (`nfb:<key>`, keys checked against the NeoFreeBird release) |
 | Done another way on iOS | 18 | Photos instead of folders, SideStore source instead of the updater, no fonts |
 | Android plumbing | 31 | storage keys, section headers, X Android feature switches |
-| Missing on iOS | 54 | `gap:` lines: reader mode, translator, custom tabs, voice notes, post menus, settings backup… |
+| Missing on iOS | 52 | `gap:` lines: reader mode, translator, custom tabs, voice notes, post menus, settings backup… |
 
 `core/examples/selftest_expected.rs` + `ios/build-ios.sh --selftest` make a test build that
 replays 120 runs (10 captured responses × 4 settings sets × 3 screens) through the iOS hook's own

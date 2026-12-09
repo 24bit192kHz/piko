@@ -31,7 +31,9 @@
     {"core": "hideWithheld",           "setting": "HIDE_WITHHELD",                   "gate": "hideWithheld"},
     {"core": "countryAllowFollowers",  "setting": "COUNTRY_ALLOW_FOLLOWERS"},
     {"core": "countryAllowed",         "setting": "COUNTRY_ALLOWED"},
-    {"core": "mutedWords",             "setting": "MUTE_MUTED_WORDS"}
+    {"core": "mutedWords",             "setting": "MUTE_MUTED_WORDS"},
+    {"core": "hideCommNotes",          "setting": "MISC_HIDE_COMM_NOTES",            "gate": "hideCommunityNote"},
+    {"core": "hidePromoteButton",      "setting": "TIMELINE_HIDE_PROMOTE_BUTTON",    "gate": "hidePromoteButton"}
   ],
   "derived": {
     "countryBlockEnabled": "COUNTRY_BLOCK_ENABLED and a non-empty blocked list",

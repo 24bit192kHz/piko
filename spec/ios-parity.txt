@@ -41,7 +41,6 @@ MISC_DISABLE_SCREENSHOT_DETECTION nfb:block_screenshot_detection
 MISC_HIDE_FAB                   nfb:hide_tweet_button
 MISC_HIDE_FAB_BTN               nfb:hide_tweet_button
 MISC_HIDE_RECOMMENDED_USERS     nfb:hide_who_to_follow
-MISC_HIDE_COMM_NOTES            gap: Community Notes
 MISC_HIDE_VIEW_COUNT            nfb:hide_view_count
 MISC_ROUND_OFF_NUMBERS          nfb:show_unrounded_counts
 MISC_DEBUG_MENU                 nfb:flex_twitter
@@ -76,7 +75,6 @@ TIMELINE_SHOW_POLL_RESULTS      nfb:show_poll_results
 TIMELINE_UNSHORT_URL            nfb:block_link_tracking,strip_tracking_params
 MEDIA_HD_UPLOADS                nfb:upload_full_hd_videos
 TIMELINE_HIDE_IMMERSIVE_PLAYER  nfb:disable_immersive_scroll
-TIMELINE_HIDE_PROMOTE_BUTTON    gap: "Promote" button
 TIMELINE_HIDE_FORCE_TRANSLATE   nfb:disable_auto_translate
 TIMELINE_HIDE_HIDDEN_REPLIES    gap: "hidden replies" entry
 TIMELINE_ENABLE_VID_AUTO_ADVANCE gap: video auto-advance

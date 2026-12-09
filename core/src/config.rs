@@ -52,6 +52,11 @@ pub struct Config {
     pub muted_ids: HashSet<i64>,
     /// Your own account id (0 when not known): your posts always count as followed.
     pub me: i64,
+    // TweetInfo (Android: on X's parsed post; iOS: the same fields in the response)
+    /// Community notes left out of posts (`birdwatch_pivot`).
+    pub hide_comm_notes: bool,
+    /// The "Promote" button left out of your posts (`quick_promote_eligibility`).
+    pub hide_promote_button: bool,
 }
 
 impl Config {
@@ -86,6 +91,8 @@ impl Config {
             muted_words: MutedWords::default(),
             muted_ids: HashSet::new(),
             me: 0,
+            hide_comm_notes: false,
+            hide_promote_button: false,
         }
     }
 
@@ -185,6 +192,14 @@ impl Config {
                         }
                         b"hideUnfollowedThreads" => {
                             c.hide_unfollowed_threads = w.member_bool().unwrap_or(c.hide_unfollowed_threads);
+                            true
+                        }
+                        b"hideCommNotes" => {
+                            c.hide_comm_notes = w.member_bool().unwrap_or(c.hide_comm_notes);
+                            true
+                        }
+                        b"hidePromoteButton" => {
+                            c.hide_promote_button = w.member_bool().unwrap_or(c.hide_promote_button);
                             true
                         }
                         b"hideWithheld" => {

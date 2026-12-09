@@ -39,6 +39,8 @@ final class CoreConfig {
         bool(json, "countryAllowFollowers", Settings.COUNTRY_ALLOW_FOLLOWERS, true);
         str(json, "countryAllowed", Settings.COUNTRY_ALLOWED, true);
         str(json, "mutedWords", Settings.MUTE_MUTED_WORDS, true);
+        bool(json, "hideCommNotes", Settings.MISC_HIDE_COMM_NOTES, SettingsStatus.hideCommunityNote);
+        bool(json, "hidePromoteButton", Settings.TIMELINE_HIDE_PROMOTE_BUTTON, SettingsStatus.hidePromoteButton);
     }
 
     private static void bool(StringBuilder json, String core, BooleanSetting setting, boolean gate) {

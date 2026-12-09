@@ -14,7 +14,8 @@ use crate::engine::{norm_handle, Engine};
 pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
     let hides = engine.verdicts.values().any(|h| *h);
     let flags = engine.config.show_flags && engine.db.is_some();
-    if !hides && !flags {
+    let posts = engine.config.hide_comm_notes || engine.config.hide_promote_button;
+    if !hides && !flags && !posts {
         return None;
     }
     let mut v: Value = serde_json::from_slice(body).ok()?;
@@ -51,6 +52,7 @@ fn walk(v: &mut Value, ctx: &mut Ctx) {
             if ctx.flags {
                 flag_user(m, ctx);
             }
+            post_fields(m, ctx);
             for (_, child) in m.iter_mut() {
                 walk(child, ctx);
             }
@@ -61,6 +63,24 @@ fn walk(v: &mut Value, ctx: &mut Ctx) {
             }
         }
         _ => {}
+    }
+}
+
+/// What Android's TweetInfo clears on X's parsed post, cleared in the response:
+/// the community note and the "Promote" button.
+fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
+    let c = &ctx.engine.config;
+    if c.hide_comm_notes {
+        if m.remove("birdwatch_pivot").is_some() {
+            *ctx.changed = true;
+        }
+        if let Some(v @ Value::Bool(true)) = m.get_mut("has_birdwatch_notes") {
+            *v = Value::Bool(false);
+            *ctx.changed = true;
+        }
+    }
+    if c.hide_promote_button && m.remove("quick_promote_eligibility").is_some() {
+        *ctx.changed = true;
     }
 }
 

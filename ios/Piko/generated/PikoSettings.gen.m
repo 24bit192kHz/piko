@@ -30,10 +30,12 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"country_show_flags": @[@(PikoSettingBool), @YES],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
+        @"misc_hide_comm_notes": @[@(PikoSettingBool), @NO],
         @"mute_hide_replies_to_hidden": @[@(PikoSettingBool), @YES],
         @"mute_muted_quotes": @[@(PikoSettingString), @""],
         @"mute_muted_words": @[@(PikoSettingString), @""],
         @"piko_debug": @[@(PikoSettingBool), @NO],
+        @"timeline_hide_promote_button": @[@(PikoSettingBool), @NO],
         };
     });
     return all;
@@ -78,7 +80,9 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_posts_for_you", @"desc": @"", @"key": @"ads_hide_explore_posts_for_you"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_hidden_posts_log", @"desc": @"piko_pref_hidden_posts_log_desc", @"key": @"ads_show_hidden_posts_log"}]},
         @{@"section": @"Timeline", @"title": @"piko_title_timeline", @"rows": @[
-            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"}]},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_community_notes", @"desc": @"", @"key": @"misc_hide_comm_notes"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_quick_promote", @"desc": @"piko_pref_hide_quick_promote_desc", @"key": @"timeline_hide_promote_button"}]},
         @{@"section": @"About", @"title": @"piko_title_about", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_debug", @"desc": @"", @"key": @"piko_debug"}]},
     ];
@@ -109,5 +113,7 @@ NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults) {
     json[@"countryAllowFollowers"] = @([defaults boolForKey:@"country_allow_followers"]);
     json[@"countryAllowed"] = [defaults stringForKey:@"country_allowed"] ?: @"";
     json[@"mutedWords"] = [defaults stringForKey:@"mute_muted_words"] ?: @"";
+    json[@"hideCommNotes"] = @([defaults boolForKey:@"misc_hide_comm_notes"]);
+    json[@"hidePromoteButton"] = @([defaults boolForKey:@"timeline_hide_promote_button"]);
     return json;
 }

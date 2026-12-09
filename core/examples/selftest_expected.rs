@@ -125,6 +125,7 @@ fn main() {
     }
 
     let mut runs = Vec::new();
+    let mut times: Vec<(String, f64)> = Vec::new();
     for (cname, cjson) in &configs {
         api::update_config(cjson);
         for (n, body) in names.iter().zip(&bodies) {
@@ -135,7 +136,9 @@ fn main() {
                 ("https://api.x.com/graphql/q/ProfileTimeline".to_string(), Some(format!(r#"{{"userId":"{uid}"}}"#))),
                 ("https://api.x.com/graphql/q/BookmarkTimeline".to_string(), None),
             ] {
+                let t0 = std::time::Instant::now();
                 let (new_body, effects) = api::rewrite_request(&url, vars.as_deref(), body);
+                times.push((cname.to_string(), t0.elapsed().as_secs_f64() * 1000.0));
                 let result = new_body.as_deref().unwrap_or(body);
                 let logs = effects
                     .as_deref()
@@ -152,6 +155,11 @@ fn main() {
     }
     let _ = std::fs::remove_dir_all(&db_dir);
 
+    for (cname, _) in &configs {
+        let mut t: Vec<f64> = times.iter().filter(|(c, _)| c == cname).map(|(_, t)| *t).collect();
+        t.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        eprintln!("{cname:>9}: median {:.2} ms, max {:.2} ms per response", t[t.len() / 2], t[t.len() - 1]);
+    }
     let changed = runs.iter().filter(|r| r["changed"] == true).count();
     let doc = json!({
         "configs": configs.iter().map(|(n, c)| json!({"name": n, "json": c})).collect::<Vec<_>>(),
