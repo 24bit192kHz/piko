@@ -265,6 +265,9 @@ void PikoStart(void) {
                                                            inDomains:NSUserDomainMask] firstObject];
 #endif
         [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+#ifdef PIKO_DEV
+        PikoDevSnapshotStore([dir URLByAppendingPathComponent:@"piko_countries.db"]);
+#endif
         piko_init([dir URLByAppendingPathComponent:@"piko_countries.db"].path.UTF8String);
         PikoSyncConfig();
 #ifdef PIKO_DEV
@@ -341,7 +344,7 @@ static BOOL CaptureOn(void) {
 #endif
 }
 
-static void Capture(NSString *url, NSString *variables, NSData *body, size_t outLen, uint64_t outHash, uint64_t ns) {
+static void Capture(NSString *url, NSString *variables, NSData *body, size_t outLen, uint64_t outHash, uint64_t ns, long long startMs) {
     static dispatch_queue_t q;
     static unsigned long seq;
     static dispatch_once_t once;
@@ -361,7 +364,7 @@ static void Capture(NSString *url, NSString *variables, NSData *body, size_t out
         NSString *base = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%013.0f-%04lu",
                                                              NSDate.date.timeIntervalSince1970 * 1000, seq++ % 10000]];
         NSDictionary *meta = @{@"url": url, @"variables": variables ?: NSNull.null, @"config": config,
-                               @"ns": @(ns), @"in": @(body.length), @"out": @(outLen),
+                               @"ns": @(ns), @"in": @(body.length), @"out": @(outLen), @"t": @(startMs),
                                @"hash": [NSString stringWithFormat:@"%016llx", outHash]};
         [[NSJSONSerialization dataWithJSONObject:meta options:0 error:nil] writeToFile:[base stringByAppendingString:@".json"] atomically:NO];
         [body writeToFile:[base stringByAppendingString:@".body"] atomically:NO];
@@ -381,6 +384,7 @@ NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
     // Signed in after launch: send your id with the first response that follows.
     if (!haveMe) PikoSyncConfig();
     NSString *variables = Variables(request);
+    long long startMs = (long long)(NSDate.date.timeIntervalSince1970 * 1000);
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     int32_t changed = piko_rewrite_request(url.UTF8String, variables.UTF8String, data.bytes, data.length,
                                            &out, &outLen, &effects);
@@ -388,7 +392,7 @@ NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
     if (CaptureOn()) {
         BOOL c = changed == 1 && out;
         Capture(url, variables, data, c ? outLen : data.length,
-                c ? CaptureFnv(out, outLen) : CaptureFnv(data.bytes, data.length), ns);
+                c ? CaptureFnv(out, outLen) : CaptureFnv(data.bytes, data.length), ns, startMs);
     }
     if (effects) {
         ApplyEffects(effects);

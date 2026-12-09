@@ -71,3 +71,41 @@ void PikoDevLoginInstall(void) {
                                                      queue:nil
                                                 usingBlock:^(__unused NSNotification *n) { Install(); }];
 }
+
+static NSString *CaptureDir(void) {
+    NSString *dir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject
+                     stringByAppendingPathComponent:@"piko-capture"];
+    [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    return dir;
+}
+
+void PikoDevSnapshotStore(NSURL *db) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    // One folder = one app run: the earlier run's captures go.
+    [fm removeItemAtPath:CaptureDir() error:nil];
+    NSString *to = [CaptureDir() stringByAppendingPathComponent:@"store-at-launch"];
+    [fm createDirectoryAtPath:to withIntermediateDirectories:YES attributes:nil error:nil];
+    for (NSString *suffix in @[@"", @"-wal", @"-shm"]) {
+        NSString *from = [db.path stringByAppendingString:suffix];
+        if ([fm fileExistsAtPath:from])
+            [fm copyItemAtPath:from toPath:[to stringByAppendingPathComponent:[@"piko_countries.db" stringByAppendingString:suffix]] error:nil];
+    }
+}
+
+void PikoDevStorePut(NSString *handle, NSString *country, BOOL accurate) {
+    static dispatch_queue_t q;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ q = dispatch_queue_create("piko.dev.store", DISPATCH_QUEUE_SERIAL); });
+    NSDictionary *line = @{@"t": @((long long)(NSDate.date.timeIntervalSince1970 * 1000)), @"handle": handle ?: @"",
+                           @"country": country ?: NSNull.null, @"accurate": @(accurate)};
+    NSMutableData *d = [[NSJSONSerialization dataWithJSONObject:line options:0 error:nil] mutableCopy];
+    [d appendBytes:"\n" length:1];
+    dispatch_async(q, ^{
+        NSString *p = [CaptureDir() stringByAppendingPathComponent:@"store-puts.jsonl"];
+        if (![NSFileManager.defaultManager fileExistsAtPath:p]) [NSData.data writeToFile:p atomically:NO];
+        NSFileHandle *f = [NSFileHandle fileHandleForWritingAtPath:p];
+        [f seekToEndOfFile];
+        [f writeData:d];
+        [f closeFile];
+    });
+}

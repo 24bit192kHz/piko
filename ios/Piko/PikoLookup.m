@@ -1,6 +1,9 @@
 #import "PikoLookup.h"
 #import "PikoBridge.h"
 #import "piko_core.h"
+#ifdef PIKO_DEV
+#import "PikoDevLogin.h"
+#endif
 
 // The Android app's numbers (CountryLookup.java).
 static NSString *const kLookupURL = @"https://x-posed-cache.xaitax.workers.dev/lookup?users=";
@@ -100,6 +103,9 @@ static void FlushCloud(void) {
                 NSString *country = [e isKindOfClass:NSDictionary.class] && [e[@"l"] isKindOfClass:NSString.class] ? e[@"l"] : nil;
                 BOOL accurate = ![e isKindOfClass:NSDictionary.class] || !e[@"a"] || [e[@"a"] boolValue];
                 piko_store_put(h.UTF8String, country.UTF8String, accurate, PIKO_SOURCE_CLOUD);
+#ifdef PIKO_DEV
+                PikoDevStorePut(h, country, accurate);
+#endif
             }
             ScheduleCloud(kDelay);
         });
