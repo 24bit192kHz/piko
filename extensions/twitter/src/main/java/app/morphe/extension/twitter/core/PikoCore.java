@@ -61,6 +61,18 @@ public final class PikoCore {
             }
             syncConfig();
             listenForSettings();
+            app.morphe.extension.twitter.patches.country.CountryExceptions.startTracking();
+            // Followers learned before the core kept them (once).
+            try {
+                SharedPreferences prefs = Utils.getContext().getSharedPreferences("piko_country_exceptions", Context.MODE_PRIVATE);
+                String old = prefs.getString("followers", "");
+                if (!old.isEmpty() && !prefs.getBoolean("followers_in_core", false)) {
+                    nAddFollowers(old);
+                    prefs.edit().putBoolean("followers_in_core", true).apply();
+                }
+            } catch (Throwable t) {
+                PikoUtils.logger(t);
+            }
         }
     }
 
@@ -84,7 +96,7 @@ public final class PikoCore {
         boolean blockEnabled = false;
         String blockedRaw = "";
         try {
-            java.util.List<String> blocked = app.morphe.extension.twitter.patches.country.CountryFilter.blockedListForCore();
+            java.util.List<String> blocked = app.morphe.extension.twitter.patches.country.CountrySettings.blocked();
             blockEnabled = !blocked.isEmpty();
             blockedRaw = app.morphe.extension.twitter.Utils.getStringPref(Settings.COUNTRY_BLOCKED);
             if (!blockEnabled) blockedRaw = "";
@@ -124,8 +136,41 @@ public final class PikoCore {
             mutedQuotes = Settings.MUTE_MUTED_QUOTES.defaultValue;
         }
         json.append(",\"mutedQuotes\":").append(jsonString(mutedQuotes));
+        json.append(",\"hideUnfollowedThreads\":").append(bool(Settings.HIDE_UNFOLLOWED_THREADS));
+        json.append(",\"hideWithheld\":").append(SettingsStatus.hideWithheld && bool(Settings.HIDE_WITHHELD));
+        json.append(",\"countryAllowFollowers\":").append(bool(Settings.COUNTRY_ALLOW_FOLLOWERS));
+        json.append(",\"countryAllowed\":").append(jsonString(str(Settings.COUNTRY_ALLOWED)));
+        json.append(",\"mutedWords\":").append(jsonString(str(Settings.MUTE_MUTED_WORDS)));
+        json.append(",\"mutedIds\":").append(jsonString(app.morphe.extension.twitter.patches.MutedWords.idsForCore()));
+        json.append(",\"me\":").append(me());
         json.append('}');
         nUpdateConfig(json.toString());
+    }
+
+    private static boolean bool(app.morphe.extension.crimera.settings.BooleanSetting setting) {
+        try {
+            return Boolean.TRUE.equals(app.morphe.extension.twitter.Utils.getBooleanPref(setting));
+        } catch (Throwable t) {
+            return setting.defaultValue;
+        }
+    }
+
+    private static String str(app.morphe.extension.crimera.settings.StringSetting setting) {
+        try {
+            String v = app.morphe.extension.twitter.Utils.getStringPref(setting);
+            return v == null ? "" : v;
+        } catch (Throwable t) {
+            return setting.defaultValue;
+        }
+    }
+
+    /** Your account id (0 when not known yet). */
+    private static long me() {
+        try {
+            return Long.parseLong(com.twitter.util.user.UserIdentifier.getCurrent().getStringId());
+        } catch (Throwable t) {
+            return 0L;
+        }
     }
 
     private static String jsonString(String s) {
@@ -306,6 +351,9 @@ public final class PikoCore {
                             entry.isNull(2) ? null : entry.optString(2));
                 }
             }
+            if (json.optBoolean("countriesChanged")) {
+                app.morphe.extension.twitter.patches.country.CountryFilter.countriesChanged();
+            }
             org.json.JSONArray lookups = json.optJSONArray("lookups");
             if (lookups != null) {
                 for (int i = 0; i < lookups.length(); i++) {
@@ -410,6 +458,51 @@ public final class PikoCore {
         if (loaded) nStoreMarkXAsked(handle);
     }
 
+    public static void storeMarkXAskedAt(String handle, long at) {
+        if (loaded) nStoreMarkXAskedAt(handle, at);
+    }
+
+    // endregion
+
+    // region Context: the screen, open posts, followers (the same calls the iOS app makes)
+
+    public static final int SCREEN_OTHER = 0, SCREEN_BOOKMARKS = 1, SCREEN_PROFILE = 2;
+
+    /** The screen the next responses are read for. */
+    public static void setScreen(int kind, String profileHandle, long profileId) {
+        if (loaded()) nSetScreen(kind, profileHandle, profileId);
+    }
+
+    /** The posts whose own page is open now. */
+    public static void setOpenPosts(java.util.Collection<Long> ids) {
+        if (!loaded()) return;
+        StringBuilder sb = new StringBuilder();
+        for (Long id : ids) {
+            if (id == null) continue;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(id);
+        }
+        nSetOpenPosts(sb.toString());
+    }
+
+    public static int followerCount() {
+        return loaded() ? nFollowerCount() : -1;
+    }
+
+    /**
+     * The country decision on a row's own screen: null keep, "" unknown (the core queued a
+     * lookup: the caller requests it), else the reason. {@code kind} < 0: the current screen.
+     */
+    public static String countryHideReasonOn(String handle, int kind, String profileHandle, long profileId) {
+        if (!loaded || handle == null) return null;
+        return nCountryHideReasonOn(handle, kind, profileHandle, profileId);
+    }
+
+    /** Muting's reason for a post at render time, or null. */
+    public static String mutedReason(String text, long id) {
+        return loaded ? nMutedReason(text, id) : null;
+    }
+
     public static void storeMarkContributed(String handle, String country) {
         if (loaded) nStoreMarkContributed(handle, country);
     }
@@ -459,6 +552,20 @@ public final class PikoCore {
     // region Native methods
 
     private static native void nInit(String dbPath);
+
+    private static native void nSetScreen(int kind, String profileHandle, long profileId);
+
+    private static native void nSetOpenPosts(String csv);
+
+    private static native boolean nAddFollowers(String csv);
+
+    private static native int nFollowerCount();
+
+    private static native String nCountryHideReasonOn(String handle, int kind, String profileHandle, long profileId);
+
+    private static native String nMutedReason(String text, long id);
+
+    private static native void nStoreMarkXAskedAt(String handle, long at);
 
     private static native void nUpdateConfig(String json);
 

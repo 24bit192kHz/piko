@@ -111,6 +111,18 @@ public final class CountryFilter {
         List<String> blocked = CountrySettings.blocked();
         if (handle == null || blocked.isEmpty()) return null;
         try {
+            if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+                // The core decides (exceptions included), on the row's own screen: the same decision the iOS app makes.
+                Object[] d = CountryExceptions.describe(screen);
+                String r = app.morphe.extension.twitter.core.PikoCore.countryHideReasonOn(handle, (Integer) d[0], (String) d[1], (Long) d[2]);
+                if (r == null) return null;
+                if (r.isEmpty()) {
+                    CountryLookup.request(handle);
+                    return null;
+                }
+                if (CountryLookup.DEBUG) CountryLookup.debug("hide: " + handle + " (" + r + ")");
+                return r;
+            }
             if (CountryExceptions.exempt(handle, screen)) return null;
             String country = CountryStore.country(handle);
             if (country == null) {
@@ -308,7 +320,7 @@ public final class CountryFilter {
     }
 
     /** New countries arrived: rows already on screen are checked again (once per burst). */
-    static void countriesChanged() {
+    public static void countriesChanged() {
         synchronized (CountryFilter.class) {
             if (recheckQueued) return;
             recheckQueued = true;

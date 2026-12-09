@@ -240,6 +240,30 @@ public final class MutedWords {
             store().edit().putString("ids", sb.toString()).apply();
         } catch (Throwable ignored) {
         }
+        app.morphe.extension.twitter.core.PikoCore.syncConfig(); // the core hides muted posts too
+    }
+
+    /** The muted posts' ids, comma-separated, for the core's settings. */
+    public static synchronized String idsForCore() {
+        StringBuilder sb = new StringBuilder();
+        for (Long id : ids()) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(id);
+        }
+        return sb.toString();
+    }
+
+    /** The open post pages changed: the core is told (it never hides an open post by muting). */
+    private static void openPostsChanged() {
+        try {
+            java.util.List<Long> ids;
+            synchronized (openPosts) {
+                ids = new java.util.ArrayList<>(openPosts.values());
+            }
+            app.morphe.extension.twitter.core.PikoCore.setOpenPosts(ids);
+        } catch (Throwable t) {
+            PikoUtils.logger(t);
+        }
     }
 
     private static synchronized void addId(long id) {
@@ -339,6 +363,7 @@ public final class MutedWords {
 
     /** Parse time (SponsoredPosts): the hide reason of a post with this text and id, or null. */
     static String reasonFor(String text, Long id) {
+        if (app.morphe.extension.twitter.core.PikoCore.loaded()) return app.morphe.extension.twitter.core.PikoCore.mutedReason(text, id == null ? 0L : id);
         if (isOpen(id)) return null;
         if (isIdMuted(id)) return "Muted post";
         String w = matchIn(text);
@@ -386,6 +411,11 @@ public final class MutedWords {
         try {
             Tweet t = new Tweet(tweet);
             Long id = t.getTweetId();
+            if (app.morphe.extension.twitter.core.PikoCore.loaded()) {
+                String text = t.getLongText();
+                if (text == null) text = t.getShortText();
+                return app.morphe.extension.twitter.core.PikoCore.mutedReason(text, id == null ? 0L : id) != null;
+            }
             if (isOpen(id)) return false;
             if (isIdMuted(id)) return true;
             if (words().length == 0) return false;
@@ -426,7 +456,10 @@ public final class MutedWords {
                 public void onActivityCreated(Activity a, Bundle b) {
                     if (a.getClass().getName().endsWith("TweetDetailActivity")) {
                         Long id = postOfIntent(a.getIntent());
-                        if (id != null) openPosts.put(a, id);
+                        if (id != null) {
+                            openPosts.put(a, id);
+                            openPostsChanged();
+                        }
                     }
                 }
 
@@ -443,7 +476,7 @@ public final class MutedWords {
                 }
 
                 public void onActivityDestroyed(Activity a) {
-                    openPosts.remove(a);
+                    if (openPosts.remove(a) != null) openPostsChanged();
                 }
             });
         } catch (Throwable t) {
@@ -585,7 +618,7 @@ public final class MutedWords {
         if (id != null) addId(id);
         boolean leave = id != null && !activity.isTaskRoot();
         // This page closes: its post is no longer exempt.
-        if (leave) openPosts.remove(activity);
+        if (leave && openPosts.remove(activity) != null) openPostsChanged();
         // The timeline behind this screen is settled before it shows again; the post's own screen,
         // which closes now, is left as it is.
         recheckOnScreen(leave ? activity.getWindow().getDecorView() : null);

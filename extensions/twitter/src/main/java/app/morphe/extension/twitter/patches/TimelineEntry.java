@@ -28,6 +28,8 @@ import app.morphe.extension.crimera.PikoUtils;
 
 public class TimelineEntry {
     public static final boolean hideAds;
+    /** Debug: the core's verdict and the Java rules are both computed and disagreements logged. */
+    private static final boolean CORE_DIFF = app.morphe.extension.twitter.core.PikoCore.PERF;
     private static final boolean hideWTF,hideCTS,hideCTJ,hideDetailedPosts,hideRBMK,hidePinnedPosts,hidePremiumPrompt,showSensitiveMedia,hideTopPeopleSearch,hideTodaysNews,hideExploreTrends,hideExplorePostsForYou;
     // Explore's "Posts For You" is a module "tweet-<module id>" whose items are "tweet-<module id>-tweet-<post id>".
     private static final java.util.regex.Pattern POSTS_FOR_YOU_ITEM = java.util.regex.Pattern.compile("^tweet-(\\d+)-tweet-\\d+$");
@@ -138,11 +140,45 @@ public class TimelineEntry {
 
     // endregion
 
+    /** The Java rules for an entry (the fallback, and the debug comparison). */
+    private static boolean javaDecides(String entryId, Object tweet) {
+        return isEntryIdRemove(entryId, tweet) || SponsoredPosts.shouldHide(tweet) || Withheld.hideEntry(entryId);
+    }
+
+    /**
+     * The Rust core's verdict for an entry (decided in its one pass over the response; the same
+     * decision the iOS app applies), or null when it has none (a timeline X replays from its cache,
+     * or the library missing): the Java rules decide then.
+     */
+    private static Boolean coreHides(String entryId, Object[] starter, boolean moduleItem) {
+        int verdict = app.morphe.extension.twitter.core.PikoCore.verdict(entryId);
+        if (verdict == app.morphe.extension.twitter.core.PikoCore.UNKNOWN) return null;
+        boolean hide = verdict == app.morphe.extension.twitter.core.PikoCore.HIDE;
+        Object tweet = SponsoredPosts.takeEntryTweet();
+        if (CORE_DIFF) {
+            long start = System.nanoTime();
+            if (moduleItem && moduleStarter.get() == null && MuteFeatures.hideUnfollowedThreads()) {
+                moduleStarter.set(new Object[]{authorUnfollowed(tweet), tweet});
+            }
+            boolean javaHide = javaDecides(entryId, tweet) || (!moduleItem && starterHides(starter, entryId));
+            app.morphe.extension.twitter.core.PikoCore.perfJava(System.nanoTime() - start);
+            if (hide != javaHide) PikoUtils.logger("core diff: " + entryId + " rust=" + hide + " java=" + javaHide);
+        }
+        return hide;
+    }
+
+    private static boolean starterHides(Object[] starter, String entryId) {
+        return starter != null && Boolean.TRUE.equals(starter[0]) && entryId != null && entryId.startsWith("home-conversation-")
+                && MuteFeatures.hideUnfollowedThreads();
+    }
+
     public static JsonTimelineEntry checkEntry(JsonTimelineEntry jsonTimelineEntry) {
         Object[] starter = moduleStarter.get();
         moduleStarter.remove();
         try {
             String entryId = jsonTimelineEntry.a;
+            Boolean core = coreHides(entryId, starter, false);
+            if (core != null) return core ? null : jsonTimelineEntry;
             Object tweet = SponsoredPosts.takeEntryTweet();
             if (isEntryIdRemove(entryId, tweet) || SponsoredPosts.shouldHide(tweet) || Withheld.hideEntry(entryId)) {
                 return null;
@@ -159,6 +195,8 @@ public class TimelineEntry {
     public static JsonTimelineModuleItem checkEntry(JsonTimelineModuleItem jsonTimelineModuleItem) {
         try {
             String entryId = jsonTimelineModuleItem.a;
+            Boolean core = coreHides(entryId, null, true);
+            if (core != null) return core ? null : jsonTimelineModuleItem;
             Object tweet = SponsoredPosts.takeEntryTweet();
             if (moduleStarter.get() == null && MuteFeatures.hideUnfollowedThreads()) moduleStarter.set(new Object[]{authorUnfollowed(tweet), tweet});
             if (isEntryIdRemove(entryId, tweet) || SponsoredPosts.shouldHide(tweet) || Withheld.hideEntry(entryId)) {

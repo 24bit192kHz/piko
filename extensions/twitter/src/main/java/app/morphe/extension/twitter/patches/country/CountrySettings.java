@@ -12,7 +12,7 @@ import java.util.List;
 import app.morphe.extension.twitter.Utils;
 import app.morphe.extension.twitter.settings.Settings;
 
-final class CountrySettings {
+public final class CountrySettings {
     // Earlier defaults: "any region" blocked every hidden-country region; 3.11.1-plus.1 to .3 left out South Asia.
     private static final java.util.Set<String> OLD_DEFAULTS = new java.util.HashSet<>(java.util.Arrays.asList(
             "India, Israel, Yemen, any region", "India, Israel, Yemen, West Asia, Africa"));
@@ -55,7 +55,7 @@ final class CountrySettings {
     }
 
     /** The blocked list in effect; the settings are read again when they change (or every half second). */
-    static List<String> blocked() {
+    public static List<String> blocked() {
         if (listener == null) listen();
         long now = android.os.SystemClock.uptimeMillis();
         if (now - readAt < 500 && readAt != 0) return current;

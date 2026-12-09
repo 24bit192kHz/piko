@@ -31,7 +31,7 @@ echo "   $(du -h "$SO" | cut -f1) $SO"
 
 # 2. The patch bundle (the .so rides along as a patch resource).
 echo "== gradle: building the patch bundle"
-(./gradlew :patches:buildAndroid --no-daemon -q) > gradle.log 2>&1 || { tail -30 gradle.log; exit 1; }
+(./gradlew :patches:buildAndroid --no-daemon -q --max-workers=16) > gradle.log 2>&1 || { tail -30 gradle.log; exit 1; }
 MPP=$(ls -t patches/build/libs/patches-*.mpp | grep -v -e sources -e javadoc | head -1)
 echo "   $MPP"
 

@@ -102,6 +102,8 @@ public final class CountryExceptions {
 
     /** For the settings screen. */
     public static synchronized int followerCount() {
+        int core = app.morphe.extension.twitter.core.PikoCore.followerCount();
+        if (core >= 0) return core;
         return followers().size();
     }
 
@@ -174,10 +176,12 @@ public final class CountryExceptions {
                 // Created, not only resumed: a screen's first timeline is read before it is on screen.
                 public void onActivityCreated(Activity a, Bundle b) {
                     top = new WeakReference<>(a);
+                    tellCore(a);
                 }
 
                 public void onActivityResumed(Activity a) {
                     top = new WeakReference<>(a);
+                    tellCore(a);
                 }
 
                 public void onActivityStarted(Activity a) {
@@ -257,6 +261,57 @@ public final class CountryExceptions {
         if (h == null) return false;
         Activity a = screen != null ? activityOf(screen) : current();
         return h.equals(profileOwner(a));
+    }
+
+    /** Starts following the screens (the core is told which one responses are read for). */
+    public static void startTracking() {
+        track();
+    }
+
+    private static void tellCore(Activity a) {
+        try {
+            Object[] d = describe(a);
+            app.morphe.extension.twitter.core.PikoCore.setScreen((Integer) d[0], (String) d[1], (Long) d[2]);
+        } catch (Throwable t) {
+            PikoUtils.logger(t);
+        }
+    }
+
+    /** The screen as the core takes it: kind, profile handle (or null), profile id (or 0). */
+    static Object[] describe(Activity a) {
+        if (a == null) return new Object[]{app.morphe.extension.twitter.core.PikoCore.SCREEN_OTHER, null, 0L};
+        if (isBookmarks(a)) return new Object[]{app.morphe.extension.twitter.core.PikoCore.SCREEN_BOOKMARKS, null, 0L};
+        if (!a.getClass().getName().equals("com.twitter.app.profiles.ProfileActivity")) {
+            return new Object[]{app.morphe.extension.twitter.core.PikoCore.SCREEN_OTHER, null, 0L};
+        }
+        String handle = null;
+        long id = 0L;
+        try {
+            Intent i = a.getIntent();
+            if (i != null) {
+                CharSequence name = i.getCharSequenceExtra("screen_name");
+                if (name != null && name.length() > 0) handle = norm(name.toString());
+                Uri data = i.getData();
+                if (handle == null && data != null) {
+                    String q = data.getQueryParameter("screen_name");
+                    String host = data.getHost();
+                    if (q != null) handle = norm(q);
+                    else if (host != null && (host.endsWith("x.com") || host.endsWith("twitter.com")) && !data.getPathSegments().isEmpty()) {
+                        handle = norm(data.getPathSegments().get(0));
+                    }
+                    String uid = data.getQueryParameter("user_id");
+                    if (uid != null) id = Long.parseLong(uid);
+                }
+                if (id == 0L) id = i.getLongExtra("user_id", 0L);
+            }
+        } catch (Throwable ignored) {
+        }
+        return new Object[]{app.morphe.extension.twitter.core.PikoCore.SCREEN_PROFILE, handle, id};
+    }
+
+    /** The screen a row belongs to ({@code screen} null: the one on top), described for the core. */
+    static Object[] describe(Context screen) {
+        return describe(screen != null ? activityOf(screen) : current());
     }
 
     // endregion
