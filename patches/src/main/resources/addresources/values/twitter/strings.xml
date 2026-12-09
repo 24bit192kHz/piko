@@ -525,7 +525,9 @@ It's recommended to read this before using this feature. It includes some import
     <string name="piko_voice_post_cleaning">Removing pauses and noise…</string>
     <string name="piko_voice_post_video">Making the video…</string>
     <string name="piko_voice_post_ready">Voice post: %1$s → %2$s without the pauses</string>
-    <string name="piko_voice_post_too_long">%1$s after the clean-up. Without Premium X takes videos up to 2:20: trim it to 2:20.</string>
+    <string name="piko_voice_post_too_long">%1$s after the clean-up. Without Premium, X posts videos up to 2:20.</string>
+    <string name="piko_voice_post_keep_first">Keep first 2:20</string>
+    <string name="piko_voice_post_kept">Kept the first %1$s.</string>
     <string name="piko_voice_post_trim">Trim</string>
     <string name="piko_voice_post_too_short">Too short to post.</string>
     <string name="piko_voice_post_max">Stopped at 10:00, the longest recording.</string>

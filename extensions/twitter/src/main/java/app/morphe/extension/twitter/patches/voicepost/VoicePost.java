@@ -568,11 +568,42 @@ public final class VoicePost {
         }
 
         /** Clean-up, audio, video, then into the post. */
-        private void make() {
+        private VoiceEngine.Result result;
+        private Bitmap avatar;
+        private Uri attached;
+
+        /** The audio as posted made into the clip (audio, then the video), in the app's cache. */
+        private File clip(short[] pcm) throws Exception {
             File dir = clipDir(activity);
             long stamp = System.currentTimeMillis();
             File audio = new File(dir, "voice-" + stamp + ".m4a"), video = new File(dir, "card-" + stamp + ".mp4");
             File out = new File(dir, "voice-post-" + stamp + ".mp4");
+            try {
+                VoiceNotes.encodePost(pcm, RATE, audio);
+                if (cancelled) return null;
+                String making = str("piko_voice_post_video");
+                say(making);
+                long us = pcm.length * 1_000_000L / RATE;
+                VoiceCard.render(avatar, pcm, RATE, us, video, f -> say(making + " " + Math.round(f * 100) + "%"));
+                if (cancelled) return null;
+                VoiceCard.mux(video, audio, out);
+                PikoUtils.logger("voice post: " + out.getName() + ", " + out.length() + " bytes, " + us / 1000 + " ms; "
+                        + VoiceCard.describe(out));
+                return out;
+            } catch (Throwable t) {
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
+                throw t;
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                audio.delete();
+                //noinspection ResultOfMethodCallIgnored
+                video.delete();
+            }
+        }
+
+        /** Clean-up, audio, video, then into the post. */
+        private void make() {
             try {
                 try {
                     if (recorder != null) recorder.join(3000);
@@ -596,19 +627,13 @@ public final class VoicePost {
                 //noinspection UnusedAssignment
                 pcm = null;
                 if (cancelled) return;
-                VoiceNotes.encodePost(r.pcm, RATE, audio);
-                if (cancelled) return;
-                String making = str("piko_voice_post_video");
-                say(making);
-                Bitmap avatar = avatar(activity);
-                long us = r.pcm.length * 1_000_000L / RATE;
-                VoiceCard.render(avatar, r.pcm, RATE, us, video, f -> say(making + " " + Math.round(f * 100) + "%"));
-                if (cancelled) return;
-                VoiceCard.mux(video, audio, out);
+                avatar = avatar(activity);
+                File out = clip(r.pcm);
+                if (out == null) return;
                 boolean premium = premium(activity);
-                long beforeMs = Math.round(r.before * 1000), afterMs = us / 1000;
-                PikoUtils.logger("voice post: " + out.getName() + ", " + out.length() + " bytes, " + afterMs + " ms"
-                        + (premium ? ", Premium" : ""));
+                long beforeMs = Math.round(r.before * 1000), afterMs = r.pcm.length * 1000L / RATE;
+                boolean tooLong = afterMs > LIMIT_MS && !premium;
+                result = tooLong ? r : null;   // kept for "first 2:20"
                 Uri uri = Uri.fromFile(out);
                 main.post(() -> {
                     if (cancelled) return;
@@ -617,24 +642,74 @@ public final class VoicePost {
                         PikoUtils.toast(str("piko_voice_post_error_attach"));
                         return;
                     }
-                    if (afterMs > LIMIT_MS && !premium) tooLong(afterMs);
+                    attached = uri;
+                    if (tooLong) tooLong(afterMs);
                     else if (r.cut) PikoUtils.toast(String.format(str("piko_voice_post_ready"), VoiceCard.length(beforeMs), VoiceCard.length(afterMs)));
                 });
             } catch (Throwable t) {
                 PikoUtils.logger(t);
-                //noinspection ResultOfMethodCallIgnored
-                out.delete();
                 main.post(() -> {
                     if (cancelled) return;
                     PikoUtils.toast(str("piko_voice_post_error_prepare"));
                     close();
                 });
-            } finally {
-                //noinspection ResultOfMethodCallIgnored
-                audio.delete();
-                //noinspection ResultOfMethodCallIgnored
-                video.delete();
             }
+        }
+
+        /**
+         * The first 2:20 of the result, ending at the last pause before 2:20 (else at 2:20, faded out), made into a new
+         * clip from the audio as cleaned: unlike X's trimmer, nothing is re-encoded by X (its trimmer re-encodes the
+         * sound at 64 kbps).
+         */
+        static short[] first(VoiceEngine.Result r, long limitMs) {
+            int max = (int) ((limitMs - 100) * RATE / 1000), end = max;
+            for (double[] seg : r.segments) {
+                int at = (int) Math.round(seg[2] * RATE);
+                // a join between two kept parts: the end of the earlier one, a pause in the speech
+                if (at > 0 && at <= max && at >= max - 30 * RATE) end = at;
+            }
+            short[] out = java.util.Arrays.copyOf(r.pcm, Math.min(end, r.pcm.length));
+            int fade = Math.min(out.length, RATE * 30 / 1000);
+            for (int i = 0; i < fade; i++) {
+                int k = out.length - fade + i;
+                out[k] = (short) Math.round(out[k] * (1f - (i + 1f) / fade));
+            }
+            return out;
+        }
+
+        /** Replaces the attached clip with its first 2:20. */
+        private void keepFirst(View note, TextView text) {
+            VoiceEngine.Result r = result;
+            if (r == null) return;
+            result = null;
+            text.setText(str("piko_voice_post_video"));
+            new Thread(() -> {
+                try {
+                    short[] pcm = first(r, LIMIT_MS);
+                    File out = clip(pcm);
+                    if (out == null) return;
+                    Uri uri = Uri.fromFile(out);
+                    main.post(() -> {
+                        parent.removeView(note);
+                        View remove = activity.findViewById(id(activity, "dismiss", "id"));
+                        if (remove != null && remove.isShown()) remove.performClick();
+                        main.postDelayed(() -> {
+                            if (attach(footer, uri)) {
+                                attached = uri;
+                                PikoUtils.toast(String.format(str("piko_voice_post_kept"), VoiceCard.length(pcm.length * 1000L / RATE)));
+                            } else {
+                                PikoUtils.toast(str("piko_voice_post_error_attach"));
+                            }
+                        }, 300);
+                    });
+                } catch (Throwable t) {
+                    PikoUtils.logger(t);
+                    main.post(() -> {
+                        PikoUtils.toast(str("piko_voice_post_error_prepare"));
+                        parent.removeView(note);
+                    });
+                }
+            }, "piko-voice-post-trim").start();
         }
 
         /** A new composer through X's share target, when the clip can't go into this one. */
@@ -653,21 +728,35 @@ public final class VoicePost {
 
         /** Over 2:20 without Premium: a note above the composer's buttons, with X's trimmer one tap away. */
         private void tooLong(long ms) {
+            // the text with a close button, and under it the two ways to fit: the first 2:20 (no re-encoding) or X's trimmer
             LinearLayout note = new LinearLayout(activity);
-            note.setOrientation(LinearLayout.HORIZONTAL);
-            note.setGravity(Gravity.CENTER_VERTICAL);
-            note.setPadding(dp(16), dp(6), dp(8), dp(6));
+            note.setOrientation(LinearLayout.VERTICAL);
+            note.setPadding(dp(16), dp(8), dp(8), dp(4));
+            LinearLayout top = new LinearLayout(activity);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
             TextView text = new TextView(activity);
             text.setTextColor(primary);
             text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            text.setText(String.format(str("piko_voice_post_too_long"), VoiceCard.length(Math.max(ms, LIMIT_MS + 500))));
-            note.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            TextView trim = new TextView(activity);
-            trim.setText(str("piko_voice_post_trim"));
-            trim.setTextColor(BLUE);
-            trim.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            trim.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            trim.setPadding(dp(12), dp(10), dp(12), dp(10));
+            text.setText(String.format(str("piko_voice_post_too_long"), VoiceCard.length(Math.max(ms, LIMIT_MS + 1000))));
+            top.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            ImageButton close = icon("ic_vector_close", secondary);
+            close.setContentDescription(str("piko_voice_post_cancel"));
+            close.setOnClickListener(v -> parent.removeView(note));
+            top.addView(close, new LinearLayout.LayoutParams(dp(36), dp(36)));
+            note.addView(top);
+
+            LinearLayout actions = new LinearLayout(activity);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            TextView keep = action(str("piko_voice_post_keep_first"));
+            TextView trim = action(str("piko_voice_post_trim"));
+            keep.setOnClickListener(v -> {
+                if (result == null) return;
+                actions.setVisibility(View.GONE);
+                status = text;
+                keepFirst(note, text);
+            });
             trim.setOnClickListener(v -> {
                 View edit = activity.findViewById(id(activity, "composer_edit_media_button", "id"));
                 if (edit != null && edit.isShown()) {
@@ -675,13 +764,24 @@ public final class VoicePost {
                     parent.removeView(note);
                 }
             });
-            note.addView(trim);
-            ImageButton close = icon("ic_vector_close", secondary);
-            close.setContentDescription(str("piko_voice_post_cancel"));
-            close.setOnClickListener(v -> parent.removeView(note));
-            note.addView(close, new LinearLayout.LayoutParams(dp(36), dp(36)));
+            if (result != null) actions.addView(keep);
+            actions.addView(trim);
+            note.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             parent.addView(note, parent.indexOfChild(footer),
                     new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        private TextView action(String label) {
+            TextView t = new TextView(activity);
+            t.setText(label);
+            t.setTextColor(BLUE);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setPadding(dp(14), dp(10), dp(14), dp(10));
+            TypedValue ripple = new TypedValue();
+            activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+            t.setBackgroundResource(ripple.resourceId);
+            return t;
         }
     }
 

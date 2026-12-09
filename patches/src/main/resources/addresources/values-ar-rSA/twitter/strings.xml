@@ -493,7 +493,9 @@ https://github.com/crimera/piko/blob/dev/docs/about_login_token_patch.md
     <string name="piko_voice_post_cleaning">جارٍ إزالة الصمت والضجيج…</string>
     <string name="piko_voice_post_video">جارٍ إنشاء الفيديو…</string>
     <string name="piko_voice_post_ready">المنشور الصوتي: %1$s ← %2$s بعد إزالة الصمت</string>
-    <string name="piko_voice_post_too_long">المدة %1$s بعد التنظيف. بدون Premium يقبل X مقاطع حتى 2:20: قصّه إلى 2:20.</string>
+    <string name="piko_voice_post_too_long">المدة %1$s بعد التنظيف. بدون Premium ينشر X مقاطع حتى 2:20 فقط.</string>
+    <string name="piko_voice_post_keep_first">أبقِ أول 2:20</string>
+    <string name="piko_voice_post_kept">تم الإبقاء على أول %1$s.</string>
     <string name="piko_voice_post_trim">قصّ</string>
     <string name="piko_voice_post_too_short">التسجيل أقصر من أن يُنشر.</string>
     <string name="piko_voice_post_max">توقف التسجيل عند 10:00، وهي أقصى مدة.</string>

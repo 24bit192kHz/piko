@@ -110,8 +110,9 @@ final class VoiceCard {
         return out;
     }
 
+    /** m:ss, whole seconds down, as X's player shows a video's length. */
     static String length(long ms) {
-        long s = Math.round(ms / 1000.0);
+        long s = ms / 1000;
         return String.format(Locale.US, "%d:%02d", s / 60, s % 60);
     }
 
@@ -330,6 +331,13 @@ final class VoiceCard {
                     ring[3 * k + 1] = (float) Math.sin(angle) * 24f * e;
                     ring[3 * k + 2] = R + 4f + 34f * e;   // hidden under the light ring when quiet
                 }
+                // A key frame every 2 s, asked for frame by frame too: some encoders ignore the interval, and X
+                // re-encodes a video with key frames further apart than 512 frames.
+                if (f > 0 && f % (2 * FPS) == 0) {
+                    android.os.Bundle sync = new android.os.Bundle();
+                    sync.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+                    codec.setParameters(sync);
+                }
                 GLES20.glUniform3fv(uRing, 3, ring, 0);
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
                 long pts = f * 1_000_000L / FPS;
@@ -456,12 +464,19 @@ final class VoiceCard {
             int vt = track(ve, "video/"), at = track(ae, "audio/");
             ve.selectTrack(vt);
             ae.selectTrack(at);
-            int mv = muxer.addTrack(ve.getTrackFormat(vt));
-            int ma = muxer.addTrack(ae.getTrackFormat(at));
+            // With a bitrate the muxer writes a btrt box, which is what Android's extractor reads it back from: X copies
+            // a video only when it knows its bitrate (else it re-encodes it, and the sound with it, on the phone).
+            MediaFormat vf = ve.getTrackFormat(vt), af = ae.getTrackFormat(at);
+            if (!vf.containsKey(MediaFormat.KEY_BIT_RATE)) vf.setInteger(MediaFormat.KEY_BIT_RATE, bitrate(video, vf));
+            if (!af.containsKey(MediaFormat.KEY_BIT_RATE)) af.setInteger(MediaFormat.KEY_BIT_RATE, bitrate(audio, af));
+            int mv = muxer.addTrack(vf);
+            int ma = muxer.addTrack(af);
             muxer.start();
             ByteBuffer buf = ByteBuffer.allocate(1 << 20);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean vDone = false, aDone = false;
+            java.util.Map<Long, Long> perSecond = new java.util.HashMap<>();
+            long videoBytes = 0, lastUs = 0;
             while (!vDone || !aDone) {
                 long vts = vDone ? Long.MAX_VALUE : ve.getSampleTime();
                 long ats = aDone ? Long.MAX_VALUE : ae.getSampleTime();
@@ -485,9 +500,22 @@ final class VoiceCard {
                 info.presentationTimeUs = ex.getSampleTime();
                 info.flags = (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
                 muxer.writeSampleData(useVideo ? mv : ma, buf, info);
+                if (useVideo) {
+                    perSecond.merge(info.presentationTimeUs / 1_000_000L, (long) info.size, Long::sum);
+                    videoBytes += info.size;
+                    lastUs = Math.max(lastUs, info.presentationTimeUs);
+                }
                 ex.advance();
             }
             muxer.stop();
+            long max = 0;
+            for (long v : perSecond.values()) max = Math.max(max, v * 8);
+            int avg = (int) (videoBytes * 8L * 1_000_000L / Math.max(1, lastUs + 1_000_000L / FPS));
+            try {
+                addBitrate(out, avg, (int) Math.min(Integer.MAX_VALUE, Math.max(max, avg)));
+            } catch (Throwable t) {
+                app.morphe.extension.crimera.PikoUtils.logger(t);
+            }
         } finally {
             ve.release();
             ae.release();
@@ -495,6 +523,125 @@ final class VoiceCard {
                 muxer.release();
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    private static int u32(byte[] b, int o) {
+        return ((b[o] & 255) << 24) | ((b[o + 1] & 255) << 16) | ((b[o + 2] & 255) << 8) | (b[o + 3] & 255);
+    }
+
+    private static void put32(byte[] b, int o, int v) {
+        b[o] = (byte) (v >>> 24);
+        b[o + 1] = (byte) (v >>> 16);
+        b[o + 2] = (byte) (v >>> 8);
+        b[o + 3] = (byte) v;
+    }
+
+    private static String type(byte[] b, int o) {
+        return new String(b, o + 4, 4, java.nio.charset.StandardCharsets.ISO_8859_1);
+    }
+
+    /** The child box of {@code type} in [{@code from}, {@code to}), or -1. */
+    private static int child(byte[] b, int from, int to, String type) {
+        for (int o = from; o + 8 <= to; ) {
+            int size = u32(b, o);
+            if (size < 8 || o + size > to) return -1;
+            if (type(b, o).equals(type)) return o;
+            o += size;
+        }
+        return -1;
+    }
+
+    /**
+     * Writes the video's bitrate into the MP4 (a btrt box in its avc1 sample entry), as camera recordings have it:
+     * Android's extractor reads a video's bitrate only from there, and X re-encodes a video whose bitrate it can't
+     * read. Only for a file whose moov comes last (as MediaMuxer writes it): no sample moves.
+     */
+    static void addBitrate(File f, int avg, int max) throws java.io.IOException {
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "rw")) {
+            long len = raf.length(), o = 0, moovAt = -1;
+            int moovSize = 0;
+            byte[] h = new byte[8];
+            while (o + 8 <= len) {
+                raf.seek(o);
+                raf.readFully(h);
+                long size = u32(h, 0) & 0xFFFFFFFFL;
+                if (size == 1) {   // a 64-bit size follows (MediaMuxer writes mdat so)
+                    byte[] big = new byte[8];
+                    raf.readFully(big);
+                    size = ((u32(big, 0) & 0xFFFFFFFFL) << 32) | (u32(big, 4) & 0xFFFFFFFFL);
+                }
+                if (size < 8) return;   // a size up to the end: leave the file as it is
+                if (type(h, 0).equals("moov")) {
+                    moovAt = o;
+                    moovSize = (int) size;
+                }
+                o += size;
+            }
+            if (moovAt < 0 || moovAt + moovSize != len) return;
+            byte[] m = new byte[moovSize];
+            raf.seek(moovAt);
+            raf.readFully(m);
+            for (int trak = 8; (trak = child(m, trak, moovSize, "trak")) >= 0; trak += u32(m, trak)) {
+                int[] path = new int[7];
+                path[0] = 0;
+                path[1] = trak;
+                path[2] = child(m, trak + 8, trak + u32(m, trak), "mdia");
+                if (path[2] < 0) continue;
+                path[3] = child(m, path[2] + 8, path[2] + u32(m, path[2]), "minf");
+                if (path[3] < 0) continue;
+                path[4] = child(m, path[3] + 8, path[3] + u32(m, path[3]), "stbl");
+                if (path[4] < 0) continue;
+                path[5] = child(m, path[4] + 8, path[4] + u32(m, path[4]), "stsd");
+                if (path[5] < 0) continue;
+                path[6] = child(m, path[5] + 16, path[5] + u32(m, path[5]), "avc1");
+                if (path[6] < 0) continue;
+                int entry = path[6], end = entry + u32(m, entry);
+                if (child(m, entry + 86, end, "btrt") >= 0) return;
+                byte[] btrt = new byte[20];
+                put32(btrt, 0, 20);
+                btrt[4] = 'b';
+                btrt[5] = 't';
+                btrt[6] = 'r';
+                btrt[7] = 't';
+                put32(btrt, 8, 0);
+                put32(btrt, 12, max);
+                put32(btrt, 16, avg);
+                byte[] out = new byte[moovSize + 20];
+                System.arraycopy(m, 0, out, 0, end);
+                System.arraycopy(btrt, 0, out, end, 20);
+                System.arraycopy(m, end, out, end + 20, moovSize - end);
+                for (int p : path) put32(out, p, u32(out, p) + 20);
+                raf.seek(moovAt);
+                raf.write(out);
+                return;
+            }
+        }
+    }
+
+    /** A track's average bitrate from the file's size and length (each input file holds one track). */
+    private static int bitrate(File f, MediaFormat format) {
+        long us = format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
+        if (us <= 0) return 1_000_000;
+        return (int) Math.min(Integer.MAX_VALUE, f.length() * 8L * 1_000_000L / us);
+    }
+
+    /** What Android's extractor (which X uses to decide) reads back from the finished clip. */
+    static String describe(File f) {
+        MediaExtractor ex = new MediaExtractor();
+        try {
+            ex.setDataSource(f.getAbsolutePath());
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                MediaFormat m = ex.getTrackFormat(i);
+                b.append(i == 0 ? "" : "; ").append(m.getString(MediaFormat.KEY_MIME)).append(" bitrate ")
+                        .append(m.containsKey(MediaFormat.KEY_BIT_RATE) ? m.getInteger(MediaFormat.KEY_BIT_RATE) : -1);
+            }
+            return b.toString();
+        } catch (Throwable t) {
+            return t.toString();
+        } finally {
+            ex.release();
         }
     }
 
