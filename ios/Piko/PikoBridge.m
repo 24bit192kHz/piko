@@ -1,5 +1,6 @@
 #import "PikoBridge.h"
 #import <UIKit/UIKit.h>
+#import <time.h>
 #import "piko_core.h"
 #import "PikoSettings.gen.h"
 #import "PikoLookup.h"
@@ -73,6 +74,8 @@ static long long PikoMe(void) {
     return 0;
 }
 
+static NSString *lastConfig; // the config the core has now (also written with each capture)
+
 void PikoSyncConfig(void) {
     NSUserDefaults *d = PikoDefaults();
     // The settings spec/core-config.json lists (generated), then the derived ones,
@@ -87,10 +90,9 @@ void PikoSyncConfig(void) {
     json[@"me"] = @(PikoMe());
     NSString *s = JSONString(json);
     // Any write to Piko's defaults (the hidden-posts log too) lands here: send only changes.
-    static NSString *last;
     @synchronized (PikoDefaults()) {
-        if (!s || [s isEqualToString:last]) return;
-        last = s;
+        if (!s || [s isEqualToString:lastConfig]) return;
+        lastConfig = s;
     }
     piko_update_config(s.UTF8String);
 }
@@ -134,6 +136,12 @@ static NSString *Variables(NSURLRequest *request) {
     return nil;
 }
 
+/// "…/graphql/<hash>/HomeTimeline?…" → "HomeTimeline"
+static NSString *request_op(NSString *url) {
+    NSString *path = [NSURL URLWithString:url].path ?: url;
+    return path.lastPathComponent;
+}
+
 static void ApplyEffects(const char *effects) {
     NSData *d = [NSData dataWithBytes:effects length:strlen(effects)];
     NSDictionary *fx = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
@@ -152,6 +160,32 @@ static void ApplyEffects(const char *effects) {
     }
 }
 
+/// Debug ("piko_debug" on): each GraphQL response with its request and the core's config goes to
+/// tmp/piko-capture, the newest 300 kept, so it can be replayed through the same core on a computer
+/// (core/examples/replay.rs). Also logs how long the core took.
+static void Capture(NSString *url, NSString *variables, NSData *body, size_t outLen, uint64_t ns) {
+    static dispatch_queue_t q;
+    static unsigned long seq;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ q = dispatch_queue_create("piko.capture", DISPATCH_QUEUE_SERIAL); });
+    NSString *config = lastConfig ?: @"{}";
+    NSLog(@"[piko] %.2f ms %lu→%zu B %@", ns / 1e6, (unsigned long)body.length, outLen, request_op(url));
+    dispatch_async(q, ^{
+        NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"piko-capture"];
+        NSFileManager *fm = NSFileManager.defaultManager;
+        [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        NSString *base = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%013.0f-%04lu",
+                                                             NSDate.date.timeIntervalSince1970 * 1000, seq++ % 10000]];
+        NSDictionary *meta = @{@"url": url, @"variables": variables ?: NSNull.null, @"config": config,
+                               @"ns": @(ns), @"in": @(body.length), @"out": @(outLen)};
+        [[NSJSONSerialization dataWithJSONObject:meta options:0 error:nil] writeToFile:[base stringByAppendingString:@".json"] atomically:NO];
+        [body writeToFile:[base stringByAppendingString:@".body"] atomically:NO];
+        NSArray *all = [[fm contentsOfDirectoryAtPath:dir error:nil] sortedArrayUsingSelector:@selector(compare:)];
+        for (NSUInteger i = 0; all.count > 600 && i < all.count - 600; i++)
+            [fm removeItemAtPath:[dir stringByAppendingPathComponent:all[i]] error:nil];
+    });
+}
+
 NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
     if (data.length == 0) return nil;
     NSString *url = request.URL.absoluteString;
@@ -159,8 +193,12 @@ NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
     uint8_t *out = NULL;
     size_t outLen = 0;
     char *effects = NULL;
-    int32_t changed = piko_rewrite_request(url.UTF8String, Variables(request).UTF8String, data.bytes, data.length,
+    NSString *variables = Variables(request);
+    uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    int32_t changed = piko_rewrite_request(url.UTF8String, variables.UTF8String, data.bytes, data.length,
                                            &out, &outLen, &effects);
+    uint64_t ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0;
+    if ([PikoDefaults() boolForKey:@"piko_debug"]) Capture(url, variables, data, changed == 1 ? outLen : data.length, ns);
     if (effects) {
         ApplyEffects(effects);
         piko_free_string(effects);
