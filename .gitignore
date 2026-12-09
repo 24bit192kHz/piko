@@ -136,3 +136,15 @@ bin/
 
 .direnv
 patches/src/main/resources/twitter/voice/arm64-v8a/
+core/out/
+core/target/
+gradle.log
+X-*.apk
+X-*.raw.apk
+X-*.log
+X-*.result.json
+build/
+patches/build/
+.kotlin/
+.gradle/
+core/tests/response-*.json
