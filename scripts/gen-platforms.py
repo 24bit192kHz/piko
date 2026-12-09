@@ -16,6 +16,7 @@ next build. `--check` exits 1 when the checked-in files are stale (CI).
 """
 
 import html
+from collections import Counter
 import json
 import re
 import sys
@@ -29,6 +30,7 @@ ABOUT = EXT / "settings/fragments/SettingsAboutFragment.java"
 RES = ROOT / "patches/src/main/resources/addresources"
 SPEC = ROOT / "spec/core-config.json"
 IOS_SUPPORTED = ROOT / "spec/ios-supported.txt"
+IOS_PARITY = ROOT / "spec/ios-parity.txt"
 OUT_JAVA = EXT / "core/CoreConfig.java"
 OUT_IOS = ROOT / "ios/Piko/generated"
 OUT_STRINGS = ROOT / "ios/Piko/layout/Library/Application Support/Piko.bundle"
@@ -286,6 +288,29 @@ def main():
     if unknown:
         sys.exit(f"spec/ios-supported.txt names settings Settings.java lacks: {unknown}")
 
+    # Every Android setting has an iOS answer: the Piko screen (ios-supported.txt) or ios-parity.txt.
+    parity = {}
+    for line in IOS_PARITY.read_text().splitlines():
+        line = line.split("#")[0].strip()
+        if line:
+            key, verdict = line.split(None, 1)
+            if not re.match(r"(nfb:[a-z0-9_,]+|ios: .+|android: .+|gap: .+)$", verdict):
+                sys.exit(f"spec/ios-parity.txt: {key}: verdict must be nfb:<keys>, ios:, android: or gap:")
+            parity[key] = verdict
+    problems = [f"no iOS decision (add it to spec/ios-parity.txt): {k}" for k in settings if k not in supported and k not in parity]
+    problems += [f"spec/ios-parity.txt names a setting Settings.java lacks: {k}" for k in parity if k not in settings]
+    problems += [f"in both ios-supported.txt and ios-parity.txt: {k}" for k in parity if k in supported]
+    nfb_src = sorted((ROOT / "ios/.cache").glob("nfb-*/src/src"))
+    if nfb_src:  # NeoFreeBird keys checked against the release build-ios.sh uses
+        known = set()
+        for f in nfb_src[-1].rglob("*"):
+            if f.suffix in (".m", ".x", ".xm", ".h"):
+                known.update(re.findall(r'@"([a-z0-9_]+)"', f.read_text(errors="ignore")))
+        problems += [f"spec/ios-parity.txt: {k}: NeoFreeBird has no setting {n}" for k, v in parity.items()
+                     if v.startswith("nfb:") for n in v[4:].split(",") if n not in known]
+    if problems:
+        sys.exit("\n".join(problems))
+
     files = {OUT_JAVA: gen_java(spec, settings)}
     h, m = gen_ios(spec, settings, sections, supported)
     files[OUT_IOS / "PikoSettings.gen.h"] = h
@@ -326,7 +351,8 @@ def main():
         print("stale generated files (run scripts/gen-platforms.py):", *stale, sep="\n  ")
         sys.exit(1)
     print(f"{len(files)} files, {len(stale)} {'stale' if check else 'written'}; "
-          f"{len(settings)} settings, {sum(len(r) for _, _, r in sections)} screen rows, {len(supported)} on iOS")
+          f"{len(settings)} settings, {sum(len(r) for _, _, r in sections)} screen rows, {len(supported)} on iOS; "
+          + ", ".join(f"{n} {k}" for k, n in sorted(Counter(v.split(":")[0] for v in parity.values()).items())))
 
 
 if __name__ == "__main__":

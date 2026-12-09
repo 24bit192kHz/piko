@@ -6,6 +6,13 @@ threads and withheld accounts. It runs next to [NeoFreeBird](https://github.com/
 which handles the look, downloads, login and the rest. Look-and-feel settings,
 fonts included, are NeoFreeBird's (iOS keeps Apple's fonts unless you change them there).
 
+It looks like the old Twitter: the build runs NeoFreeBird's own `rebrand.sh --twitter-branding`
+with the icon pack its release workflow uses, so the app is named "Twitter", has the blue
+bird icons, and NeoFreeBird defaults to Twitter's names ("Tweet", "Retweet"), the blue
+launch screen and the blue bird in the top bar. Liquid Glass stays off (NeoFreeBird's default).
+
+**Settings:** long-press the bird at the top of Home → NeoFreeBird's settings → **Piko** (first row).
+
 ## One source for both apps
 
 | What | Written in | iOS gets it from |
@@ -14,12 +21,32 @@ fonts included, are NeoFreeBird's (iOS keeps Apple's fonts unless you change the
 | Settings, defaults, the settings screen, all strings | the Android sources (`Settings.java`, `ScreenBuilder.java`, `strings.xml`) | `scripts/gen-platforms.py` → `Piko/generated/`, `Piko/layout/` |
 | Which settings the core reads | `spec/core-config.json` | the same generator (Android `CoreConfig.java` too) |
 | Which settings iOS shows | `spec/ios-supported.txt` | the same generator |
+| How iOS covers every other Android setting | `spec/ios-parity.txt` | checked by the same generator |
 
 Change a rule in `core/`, a setting or a string on the Android side, and both apps get
 it on their next build: `build-rust.sh` (Android) and `ios/build-ios.sh` (iOS) both
 regenerate first. `core/tests/` is the shared spec: `parity.rs` proves the iOS rewrite
 keeps exactly what the Android verdicts keep, `spec.rs` that every config key is read,
 `request.rs` the iOS per-request screens.
+
+## Parity with Android
+
+All 167 Android settings have an iOS answer in `spec/ios-supported.txt` or `spec/ios-parity.txt`,
+and the generator refuses to build either app when a new Android setting has none:
+
+| | count | |
+|---|---|---|
+| On the Piko screen, decided by the shared core | 29 | ads, promoted/suggested modules, countries, flags, muted words/quotes, unfollowed threads, withheld, hidden-posts log |
+| NeoFreeBird's own setting | 35 | downloads, view counts, poll results, link unshortening, reply sorting, Grok, undo… (`nfb:<key>`, keys checked against the NeoFreeBird release) |
+| Done another way on iOS | 18 | Photos instead of folders, SideStore source instead of the updater, no fonts |
+| Android plumbing | 31 | storage keys, section headers, X Android feature switches |
+| Missing on iOS | 54 | `gap:` lines: reader mode, translator, custom tabs, voice notes, post menus, settings backup… |
+
+`core/examples/selftest_expected.rs` + `ios/build-ios.sh --selftest` make a test build that
+replays 120 runs (10 captured responses × 4 settings sets × 3 screens) through the iOS hook's own
+call at launch and compares each result with what the core answers on Linux, i.e. the Android
+build's code (FNV-1a hash of the body, entry count, hidden-log count), plus per-response timings.
+It shows PASS/FAIL in an alert and writes `Documents/piko-selftest.txt`. Never publish that build.
 
 ## Build
 
@@ -72,4 +99,5 @@ Updates: publish the IPA as a GitHub release `ios-v<version>` and push the new
   refresh applies it (Android re-checks visible rows).
 - No Mute menu on posts yet (muted ids stay empty); muted words work.
 - Not run on a device yet: built, linked and checked statically against X 12.50
-  (hook target and selectors present in X 12.50's class dump).
+  (hook target and selectors present in X 12.50's class dump). The self-test build is
+  ready for the first device run.

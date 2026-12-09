@@ -50,6 +50,136 @@ NSString *PikoString(NSString *key) {
     return s.length ? s : key;
 }
 
+#pragma mark - Self-test (test builds only)
+
+#ifdef PIKO_SELFTEST
+#import <QuartzCore/QuartzCore.h>
+
+static NSString *selfTestSummary;
+
+static NSString *Fnv(const uint8_t *p, size_t n) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    for (size_t i = 0; i < n; i++) {
+        h ^= p[i];
+        h *= 0x100000001b3ULL;
+    }
+    return [NSString stringWithFormat:@"%016llx", (unsigned long long)h];
+}
+
+static NSUInteger CountEntries(const uint8_t *p, size_t n) {
+    static const char needle[] = "\"entryId\"";
+    const size_t k = sizeof(needle) - 1;
+    NSUInteger c = 0;
+    for (size_t i = 0; i + k <= n; i++) {
+        if (p[i] == '"' && memcmp(p + i, needle, k) == 0) c++;
+    }
+    return c;
+}
+
+/// Replays ios/selftest/selftest.json (written by the core on Linux, i.e. the
+/// Android build's code) through the same call the response hook makes, before
+/// X sends any request. Fingerprints must match run for run.
+static NSString *PikoSelfTestRun(void) {
+    NSString *dir = [PikoBundle().bundlePath stringByAppendingPathComponent:@"selftest"];
+    NSData *planData = [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:@"selftest.json"]];
+    NSDictionary *plan = planData ? [NSJSONSerialization JSONObjectWithData:planData options:0 error:nil] : nil;
+    if (!plan) return @"Piko self-test: no selftest.json in Piko.bundle";
+
+    NSString *db = [NSTemporaryDirectory() stringByAppendingPathComponent:@"piko_selftest.db"];
+    for (NSString *ext in @[@"", @"-wal", @"-shm"]) {
+        [NSFileManager.defaultManager removeItemAtPath:[db stringByAppendingString:ext] error:nil];
+    }
+    piko_init(db.UTF8String);
+    for (NSArray *seed in plan[@"seeds"]) {
+        piko_store_put([seed[0] UTF8String], [seed[1] UTF8String], true, PIKO_SOURCE_X);
+    }
+    NSMutableDictionary *configs = [NSMutableDictionary dictionary];
+    for (NSDictionary *c in plan[@"configs"]) configs[c[@"name"]] = c[@"json"];
+    NSMutableDictionary<NSString *, NSData *> *bodies = [NSMutableDictionary dictionary];
+    for (NSString *f in plan[@"fixtures"]) {
+        bodies[f] = [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:f]];
+    }
+
+    NSArray *runs = plan[@"runs"];
+    NSMutableArray<NSNumber *> *ms = [NSMutableArray array];
+    NSMutableArray *misses = [NSMutableArray array];
+    NSString *current = nil;
+    NSUInteger ok = 0;
+    double bytes = 0;
+    for (NSDictionary *run in runs) {
+        if (![run[@"config"] isEqual:current]) {
+            current = run[@"config"];
+            piko_update_config([configs[current] UTF8String]);
+        }
+        NSData *body = bodies[run[@"fixture"]];
+        if (!body.length) {
+            [misses addObject:[NSString stringWithFormat:@"missing %@", run[@"fixture"]]];
+            continue;
+        }
+        id vars = run[@"variables"];
+        uint8_t *out = NULL;
+        size_t outLen = 0;
+        char *fx = NULL;
+        CFTimeInterval t0 = CACurrentMediaTime();
+        int32_t rc = piko_rewrite_request([run[@"url"] UTF8String], [vars isKindOfClass:NSString.class] ? [vars UTF8String] : NULL,
+                                          body.bytes, body.length, &out, &outLen, &fx);
+        [ms addObject:@((CACurrentMediaTime() - t0) * 1000.0)];
+        bytes += body.length;
+        const uint8_t *res = rc == 1 && out ? out : body.bytes;
+        size_t resLen = rc == 1 && out ? outLen : body.length;
+        NSString *hash = Fnv(res, resLen);
+        NSUInteger entries = CountEntries(res, resLen);
+        NSUInteger logs = 0;
+        if (fx) {
+            NSDictionary *e = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:fx length:strlen(fx)] options:0 error:nil];
+            logs = [e[@"logs"] count];
+            piko_free_string(fx);
+        }
+        if (out) piko_free_bytes(out, outLen);
+        BOOL same = [hash isEqualToString:run[@"hash"]] && (rc == 1) == [run[@"changed"] boolValue] &&
+                    logs == [run[@"logs"] unsignedIntegerValue] && entries == [run[@"entries"] unsignedIntegerValue];
+        if (same) {
+            ok++;
+        } else if (misses.count < 5) {
+            [misses addObject:[NSString stringWithFormat:@"%@ %@ %@: hash %@/%@ logs %lu/%@ entries %lu/%@", current,
+                               run[@"fixture"], [run[@"url"] lastPathComponent], hash, run[@"hash"], (unsigned long)logs,
+                               run[@"logs"], (unsigned long)entries, run[@"entries"]]];
+        }
+    }
+    NSArray *sorted = [ms sortedArrayUsingSelector:@selector(compare:)];
+    double median = sorted.count ? [sorted[sorted.count / 2] doubleValue] : 0;
+    double p95 = sorted.count ? [sorted[MIN(sorted.count - 1, sorted.count * 95 / 100)] doubleValue] : 0;
+    double max = sorted.count ? [sorted.lastObject doubleValue] : 0;
+    double total = [[ms valueForKeyPath:@"@sum.self"] doubleValue];
+    NSString *summary = [NSString stringWithFormat:
+        @"%@ %lu/%lu runs match the Android core.\n%.1f MB in %.0f ms: median %.2f ms, p95 %.2f ms, max %.2f ms per response (avg %.0f KB).%@%@",
+        ok == runs.count ? @"PASS" : @"FAIL", (unsigned long)ok, (unsigned long)runs.count, bytes / 1e6, total, median, p95, max,
+        runs.count ? bytes / runs.count / 1024 : 0, misses.count ? @"\n" : @"", [misses componentsJoinedByString:@"\n"]];
+    NSLog(@"[Piko self-test] %@", summary);
+    NSURL *docs = [[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask] firstObject];
+    [summary writeToURL:[docs URLByAppendingPathComponent:@"piko-selftest.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    return summary;
+}
+
+static void PikoSelfTestShow(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIWindow *w = nil;
+            for (UIScene *s in UIApplication.sharedApplication.connectedScenes) {
+                if ([s isKindOfClass:UIWindowScene.class]) w = ((UIWindowScene *)s).windows.firstObject ?: w;
+            }
+            UIViewController *top = w.rootViewController;
+            while (top.presentedViewController) top = top.presentedViewController;
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Piko self-test" message:selfTestSummary
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            [top presentViewController:a animated:YES completion:nil];
+        });
+    });
+}
+#endif
+
 #pragma mark - Settings
 
 static NSString *JSONString(id obj) {
@@ -101,6 +231,15 @@ void PikoStart(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         PikoSettingsRegisterDefaults(PikoDefaults());
+#ifdef PIKO_SELFTEST
+        // Before X sends anything and before the response hook exists: nothing else touches the core.
+        // (The core keeps the first database it opens, so a test build keeps the seeded test one.)
+        selfTestSummary = PikoSelfTestRun();
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                        object:nil
+                                                         queue:nil
+                                                    usingBlock:^(__unused NSNotification *n) { PikoSelfTestShow(); }];
+#endif
         NSURL *dir = [[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                            inDomains:NSUserDomainMask] firstObject];
         [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];

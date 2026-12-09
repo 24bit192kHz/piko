@@ -1,0 +1,156 @@
+# Every Settings.java constant the iOS app does not take from ios-supported.txt, with how
+# iOS covers it. gen-platforms.py fails on any Android setting listed in neither file, so a
+# new Android setting needs a decision here before either app builds.
+#
+#   nfb:<key>[,<key>]  NeoFreeBird's own setting does it (key as in its BHTManager)
+#   ios: <why>         iOS or the iOS port does it another way, or it has no iOS meaning
+#   android: <why>     Android plumbing: storage keys, section headers, X Android internals
+#   gap: <what>        missing on iOS for now
+#
+# Downloads
+VID_PUBLIC_FOLDER               ios: downloads go to Photos
+VID_SUBFOLDER                   ios: downloads go to Photos
+VID_MEDIA_HANDLE                ios: Photos has no file names
+VID_NATIVE_DOWNLOADER_FILENAME  ios: Photos has no file names
+EXTERNAL_DOWNLOADER             android: hands links to another Android app
+EXTERNAL_DOWNLOADER_PACKAGE_NAME android: hands links to another Android app
+VID_NATIVE_DOWNLOADER           nfb:download_videos
+VID_NATIVE_DOWNLOADER_AUTODOWNLOAD_HIGHEST_VIDEO_RES nfb:download_highest_quality
+VID_NATIVE_DOWNLOADER_SHOW_DOWNLOAD_ICON nfb:download_videos
+VID_NATIVE_DOWNLOADER_SHOW_VARIANTS_ICON nfb:download_highest_quality
+VID_NATIVE_DOWNLOADER_SHOW_COPY_ICON gap: copy media link button
+VID_INLINE_DOWNLOAD_BUTTON      nfb:direct_save
+BROWSE_OBJECT                   android: internal
+# Ads and feed (what the core does not decide)
+ADS_HIDE_PROMOTED_TRENDS        nfb:hide_promoted,hide_trends
+ADS_DEL_FROM_DB                 android: X Android's ad cache
+ADS_REMOVE_PREMIUM_UPSELL       nfb:hide_premium_offer
+ADS_ALLOW_ADS_BUTTON            gap: post menu entry that adds the author to ADS_ALLOWED_ACCOUNTS (the setting itself works)
+ADS_HIDDEN_POSTS_LOG            ios: the hidden-posts log's storage (PikoHiddenLog, same format)
+NOT_INTERESTED_BUTTON           gap: "Not interested" post menu entry
+NOT_INTERESTED_CLEAR            gap: goes with NOT_INTERESTED_BUTTON
+COUNTRY_X_LOOKUP                ios: X's own "based in" answers are learned from the responses X already loads (core "learned")
+MUTE_ADD_MUTED_WORD_MENU        gap: post menu entry that adds a muted word (MUTE_MUTED_WORDS works)
+MUTE_SELECTION_MENU             gap: text-selection "Mute" entry
+HIDE_GROK                       nfb:hide_grok_analyze,hide_grok_create,hide_grok_sidebar
+# Misc
+CUSTOM_SHARING_DOMAIN           nfb:sharing_domain
+MISC_BLOCK_UPDATE_SCREEN        gap: X's forced-update screen
+MISC_FONT                       ios: no font settings on iOS (user choice: Apple's fonts)
+MISC_DISABLE_SCREENSHOT_DETECTION nfb:block_screenshot_detection
+MISC_HIDE_FAB                   nfb:hide_tweet_button
+MISC_HIDE_FAB_BTN               nfb:hide_tweet_button
+MISC_HIDE_RECOMMENDED_USERS     nfb:hide_who_to_follow
+MISC_HIDE_COMM_NOTES            gap: Community Notes
+MISC_HIDE_VIEW_COUNT            nfb:hide_view_count
+MISC_ROUND_OFF_NUMBERS          nfb:show_unrounded_counts
+MISC_DEBUG_MENU                 nfb:flex_twitter
+MISC_QUICK_SETTINGS_BUTTON      ios: Piko opens from NeoFreeBird's settings (long-press the bird at the top of Home)
+MISC_HIDE_SOCIAL_PROOF          gap: "followed by" social proof
+MISC_HIDE_SEARCH_SUGGESTIONS    gap: search suggestions
+MISC_PAUSE_SEARCH_SUGGESTIONS   nfb:no_history
+MISC_FEATURE_FLAGS              android: X Android feature switches (iOS: NeoFreeBird's Debug page)
+MISC_FEATURE_FLAGS_SEARCH       android: X Android feature switches
+FEATURE_FLAGS                   android: X Android feature switches
+EXPORT_FLAGS                    android: X Android feature switches
+IMPORT_FLAGS                    android: X Android feature switches
+RESET_FLAGS                     android: X Android feature switches
+ADVANCED_SEARCH                 gap: advanced search screen
+AUTO_UPDATE                     ios: updates come from the SideStore/AltStore source (ios/altsource.json)
+UPDATE_CHECK_NOW                ios: updates come from the SideStore/AltStore source (ios/altsource.json)
+VOICE_POST                      gap: voice posts
+VOICE_POST_BUTTON               gap: voice posts
+VOICE_NOTE_CUT_SENT             gap: voice note trimming
+VOICE_NOTE_CUT_BUTTON           gap: voice note trimming
+VOICE_NOTE_DENOISE              gap: voice note denoise
+# Timeline
+MEDIA_CAROUSEL                  nfb:disable_media_carousel
+MEDIA_CAROUSEL_SMALL            gap: small media carousel
+DELETED_QUOTES                  gap: placeholder for deleted quoted posts
+TIMELINE_DISABLE_AUTO_SCROLL    gap: stop the jump to new posts
+TIMELINE_SHOW_SOURCE_LABEL      gap: "posted from" label
+TIMELINE_HIDE_LIVETHREADS       gap: live threads
+TIMELINE_HIDE_BANNER            nfb:hide_timeline_prompts
+TIMELINE_HIDE_BMK_ICON          nfb:hide_bookmark_button
+TIMELINE_SHOW_POLL_RESULTS      nfb:show_poll_results
+TIMELINE_UNSHORT_URL            nfb:block_link_tracking,strip_tracking_params
+MEDIA_HD_UPLOADS                nfb:upload_full_hd_videos
+TIMELINE_HIDE_IMMERSIVE_PLAYER  nfb:disable_immersive_scroll
+TIMELINE_HIDE_PROMOTE_BUTTON    gap: "Promote" button
+TIMELINE_HIDE_FORCE_TRANSLATE   nfb:disable_auto_translate
+TIMELINE_HIDE_HIDDEN_REPLIES    gap: "hidden replies" entry
+TIMELINE_ENABLE_VID_AUTO_ADVANCE gap: video auto-advance
+TIMELINE_ENABLE_VID_FORCE_HD    nfb:auto_highest_load
+TIMELINE_HIDE_NUDGE_BUTTON      gap: nudge button
+TIMELINE_SHOW_SENSITIVE_MEDIA   nfb:disable_sensitive_tweet_warnings
+TIMELINE_HIDE_COMM_BADGE        gap: community badge
+TIMELINE_HIDE_NAVBAR_BADGE      gap: tab bar badges
+TIMELINE_HIDE_POST_INLINE_METRICS gap: inline metrics
+TIMELINE_HIDE_POST_DETAILED_METRICS gap: detailed metrics
+# Premium
+PREMIUM_UNDO_POSTS              nfb:undo_tweet_timeout
+PREMIUM_NAVBAR                  nfb:tab_bar_theming
+PREMIUM_ENABLE_FORCE_PIP        gap: forced picture-in-picture
+# Customise
+CUSTOM_TIMELINE_TABS            nfb:hide_custom_timelines
+CUSTOM_NAVBAR_TABS              nfb:tab_bar_theming
+CUSTOM_PROFILE_TABS             gap: profile tabs
+CUSTOM_EXPLORE_TABS             gap: Explore tabs
+CUSTOM_SIDEBAR_TABS             gap: sidebar entries
+CUSTOM_INLINE_TABS              gap: post action buttons
+CUSTOM_SEARCH_TABS              gap: search tabs
+CUSTOM_NOTIFICATION_TABS        gap: notification tabs
+CUSTOM_DEF_REPLY_SORTING        nfb:default_reply_sort
+REPLY_SORTING_LAST_FILTER       nfb:reply_sorting
+CUSTOM_SEARCH_TYPE_AHEAD        gap: search type-ahead
+CUSTOM_POST_FONT_SIZE           ios: iOS Dynamic Type (no font settings on iOS)
+MORE_INFO_ON_PROFILE            nfb:show_account_location,copy_profile_info
+CHANGE_APP_ICON                 ios: NeoFreeBird's App Icon page
+# Native features
+NATIVE_TRANSLATOR               gap: translator
+NATIVE_TRANSLATOR_PROVIDERS     gap: translator
+NATIVE_TRANSLATOR_LANG          gap: translator
+NATIVE_READER_MODE              gap: reader mode
+NATIVE_READER_MODE_TEXT_ONLY_MODE gap: reader mode
+NATIVE_READER_MODE_HIDE_QUOTED_POST gap: reader mode
+NATIVE_READER_MODE_NO_GROK      gap: reader mode
+NATIVE_READER_MODE_THEME        gap: reader mode
+RESET_READER_MODE_CACHE         gap: reader mode
+READER_MODE_KEY                 gap: reader mode
+SHARE_IMAGE_ENABLED             nfb:tweet_to_image
+SHARE_IMAGE_AUTOCLEANUP         android: cleans the shared image file
+NATIVE_SHARE_MENU               gap: share menu
+NATIVE_SHARE_MENU_ITEMS_TO_HIDE gap: share menu
+# Fonts (no font settings on iOS: user choice)
+ADD_FONT                        ios: no font settings on iOS
+DELETE_FONT                     ios: no font settings on iOS
+ADD_EMOJI_FONT                  ios: no font settings on iOS
+DELETE_EMOJI_FONT               ios: no font settings on iOS
+# Backup, logging, about
+EXPORT_PREF                     gap: settings backup
+IMPORT_PREF                     gap: settings backup
+RESET_PREF                      gap: settings reset
+IMPORT_LOGIN_TOKEN              gap: login token import
+EXPORT_LOGIN_TOKEN              gap: login token export
+LOG_RES                         android: response logging for debugging
+LOG_RES_OVRD                    android: response logging for debugging
+PATCH_INFO                      ios: the About section of the Piko screen
+APP_VERSION                     ios: the About section of the Piko screen
+PIKO_PATCHES                    android: list of applied patches
+CHANGELOGS_TITLE                android: changelogs
+LAST_CHANGELOG_VERSION          android: changelogs
+LAST_CHANGELOG                  android: changelogs
+SUPPORTED_LINKS                 android: Android link handling
+SHARED_PREF_NAME                android: storage name
+ACT_NAME                        android: internal
+PREMIUM_SECTION                 android: section header
+DOWNLOAD_SECTION                android: section header
+FLAGS_SECTION                   android: section header
+ADS_SECTION                     android: section header
+MISC_SECTION                    android: section header
+CUSTOMISE_SECTION               android: section header
+FONT_SECTION                    android: section header
+TIMELINE_SECTION                android: section header
+LOGGING_SECTION                 android: section header
+BACKUP_SECTION                  android: section header
+NATIVE_SECTION                  android: section header

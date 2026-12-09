@@ -3,6 +3,9 @@
 #
 #   ios/build-ios.sh <decrypted X .ipa>      X + NeoFreeBird (official release) + Piko
 #   ios/build-ios.sh --nfb-ipa               NeoFreeBird's own sideloaded IPA + Piko
+#   ios/build-ios.sh --selftest <…>          test build: replays the Android core's answers
+#                                            (core/examples/selftest_expected.rs) on the device
+#                                            at launch and shows PASS/FAIL + timings. Never publish it.
 #
 # Steps: the shared settings/strings (scripts/gen-platforms.py) → the shared Rust
 # core as an iOS static library → the Piko tweak (Theos, rootless .deb) → the
@@ -26,6 +29,8 @@ export THEOS="${THEOS:-$HOME/theos}"
 
 base=""
 mode="x"
+selftest=0
+if [ "${1:-}" = "--selftest" ]; then selftest=1; shift; fi
 case "${1:-}" in
   --nfb-ipa) mode="nfb" ;;
   "") echo "usage: $0 <decrypted X .ipa> | --nfb-ipa" >&2; exit 2 ;;
@@ -40,8 +45,18 @@ python3 "$P/scripts/gen-platforms.py"
 echo "== cargo: the core for aarch64-apple-ios"
 (cd "$P/core" && IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios)
 
+BUNDLE="$IOS/Piko/layout/Library/Application Support/Piko.bundle"
+rm -rf "$BUNDLE/selftest"
+if [ "$selftest" = 1 ]; then
+  echo "== selftest: the Android core's answers for the captured responses"
+  mkdir -p "$BUNDLE/selftest"
+  trap 'rm -rf "$BUNDLE/selftest"' EXIT
+  (cd "$P/core" && cargo run -q --release --example selftest_expected -- "$BUNDLE/selftest/selftest.json")
+  cp "$P"/core/tests/*.json "$BUNDLE/selftest/"
+fi
+
 echo "== theos: Piko.deb"
-(cd "$IOS/Piko" && rm -rf .theos packages && make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless -j8 >/dev/null)
+(cd "$IOS/Piko" && rm -rf .theos packages && make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless PIKO_SELFTEST="$selftest" -j8 >/dev/null)
 PIKO_DEB="$(ls "$IOS"/Piko/packages/*.deb | head -1)"
 PIKO_VERSION="$(sed -n 's/^Version: //p' "$IOS/Piko/control")"
 echo "   $PIKO_DEB"
@@ -90,6 +105,24 @@ case "$mode" in
     rm -rf "$tmp"
     ;;
 esac
+
+# The old Twitter look (name, blue bird icons; NeoFreeBird then defaults to Twitter's names,
+# blue launch screen and blue top-bar bird): NeoFreeBird's own rebrand.sh at the same
+# release, with the icon pack its release workflow uses for its "Twitter" IPAs.
+echo "== Twitter branding (NeoFreeBird rebrand.sh)"
+NFB_SRC="$CACHE/src"
+[ -d "$NFB_SRC/.git" ] || git clone -q --depth 1 --branch "v$NFB_VERSION" https://github.com/NeoFreeBird/app "$NFB_SRC"
+PACK_URL="$(sed -n 's/.*default: "\(https:[^"]*\.zip\)".*/\1/p' "$NFB_SRC/.github/workflows/release.yml" | head -1)"
+fetch "$PACK_URL" icons.zip
+twitter_ipa="${ipa/Piko-NeoFreeBird/Piko-Twitter}"
+PATH="/usr/bin:$PATH" "$NFB_SRC/rebrand.sh" --twitter-branding --resource-pack "$CACHE/icons.zip" -o "$twitter_ipa" "$ipa"
+rm -f "$ipa"
+ipa="$twitter_ipa"
+if [ "$selftest" = 1 ]; then
+  mv "$ipa" "${ipa%.ipa}-selftest.ipa"
+  echo "built $(du -h "${ipa%.ipa}-selftest.ipa" | cut -f1) ${ipa%.ipa}-selftest.ipa (test build, not for the source)"
+  exit 0
+fi
 
 echo "== SideStore/AltStore source"
 python3 -I "$IOS/altsource.py" --ipa "$ipa" --version "$PIKO_VERSION" --x-version "$x_version" \
