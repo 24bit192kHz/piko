@@ -21,6 +21,11 @@ sign() { # sign in.apk out.apk
   $BT/zipalign -c -P 16 4 "$2"
 }
 
+# 0. What both apps share, regenerated from the Android sources (settings,
+#    settings screen, strings, the core's config keys): see scripts/gen-platforms.py.
+echo "== gen-platforms"
+python3 "$P/scripts/gen-platforms.py"
+
 # 1. The Rust core (libpiko_core.so, arm64-v8a; the same ABI the phone build keeps).
 echo "== cargo: building the core for arm64-v8a"
 (cd "$P/core" && cargo ndk -t arm64-v8a -P 26 -o "$P/core/out" build --release --features bundled-sqlite)

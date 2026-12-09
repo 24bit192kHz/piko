@@ -1,0 +1,42 @@
+{
+  "_doc": [
+    "The settings the Rust core reads, in one place. scripts/gen-platforms.py turns this into",
+    "the Android CoreConfig.java (used by PikoCore.syncConfig) and the iOS PikoCoreConfig.gen.m,",
+    "so both apps send the core the same settings. 'core' = the core's JSON key (core/src/config.rs),",
+    "'setting' = the Settings.java constant (its key and default are read from there),",
+    "'gate' = the SettingsStatus flag the Android patch sets (iOS has every core feature: no gate).",
+    "Values the apps derive rather than read (the blocked list, muted ids, your id) are listed",
+    "under 'derived' and written by hand on each side."
+  ],
+  "settings": [
+    {"core": "hideAds",                "setting": "ADS_HIDE_PROMOTED_POSTS",        "gate": "hideAds"},
+    {"core": "hideWTF",                "setting": "ADS_HIDE_WHO_TO_FOLLOW",          "gate": "hideWTF"},
+    {"core": "hideCTS",                "setting": "ADS_HIDE_CREATORS_TO_SUB",        "gate": "hideCTS"},
+    {"core": "hideCTJ",                "setting": "ADS_HIDE_COMM_TO_JOIN",           "gate": "hideCTJ"},
+    {"core": "hideDetailedPosts",      "setting": "ADS_HIDE_DETAILED_POSTS",         "gate": "hideDetailedPosts"},
+    {"core": "hideRBMK",               "setting": "ADS_HIDE_REVISIT_BMK",            "gate": "hideRBMK"},
+    {"core": "hidePinnedPosts",        "setting": "ADS_HIDE_REVISIT_PINNED_POSTS",   "gate": "hideRPinnedPosts"},
+    {"core": "hidePremiumPrompt",      "setting": "ADS_HIDE_PREMIUM_PROMPT",         "gate": "hidePremiumPrompt"},
+    {"core": "hideTopPeopleSearch",    "setting": "ADS_HIDE_TOP_PEOPLE_SEARCH",      "gate": "hideTopPeopleSearch"},
+    {"core": "hideTodaysNews",         "setting": "ADS_REMOVE_TODAYS_NEW",           "gate": "hideTodaysNews"},
+    {"core": "hideExploreTrends",      "setting": "ADS_HIDE_EXPLORE_TRENDS",         "gate": "hideExploreItems"},
+    {"core": "hideExplorePostsForYou", "setting": "ADS_HIDE_EXPLORE_POSTS_FOR_YOU",  "gate": "hideExploreItems"},
+    {"core": "hidePaidPartnership",    "setting": "ADS_HIDE_PAID_PARTNERSHIP",       "gate": "hideSponsoredPosts"},
+    {"core": "hideAdLabel",            "setting": "ADS_HIDE_AD_LABEL",               "gate": "hideSponsoredPosts"},
+    {"core": "allowAds",               "setting": "ADS_ALLOWED_ACCOUNTS"},
+    {"core": "showFlags",              "setting": "COUNTRY_SHOW_FLAGS"},
+    {"core": "hideRepliesToHidden",    "setting": "MUTE_HIDE_REPLIES_TO_HIDDEN"},
+    {"core": "mutedQuotes",            "setting": "MUTE_MUTED_QUOTES"},
+    {"core": "hideUnfollowedThreads",  "setting": "HIDE_UNFOLLOWED_THREADS"},
+    {"core": "hideWithheld",           "setting": "HIDE_WITHHELD",                   "gate": "hideWithheld"},
+    {"core": "countryAllowFollowers",  "setting": "COUNTRY_ALLOW_FOLLOWERS"},
+    {"core": "countryAllowed",         "setting": "COUNTRY_ALLOWED"},
+    {"core": "mutedWords",             "setting": "MUTE_MUTED_WORDS"}
+  ],
+  "derived": {
+    "countryBlockEnabled": "COUNTRY_BLOCK_ENABLED and a non-empty blocked list",
+    "blockedCountries": "COUNTRY_BLOCKED after its legacy-default migration ('' when the filter is off)",
+    "mutedIds": "posts muted with the Mute menu (comma-separated ids)",
+    "me": "your account id"
+  }
+}

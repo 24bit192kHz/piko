@@ -85,12 +85,6 @@ public final class PikoCore {
      */
     public static void syncConfig() {
         if (!loaded) return;
-        boolean hideReplies;
-        try {
-            hideReplies = Boolean.TRUE.equals(app.morphe.extension.twitter.Utils.getBooleanPref(Settings.MUTE_HIDE_REPLIES_TO_HIDDEN));
-        } catch (Throwable t) {
-            hideReplies = Settings.MUTE_HIDE_REPLIES_TO_HIDDEN.defaultValue;
-        }
         // Reading the blocked list also performs its legacy-default migration
         // and registers its listener; the raw string then reflects it.
         boolean blockEnabled = false;
@@ -103,65 +97,16 @@ public final class PikoCore {
         } catch (Throwable ignored) {
         }
 
-        StringBuilder json = new StringBuilder(320);
-        json.append("{\"hideAds\":").append(Pref.hideAds() && SettingsStatus.hideAds)
-                .append(",\"hideWTF\":").append(Pref.hideWTF() && SettingsStatus.hideWTF)
-                .append(",\"hideCTS\":").append(Pref.hideCTS() && SettingsStatus.hideCTS)
-                .append(",\"hideCTJ\":").append(Pref.hideCTJ() && SettingsStatus.hideCTJ)
-                .append(",\"hideDetailedPosts\":").append(Pref.hideDetailedPosts() && SettingsStatus.hideDetailedPosts)
-                .append(",\"hideRBMK\":").append(Pref.hideRBMK() && SettingsStatus.hideRBMK)
-                .append(",\"hidePinnedPosts\":").append(Pref.hideRPinnedPosts() && SettingsStatus.hideRPinnedPosts)
-                .append(",\"hidePremiumPrompt\":").append(Pref.hidePremiumPrompt() && SettingsStatus.hidePremiumPrompt)
-                .append(",\"hideTopPeopleSearch\":").append(Pref.hideTopPeopleSearch() && SettingsStatus.hideTopPeopleSearch)
-                .append(",\"hideTodaysNews\":").append(Pref.hideTodaysNews() && SettingsStatus.hideTodaysNews)
-                .append(",\"hideExploreTrends\":").append(Pref.hideExploreTrends() && SettingsStatus.hideExploreItems)
-                .append(",\"hideExplorePostsForYou\":").append(Pref.hideExplorePostsForYou() && SettingsStatus.hideExploreItems)
-                .append(",\"hidePaidPartnership\":").append(Pref.hidePaidPartnership() && SettingsStatus.hideSponsoredPosts)
-                .append(",\"hideAdLabel\":").append(Pref.hideAdLabel() && SettingsStatus.hideSponsoredPosts);
-        json.append(",\"allowAds\":").append(jsonString(Pref.getAdsAllowedAccounts()));
-        json.append(",\"countryBlockEnabled\":").append(blockEnabled);
+        // The values the app derives (spec/core-config.json "derived"), then every
+        // setting the spec lists (CoreConfig is generated; the iOS app sends the same).
+        StringBuilder json = new StringBuilder(640);
+        json.append("{\"countryBlockEnabled\":").append(blockEnabled);
         json.append(",\"blockedCountries\":").append(jsonString(blockedRaw));
-        boolean showFlags;
-        try {
-            showFlags = Boolean.TRUE.equals(app.morphe.extension.twitter.Utils.getBooleanPref(Settings.COUNTRY_SHOW_FLAGS));
-        } catch (Throwable t) {
-            showFlags = Settings.COUNTRY_SHOW_FLAGS.defaultValue;
-        }
-        json.append(",\"showFlags\":").append(showFlags);
-        json.append(",\"hideRepliesToHidden\":").append(hideReplies);
-        String mutedQuotes;
-        try {
-            mutedQuotes = app.morphe.extension.twitter.Utils.getStringPref(Settings.MUTE_MUTED_QUOTES);
-        } catch (Throwable t) {
-            mutedQuotes = Settings.MUTE_MUTED_QUOTES.defaultValue;
-        }
-        json.append(",\"mutedQuotes\":").append(jsonString(mutedQuotes));
-        json.append(",\"hideUnfollowedThreads\":").append(bool(Settings.HIDE_UNFOLLOWED_THREADS));
-        json.append(",\"hideWithheld\":").append(SettingsStatus.hideWithheld && bool(Settings.HIDE_WITHHELD));
-        json.append(",\"countryAllowFollowers\":").append(bool(Settings.COUNTRY_ALLOW_FOLLOWERS));
-        json.append(",\"countryAllowed\":").append(jsonString(str(Settings.COUNTRY_ALLOWED)));
-        json.append(",\"mutedWords\":").append(jsonString(str(Settings.MUTE_MUTED_WORDS)));
         json.append(",\"mutedIds\":").append(jsonString(app.morphe.extension.twitter.patches.MutedWords.idsForCore()));
         json.append(",\"me\":").append(me());
+        CoreConfig.append(json);
         json.append('}');
         nUpdateConfig(json.toString());
-    }
-
-    private static boolean bool(app.morphe.extension.crimera.settings.BooleanSetting setting) {
-        try {
-            return Boolean.TRUE.equals(app.morphe.extension.twitter.Utils.getBooleanPref(setting));
-        } catch (Throwable t) {
-            return setting.defaultValue;
-        }
-    }
-
-    private static String str(app.morphe.extension.crimera.settings.StringSetting setting) {
-        try {
-            String v = app.morphe.extension.twitter.Utils.getStringPref(setting);
-            return v == null ? "" : v;
-        } catch (Throwable t) {
-            return setting.defaultValue;
-        }
     }
 
     /** Your account id (0 when not known yet). */
@@ -173,7 +118,7 @@ public final class PikoCore {
         }
     }
 
-    private static String jsonString(String s) {
+    static String jsonString(String s) {
         if (s == null) s = "";
         StringBuilder out = new StringBuilder(s.length() + 8);
         out.append('"');
