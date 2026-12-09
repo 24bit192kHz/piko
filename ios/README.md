@@ -1,0 +1,75 @@
+# Piko for iOS
+
+The rules of Piko for Android on the iOS X app: hiding ads, promoted and suggested
+modules, filtering by country (with flags), muted words and quotes, unfollowed
+threads and withheld accounts. It runs next to [NeoFreeBird](https://github.com/NeoFreeBird/app),
+which handles the look, downloads, login and the rest. Look-and-feel settings,
+fonts included, are NeoFreeBird's (iOS keeps Apple's fonts unless you change them there).
+
+## One source for both apps
+
+| What | Written in | iOS gets it from |
+|---|---|---|
+| Every hide/keep decision, country store, muted words | `core/` (Rust) | `libpiko_core.a` through `core/include/piko_core.h` |
+| Settings, defaults, the settings screen, all strings | the Android sources (`Settings.java`, `ScreenBuilder.java`, `strings.xml`) | `scripts/gen-platforms.py` → `Piko/generated/`, `Piko/layout/` |
+| Which settings the core reads | `spec/core-config.json` | the same generator (Android `CoreConfig.java` too) |
+| Which settings iOS shows | `spec/ios-supported.txt` | the same generator |
+
+Change a rule in `core/`, a setting or a string on the Android side, and both apps get
+it on their next build: `build-rust.sh` (Android) and `ios/build-ios.sh` (iOS) both
+regenerate first. `core/tests/` is the shared spec: `parity.rs` proves the iOS rewrite
+keeps exactly what the Android verdicts keep, `spec.rs` that every config key is read,
+`request.rs` the iOS per-request screens.
+
+## Build
+
+```sh
+ios/build-ios.sh /path/to/decrypted-X.ipa   # X + NeoFreeBird (official release) + Piko
+ios/build-ios.sh --nfb-ipa                  # NeoFreeBird's own sideloaded IPA + Piko
+```
+
+Needs Theos (`THEOS`, default `~/theos`), cyan, and the Rust target `aarch64-apple-ios`.
+NeoFreeBird is never rebuilt: its official release is downloaded once per version
+(`NFB_VERSION`, default 7.4.0) into `ios/.cache/`. The IPA lands in `ios/out/` and
+`ios/altsource.json` gets a new version entry.
+
+## Install (free Apple ID, no computer after setup)
+
+1. **iloader** (official Linux AppImage/.deb) on a computer, iPhone by cable: sign in
+   with a free Apple ID and install **SideStore**.
+2. On the iPhone: Settings → Privacy & Security → **Developer Mode** on; Settings →
+   General → VPN & Device Management → trust your Apple ID; install **LocalDevVPN**
+   (SideStore uses it to refresh without a computer).
+3. In SideStore → Sources → add the raw URL of `ios/altsource.json`
+   (`https://raw.githubusercontent.com/<you>/piko/plus/ios/altsource.json`), then
+   install Piko from it. Or open the `.ipa` from `ios/out/` in SideStore directly.
+4. Shortcuts → Automation → every few days: *Refresh All* (SideStore). Free Apple IDs
+   sign for 7 days and at most 3 apps.
+5. Log in through NeoFreeBird's web login (X's own login screen fails on sideloaded
+   builds: App Attest).
+
+Updates: publish the IPA as a GitHub release `ios-v<version>` and push the new
+`altsource.json`; SideStore shows the update.
+
+## How it works
+
+- `Tweak.x` hooks `TNLResponseInfo -initWithFinalURLRequest:URLResponse:source:data:temporarySavedFile:`
+  (the same point NeoFreeBird uses; the hooks chain). Every GraphQL response goes to
+  `piko_rewrite_request`: hidden entries are removed before X parses them, and names get
+  their country flag.
+- The request names its screen: profile timelines (`Profile…Timeline`, by user id),
+  bookmarks (`Bookmark…Timeline`) and conversations (`ConversationTimeline`: the focal post
+  is never hidden by muting). Android reports the screen from its activities instead.
+- Countries: the shared cache (x-posed-cache, with Android's batching and rate limits) and
+  X's own "account based in" answers wherever X sends them (stored, and shared with the
+  cache when "contribute" is on). Android also asks X directly; on iOS that switch is not shown.
+- Settings live in the `piko` defaults suite under the Android keys and defaults
+  (importing an Android settings export is not built yet).
+
+## Known differences from Android
+
+- Rows already on screen are not re-hidden when a country arrives later; the next
+  refresh applies it (Android re-checks visible rows).
+- No Mute menu on posts yet (muted ids stay empty); muted words work.
+- Not run on a device yet: built, linked and checked statically against X 12.50
+  (hook target and selectors present in X 12.50's class dump).

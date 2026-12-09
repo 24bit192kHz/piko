@@ -148,3 +148,7 @@ patches/build/
 .kotlin/
 .gradle/
 core/tests/response-*.json
+ios/.cache/
+ios/out/
+ios/Piko/.theos/
+ios/Piko/packages/

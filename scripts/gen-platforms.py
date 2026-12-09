@@ -202,8 +202,11 @@ FOUNDATION_EXPORT NSArray<NSDictionary *> *PikoSettingsLayout(void);
 FOUNDATION_EXPORT NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults);
 """
     all_rows = []
+    # Only what the iOS app uses (its screen and the core's settings): the
+    # Android-only ones (fonts, downloads, …) do not exist on iOS.
+    used = set(supported) | {e["setting"] for e in spec["settings"]}
     for name, (typ, key, default) in sorted(settings.items()):
-        if typ == "Key":
+        if typ == "Key" or name not in used:
             continue
         if typ == "Boolean":
             d = "@YES" if default else "@NO"

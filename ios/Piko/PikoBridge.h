@@ -1,0 +1,20 @@
+// The iOS side of the shared Rust core (core/include/piko_core.h): settings
+// sync, the per-request response rewrite and the side effects it reports.
+#pragma once
+#import <Foundation/Foundation.h>
+
+/// Piko's settings (keys and defaults as in the Android app's Settings.java).
+FOUNDATION_EXPORT NSUserDefaults *PikoDefaults(void);
+
+/// Opens the core's database, registers defaults, sends the settings. Once, at launch.
+FOUNDATION_EXPORT void PikoStart(void);
+
+/// Sends the current settings to the core (called on every settings change).
+FOUNDATION_EXPORT void PikoSyncConfig(void);
+
+/// The response body without what Piko hides (and with country flags), or nil
+/// when nothing changes. Called for every finished request; cheap for non-GraphQL.
+FOUNDATION_EXPORT NSData *PikoRewrite(NSURLRequest *request, NSData *data);
+
+/// A Piko string in the app's language (the Android app's strings, all languages).
+FOUNDATION_EXPORT NSString *PikoString(NSString *key);

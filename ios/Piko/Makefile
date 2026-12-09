@@ -1,0 +1,19 @@
+# Piko for iOS: a Theos tweak next to NeoFreeBird. The rules are the shared Rust
+# core (../../core, built as a static library by ../build-ios.sh); the settings,
+# settings screen and strings are generated from the Android sources
+# (scripts/gen-platforms.py → generated/, layout/).
+ARCHS = arm64
+TARGET := iphone:clang:16.5:15.0
+INSTALL_TARGET_PROCESSES = Twitter
+include $(THEOS)/makefiles/common.mk
+
+CORE_DIR = ../../core
+CORE_LIB = $(CORE_DIR)/target/aarch64-apple-ios/release/libpiko_core.a
+
+TWEAK_NAME = Piko
+Piko_FILES = Tweak.x PikoBridge.m PikoLookup.m PikoHiddenLog.m PikoSettingsViewController.m generated/PikoSettings.gen.m
+Piko_CFLAGS = -fobjc-arc -I$(CORE_DIR)/include -Igenerated -Wno-deprecated-declarations -Wno-unused-function
+Piko_LDFLAGS = $(CORE_LIB) -lsqlite3
+Piko_FRAMEWORKS = UIKit Foundation
+
+include $(THEOS_MAKE_PATH)/tweak.mk

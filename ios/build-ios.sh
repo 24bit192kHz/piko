@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# build-ios.sh — Piko for iOS, from the same sources as the Android app.
+#
+#   ios/build-ios.sh <decrypted X .ipa>      X + NeoFreeBird (official release) + Piko
+#   ios/build-ios.sh --nfb-ipa               NeoFreeBird's own sideloaded IPA + Piko
+#
+# Steps: the shared settings/strings (scripts/gen-platforms.py) → the shared Rust
+# core as an iOS static library → the Piko tweak (Theos, rootless .deb) → the
+# sideload .ipa (cyan) → the SideStore/AltStore source (ios/altsource.json).
+#
+# NeoFreeBird is never modified or rebuilt: its official release (deb + the
+# sideload-only pieces from its sideloaded IPA) is downloaded once per version.
+# Updating it = changing NFB_VERSION / NFB_X below.
+#
+# Env: THEOS (default ~/theos), cyan on PATH, the aarch64-apple-ios Rust target.
+set -euo pipefail
+
+NFB_VERSION="${NFB_VERSION:-7.4.0}"
+NFB_X="${NFB_X:-12.46.1}"   # the X version NeoFreeBird's own sideloaded IPA carries
+
+P="$(cd "$(dirname "$0")/.." && pwd)"
+IOS="$P/ios"
+OUT="$IOS/out"
+CACHE="$IOS/.cache/nfb-$NFB_VERSION"
+export THEOS="${THEOS:-$HOME/theos}"
+
+base=""
+mode="x"
+case "${1:-}" in
+  --nfb-ipa) mode="nfb" ;;
+  "") echo "usage: $0 <decrypted X .ipa> | --nfb-ipa" >&2; exit 2 ;;
+  *) base="$(realpath "$1")" ;;
+esac
+
+mkdir -p "$OUT" "$CACHE"
+
+echo "== gen-platforms"
+python3 "$P/scripts/gen-platforms.py"
+
+echo "== cargo: the core for aarch64-apple-ios"
+(cd "$P/core" && IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios)
+
+echo "== theos: Piko.deb"
+(cd "$IOS/Piko" && rm -rf .theos packages && make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless -j8 >/dev/null)
+PIKO_DEB="$(ls "$IOS"/Piko/packages/*.deb | head -1)"
+PIKO_VERSION="$(sed -n 's/^Version: //p' "$IOS/Piko/control")"
+echo "   $PIKO_DEB"
+
+fetch() { # url file: downloaded once per NeoFreeBird version
+  [ -s "$CACHE/$2" ] && return 0
+  curl -fsSL -o "$CACHE/$2.part" "$1"
+  mv "$CACHE/$2.part" "$CACHE/$2"
+}
+REL="https://github.com/NeoFreeBird/app/releases/download/v$NFB_VERSION"
+NFB_IPA="NeoFreeBird-sideloaded-X_${NFB_VERSION}_${NFB_X}.ipa"
+echo "== NeoFreeBird $NFB_VERSION (official release)"
+fetch "$REL/$NFB_IPA" "$NFB_IPA"
+
+case "$mode" in
+  nfb)
+    ipa="$OUT/Piko-NeoFreeBird-${NFB_VERSION}-X-${NFB_X}.ipa"
+    echo "== cyan: NeoFreeBird's IPA + Piko"
+    PATH="/usr/bin:$PATH" cyan -i "$CACHE/$NFB_IPA" -o "$ipa" --overwrite -f "$PIKO_DEB"
+    x_version="$NFB_X"
+    ;;
+  x)
+    fetch "$REL/com.nfb.tweak_${NFB_VERSION}-1%2Bdebug_iphoneos-arm64.deb" "nfb.deb"
+    # The sideload-only pieces of NeoFreeBird's own IPA (its build.sh --sideloaded).
+    if [ ! -f "$CACHE/side/zxPluginsInject.dylib" ]; then
+      rm -rf "$CACHE/side" && mkdir -p "$CACHE/side"
+      unzip -q -o "$CACHE/$NFB_IPA" 'Payload/Twitter.app/Frameworks/zxPluginsInject.dylib' \
+        'Payload/Twitter.app/PlugIns/OpenTwitterSafariExtension.appex/*' -d "$CACHE/side/x"
+      mv "$CACHE/side/x/Payload/Twitter.app/Frameworks/zxPluginsInject.dylib" "$CACHE/side/"
+      mv "$CACHE/side/x/Payload/Twitter.app/PlugIns/OpenTwitterSafariExtension.appex" "$CACHE/side/"
+      rm -rf "$CACHE/side/x"
+    fi
+    x_version="$(unzip -p "$base" 'Payload/*.app/Info.plist' | python3 -I -c 'import plistlib,sys;print(plistlib.loads(sys.stdin.buffer.read())["CFBundleShortVersionString"])')"
+    ipa="$OUT/Piko-NeoFreeBird-${NFB_VERSION}-X-${x_version}.ipa"
+    echo "== cyan: X $x_version + NeoFreeBird + Piko"
+    PATH="/usr/bin:$PATH" cyan -i "$base" -o "$ipa" --overwrite --ignore-encrypted -uw \
+      -f "$CACHE/side/zxPluginsInject.dylib" "$CACHE/nfb.deb" "$PIKO_DEB"
+    # As NeoFreeBird's inject_appex: its Safari extension in, the crash reporter out (SideStore).
+    tmp="$(mktemp -d)"
+    unzip -q "$ipa" -d "$tmp"
+    rm -rf "$tmp/Payload/Twitter.app/Extensions/CrashReporterExtension Production.appex"
+    mkdir -p "$tmp/Payload/Twitter.app/PlugIns"
+    cp -R "$CACHE/side/OpenTwitterSafariExtension.appex" "$tmp/Payload/Twitter.app/PlugIns/"
+    rm -f "$ipa"
+    (cd "$tmp" && zip -qry "$ipa" Payload)
+    rm -rf "$tmp"
+    ;;
+esac
+
+echo "== SideStore/AltStore source"
+python3 -I "$IOS/altsource.py" --ipa "$ipa" --version "$PIKO_VERSION" --x-version "$x_version" \
+  --nfb "$NFB_VERSION" --out "$IOS/altsource.json"
+echo "built $(du -h "$ipa" | cut -f1) $ipa"
