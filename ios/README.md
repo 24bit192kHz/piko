@@ -70,6 +70,13 @@ whose result differs from the phone's. On an emulated iPhone 11 (iOS 16.6, X 12.
 account: 66 of 66 responses equal (home, following, explore, search, posts, profile,
 notifications), and turning "Hide promoted posts" off in the Piko screen kept the next page's ads.
 
+`ios/android-check/run.sh <piko-capture> <replay-out>` then runs the same captured responses through
+the Android app's own `libpiko_core.so` (arm64, `System.loadLibrary` in an app process, the JNI calls
+the patched X app makes: store puts, config, screen, `nPreParse`, `nVerdict`, `nFlagFor`/`nRegionKind`)
+on an Android emulator or device, and compares with what the iPhone did. On the capture above
+(Android 14 emulator, arm64 translation): hidden entries equal in 66 of 66 responses (140 entries),
+hidden-log reasons 66 of 66, name marks 82 equal and 0 different (regions: Android's icon, iOS's globe).
+
 ## Build
 
 ```sh
