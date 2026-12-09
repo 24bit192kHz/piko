@@ -36,11 +36,11 @@ and the generator refuses to build either app when a new Android setting has non
 
 | | count | |
 |---|---|---|
-| On the Piko screen, decided by the shared core | 31 | ads, promoted/suggested modules, countries, flags, muted words/quotes, unfollowed threads, withheld, hidden-posts log, community notes, "Promote" button |
-| NeoFreeBird's own setting | 35 | downloads, view counts, poll results, link unshortening, reply sorting, Grok, undo… (`nfb:<key>`, keys checked against the NeoFreeBird release) |
+| On the Piko screen (shared core, plus one profile hook) | 32 | ads, promoted/suggested modules, countries, flags, muted words/quotes, unfollowed threads, withheld, hidden-posts log, community notes, "Promote" button, "Followed by" on profiles |
+| NeoFreeBird's own setting | 36 | downloads, view counts, poll results, link unshortening, reply sorting, Grok, undo… (`nfb:<key>`, keys checked against the NeoFreeBird release) |
 | Done another way on iOS | 18 | Photos instead of folders, SideStore source instead of the updater, no fonts |
 | Android plumbing | 31 | storage keys, section headers, X Android feature switches |
-| Missing on iOS | 52 | `gap:` lines: reader mode, translator, custom tabs, voice notes, post menus, settings backup… |
+| Missing on iOS | 50 | `gap:` lines: reader mode, translator, custom tabs, voice notes, post menus, settings backup… |
 
 `core/examples/selftest_expected.rs` + `ios/build-ios.sh --selftest` make a test build that
 replays 120 runs (10 captured responses × 4 settings sets × 3 screens) through the iOS hook's own

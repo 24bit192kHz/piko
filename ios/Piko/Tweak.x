@@ -9,6 +9,9 @@
 @interface TNLResponseInfo : NSObject
 @end
 
+@interface T1ProfileDisplayNormalSubheaderContentProvider : NSObject
+@end
+
 @interface ModernSettingsViewController : UIViewController
 @property (nonatomic, strong) NSArray *sections;
 @end
@@ -28,6 +31,27 @@
     } @catch (__unused NSException *e) {
     }
     return %orig(request, response, source, rewritten ?: data, temporarySavedFile);
+}
+%end
+%end
+
+// MISC_HIDE_SOCIAL_PROOF: Android returns early from SocialProofView.setSocialProofData
+// (the "Followed by …" line under a profile); here that line's subheader entry is left
+// out. The "Followers you know" list itself stays, as on Android.
+%group SocialProof
+%hook T1ProfileDisplayNormalSubheaderContentProvider
+- (id)contentSubheaderEntries {
+    id entries = %orig;
+    if (![entries isKindOfClass:NSArray.class] || ![PikoDefaults() boolForKey:@"misc_hide_social_proof"]) return entries;
+    id proof = nil;
+    @try {
+        proof = [self valueForKey:@"friendsFollowingSocialProofSubheaderEntry"];
+    } @catch (__unused NSException *e) {
+    }
+    if (!proof) return entries;
+    NSMutableArray *kept = [entries mutableCopy];
+    [kept removeObjectIdenticalTo:proof];
+    return kept;
 }
 %end
 %end
@@ -62,6 +86,9 @@
 %ctor {
     PikoStart();
     %init(Responses);
+    if (objc_getClass("T1ProfileDisplayNormalSubheaderContentProvider")) {
+        %init(SocialProof);
+    }
     if (objc_getClass("ModernSettingsViewController")) {
         %init(NeoFreeBirdSettings);
     }

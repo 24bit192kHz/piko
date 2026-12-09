@@ -31,6 +31,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
         @"misc_hide_comm_notes": @[@(PikoSettingBool), @NO],
+        @"misc_hide_social_proof": @[@(PikoSettingBool), @NO],
         @"mute_hide_replies_to_hidden": @[@(PikoSettingBool), @YES],
         @"mute_muted_quotes": @[@(PikoSettingString), @""],
         @"mute_muted_words": @[@(PikoSettingString), @""],
@@ -79,6 +80,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_trends", @"desc": @"piko_pref_hide_explore_trends_desc", @"key": @"ads_hide_explore_trends"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_posts_for_you", @"desc": @"", @"key": @"ads_hide_explore_posts_for_you"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_hidden_posts_log", @"desc": @"piko_pref_hidden_posts_log_desc", @"key": @"ads_show_hidden_posts_log"}]},
+        @{@"section": @"Misc", @"title": @"piko_title_misc", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_social_proof", @"desc": @"piko_pref_hide_social_proof_desc", @"key": @"misc_hide_social_proof"}]},
         @{@"section": @"Timeline", @"title": @"piko_title_timeline", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_community_notes", @"desc": @"", @"key": @"misc_hide_comm_notes"},

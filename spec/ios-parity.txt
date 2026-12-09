@@ -45,7 +45,6 @@ MISC_HIDE_VIEW_COUNT            nfb:hide_view_count
 MISC_ROUND_OFF_NUMBERS          nfb:show_unrounded_counts
 MISC_DEBUG_MENU                 nfb:flex_twitter
 MISC_QUICK_SETTINGS_BUTTON      ios: Piko opens from NeoFreeBird's settings (long-press the bird at the top of Home)
-MISC_HIDE_SOCIAL_PROOF          gap: "followed by" social proof
 MISC_HIDE_SEARCH_SUGGESTIONS    gap: search suggestions
 MISC_PAUSE_SEARCH_SUGGESTIONS   nfb:no_history
 MISC_FEATURE_FLAGS              android: X Android feature switches (iOS: NeoFreeBird's Debug page)
@@ -68,7 +67,7 @@ MEDIA_CAROUSEL_SMALL            gap: small media carousel
 DELETED_QUOTES                  gap: placeholder for deleted quoted posts
 TIMELINE_DISABLE_AUTO_SCROLL    gap: stop the jump to new posts
 TIMELINE_SHOW_SOURCE_LABEL      gap: "posted from" label
-TIMELINE_HIDE_LIVETHREADS       gap: live threads
+TIMELINE_HIDE_LIVETHREADS       nfb:hide_spaces
 TIMELINE_HIDE_BANNER            nfb:hide_timeline_prompts
 TIMELINE_HIDE_BMK_ICON          nfb:hide_bookmark_button
 TIMELINE_SHOW_POLL_RESULTS      nfb:show_poll_results
