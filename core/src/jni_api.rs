@@ -1,30 +1,15 @@
 //! JNI surface for `app.morphe.extension.twitter.core.PikoCore`. Only compiled
 //! for Android; the rest of the crate builds and tests on any host.
 
-use std::sync::{OnceLock, RwLock};
 
 use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jbyteArray, jint, jlong, jstring};
 use jni::JNIEnv;
 
-use crate::config::Config;
 use crate::country_db::CountryDb;
-use crate::engine::{CountryDecision, Engine, SideEffects};
+use crate::engine::CountryDecision;
 
-/// The one core, created on first use and given the database once `nInit`
-/// runs. Every JNI call takes the read lock for lookups, the write lock for a
-/// response pass or a settings change.
-fn core() -> &'static RwLock<Engine> {
-    static CORE: OnceLock<RwLock<Engine>> = OnceLock::new();
-    CORE.get_or_init(|| RwLock::new(Engine::new(Config::initial(), None)))
-}
-
-/// Runs a JNI call's body; a panic (a bug, or a response shape nobody expected) is
-/// caught here and the call answers `default` (the Java path then decides), so it
-/// can never unwind into the VM or take the app down.
-fn guard<T, F: FnOnce() -> T + std::panic::UnwindSafe>(default: T, f: F) -> T {
-    std::panic::catch_unwind(f).unwrap_or(default)
-}
+use crate::api::{self, core, guard};
 
 fn take_string<'a>(env: &mut JNIEnv<'a>, s: JString<'a>) -> Option<String> {
     env.get_string(&s).ok().map(|j| j.to_string_lossy().into_owned())
@@ -32,70 +17,6 @@ fn take_string<'a>(env: &mut JNIEnv<'a>, s: JString<'a>) -> Option<String> {
 
 fn give_string(env: &mut JNIEnv, s: &str) -> Option<jstring> {
     env.new_string(s).ok().map(|j| j.into_raw())
-}
-
-/// A tiny JSON string escaper for the side-effect payload.
-fn json_escape(s: &str, out: &mut String) {
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-}
-
-/// Serializes the side effects the Java side must apply:
-/// `{"logs":[["reason","user","text"],…],"lookups":["handle",…]}`.
-fn side_effects_json(fx: &SideEffects) -> String {
-    if fx.logs.is_empty() && fx.lookups.is_empty() {
-        return String::new();
-    }
-    let mut out = String::with_capacity(256);
-    out.push('{');
-    if !fx.logs.is_empty() {
-        out.push_str("\"logs\":[");
-        for (i, log) in fx.logs.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            out.push('[');
-            json_escape(&log.reason, &mut out);
-            out.push(',');
-            match &log.username {
-                Some(u) => json_escape(u, &mut out),
-                None => out.push_str("null"),
-            };
-            out.push(',');
-            match &log.text {
-                Some(t) => json_escape(t, &mut out),
-                None => out.push_str("null"),
-            };
-            out.push(']');
-        }
-        out.push(']');
-    }
-    if !fx.lookups.is_empty() {
-        if !fx.logs.is_empty() {
-            out.push(',');
-        }
-        out.push_str("\"lookups\":[");
-        for (i, handle) in fx.lookups.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            json_escape(handle, &mut out);
-        }
-        out.push(']');
-    }
-    out.push('}');
-    out
 }
 
 // ---------------------------------------------------------------------- //
@@ -156,11 +77,7 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nPreParse
             let mut engine = core().write().unwrap_or_else(|e| e.into_inner());
             let fx = engine.pre_parse(bytes);
             drop(elements);
-            if fx.logs.is_empty() && fx.lookups.is_empty() {
-                None
-            } else {
-                Some(side_effects_json(&fx).into_bytes())
-            }
+            api::side_effects_json(&fx).map(String::into_bytes)
         };
         match result {
             Some(json) => match env.byte_array_from_slice(&json) {
@@ -429,7 +346,7 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreGet
 
 fn json_opt(s: &Option<String>, out: &mut String) {
     match s {
-        Some(s) => json_escape(s, out),
+        Some(s) => out.push_str(&serde_json::Value::String(s.clone()).to_string()),
         None => out.push_str("null"),
     }
 }
@@ -508,4 +425,108 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nIsQuoteM
         let engine = core().read().unwrap_or_else(|e| e.into_inner());
         engine.is_quote_muted(quoted_id) as jni::sys::jboolean
     }))
+}
+
+// ---------------------------------------------------------------------- //
+// The screen, open posts, followers and muting (shared with iOS through api)
+// ---------------------------------------------------------------------- //
+
+/// The screen the next responses are read for: 0 other, 1 bookmarks, 2 profile.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nSetScreen<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    kind: jint,
+    handle: JString<'local>,
+    id: jlong,
+) {
+    guard((), move || {
+        let handle = if handle.is_null() { None } else { take_string(&mut env, handle) };
+        api::set_screen(kind, handle.as_deref(), id);
+    })
+}
+
+/// The posts whose own page is open (ids, comma-separated).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nSetOpenPosts<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    csv: JString<'local>,
+) {
+    guard((), move || {
+        let csv = take_string(&mut env, csv).unwrap_or_default();
+        let ids: Vec<i64> = csv.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+        api::set_open_posts(&ids);
+    })
+}
+
+/// Followers known before the core kept them (comma-separated handles).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nAddFollowers<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    csv: JString<'local>,
+) -> jni::sys::jboolean {
+    guard(0, move || take_string(&mut env, csv).is_some_and(|c| api::add_followers(&c)) as jni::sys::jboolean)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nFollowerCount(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jint {
+    guard(0, api::follower_count)
+}
+
+/// The country decision on a given screen (a row's own screen): null keep, "" unknown, else the reason.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nCountryHideReasonOn<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: JString<'local>,
+    kind: jint,
+    profile: JString<'local>,
+    profile_id: jlong,
+) -> jstring {
+    guard(std::ptr::null_mut(), move || {
+        let Some(h) = take_string(&mut env, handle) else { return std::ptr::null_mut() };
+        let profile = if profile.is_null() { None } else { take_string(&mut env, profile) };
+        let screen = (kind >= 0).then(|| api::screen_of(kind, profile.as_deref(), profile_id));
+        match api::country_hide_reason_on(&h, screen) {
+            Some(r) => give_string(&mut env, &r).unwrap_or(std::ptr::null_mut()),
+            None => std::ptr::null_mut(),
+        }
+    })
+}
+
+/// Muting's hide reason for a post at render time, or null.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nMutedReason<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    text: JString<'local>,
+    id: jlong,
+) -> jstring {
+    guard(std::ptr::null_mut(), move || {
+        let text = if text.is_null() { None } else { take_string(&mut env, text) };
+        match api::muted_reason(text.as_deref(), id) {
+            Some(r) => give_string(&mut env, &r).unwrap_or(std::ptr::null_mut()),
+            None => std::ptr::null_mut(),
+        }
+    })
+}
+
+/// X answered at `at` (an error answer is retried after an hour).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreMarkXAskedAt<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: JString<'local>,
+    at: jlong,
+) {
+    guard((), move || {
+        if let Some(h) = take_string(&mut env, handle) {
+            api::store_mark_asked(&h, false, at);
+        }
+    })
 }

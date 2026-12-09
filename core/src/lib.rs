@@ -7,13 +7,18 @@
 //! replayed from a cache), the Java side falls back to its own path, so the
 //! app behaves exactly like the original build in every case.
 
+pub mod api;
 pub mod config;
 pub mod countries;
 pub mod country_db;
 pub mod engine;
 pub mod muted;
 mod lru;
+pub mod rewrite;
 mod scanner;
 
 #[cfg(target_os = "android")]
 mod jni_api;
+
+#[cfg(not(target_os = "android"))]
+pub mod ffi;

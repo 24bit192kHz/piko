@@ -179,6 +179,15 @@ impl CountryDb {
     }
 
     /// Puts a handle's record into the memory cache (used by bulk pushes).
+    /// The known country of a handle, read-only (memory, then the database; no caching).
+    pub fn peek_country(&self, handle: &str) -> Option<String> {
+        let h = normalize(handle)?;
+        if let Some(rec) = self.memory.peek(&h) {
+            return rec.country.clone();
+        }
+        Self::select_record(&self.conn.lock().unwrap(), &h).and_then(|r| r.country)
+    }
+
     pub fn put_memory(&mut self, handle: &str, rec: Record) {
         if let Some(h) = normalize(handle) {
             self.misses.remove(&h);
@@ -348,8 +357,12 @@ mod tests {
         assert_eq!(db.follower_count(), 1);
     }
 
+    /// A fresh database per test (tests run in parallel).
     fn tmpdb() -> CountryDb {
-        let dir = std::env::temp_dir().join(format!("piko-core-test-{}", std::process::id()));
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("piko-core-test-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
         CountryDb::open(dir.join("c.db").to_str().unwrap()).unwrap()
     }

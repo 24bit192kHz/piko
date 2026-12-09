@@ -71,6 +71,12 @@ impl<K: Eq + Hash + Clone, V> LruMap<K, V> {
         self.values[i].as_ref()
     }
 
+    /// Reads a value without refreshing its age.
+    pub fn peek(&self, k: &K) -> Option<&V> {
+        let i = *self.entries.get(k)?;
+        self.values[i].as_ref()
+    }
+
     pub fn contains(&mut self, k: &K) -> bool {
         self.entries.contains_key(k)
     }
