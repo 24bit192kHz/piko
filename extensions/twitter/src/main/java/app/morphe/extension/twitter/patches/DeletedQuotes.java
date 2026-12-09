@@ -72,7 +72,10 @@ public final class DeletedQuotes {
         if (marks == null) {
             marks = new LinkedHashMap<>();
             try {
-                for (String pair : store().getString("marks", "").split(",")) {
+                SharedPreferences s = store();
+                // Marks saved before 3.11.1-plus.14 include live quotes read from X's notifications: dropped once.
+                if (s.getInt("version", 1) < 2) s.edit().remove("marks").putInt("version", 2).apply();
+                for (String pair : s.getString("marks", "").split(",")) {
                     int colon = pair.indexOf(':');
                     if (colon > 0) marks.put(Long.parseLong(pair.substring(0, colon)), Long.parseLong(pair.substring(colon + 1)));
                 }
@@ -179,10 +182,14 @@ public final class DeletedQuotes {
                 legacyField = field(c, "O");
                 quotedIdField = field(c, "v");
             }
+            // Only a post in X's current (GraphQL) form, with its fields under "legacy", carries its quoted post. X's older
+            // answers (notifications) list a quoted post on its own next to the post that quotes it, if at all, so a
+            // missing one there says nothing about it being deleted.
+            Object legacy = legacyField.get(json);
+            if (legacy == null) return result;
             long tweet = restIdField.getLong(json);
             if (tweet <= 0) tweet = idField.getLong(json);
-            Object legacy = legacyField.get(json);
-            long quoted = legacy != null ? quotedIdField.getLong(legacy) : quotedIdField.getLong(json);
+            long quoted = quotedIdField.getLong(legacy);
             if (tweet <= 0) return result;
             if (quoted <= 0 || result != null) {
                 if (marked(tweet)) unmark(tweet);
