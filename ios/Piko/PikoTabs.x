@@ -6,6 +6,8 @@
 // CUSTOM_SEARCH_TABS (customisation_search_tabs): search result tabs to hide, by X for Android's
 // ids (0 Top, 1 Latest, 2 People, 3 Photos, 5 Videos; X for iOS has no Media or Lists tab), found
 // by each tab's scribe section. Hiding every tab hides none, as on Android.
+// CUSTOM_NOTIFICATION_TABS (customisation_notification_tabs): notification tabs to hide (all,
+// mentions, verified, priority); X for iOS's tab sections ("ntab:<id>") use the same ids.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -136,6 +138,49 @@ static NSArray *PTSearchEntries(NSArray *entries) {
 %end
 %end
 
+
+// Notifications: X's view controller is its tab strip's data source. Piko answers with the tabs
+// left (by position), asking X's own answers (sNotifRaw) for which tab sits where.
+static BOOL sNotifRaw;
+
+static NSArray<NSNumber *> *PTNotifTabs(id self, id svc) {
+    NSArray *hide = PTChosen(@"customisation_notification_tabs");
+    if (!hide.count) return nil;
+    NSMutableSet *ids = [NSMutableSet set];
+    for (NSString *t in hide) [ids addObject:[t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]];
+    sNotifRaw = YES;
+    NSInteger n = ((NSInteger (*)(id, SEL, id))objc_msgSend)(self, @selector(numberOfTabsIn:), svc);
+    NSMutableArray *kept = [NSMutableArray array];
+    for (NSInteger i = 0; i < n; i++) {
+        id vc = ((id (*)(id, SEL, id, NSInteger))objc_msgSend)(self, @selector(segmentedViewController:pageViewControllerAtIndex:), svc, i);
+        id section = [vc respondsToSelector:@selector(scribeSection)] ? ((id (*)(id, SEL))objc_msgSend)(vc, @selector(scribeSection)) : nil;
+        if (![section isKindOfClass:NSString.class] || ![ids containsObject:section]) [kept addObject:@(i)];
+    }
+    sNotifRaw = NO;
+    return kept.count && kept.count != (NSUInteger)n ? kept : nil;
+}
+
+static NSInteger PTNotifIndex(id self, id svc, NSInteger i) {
+    NSArray<NSNumber *> *tabs = PTNotifTabs(self, svc);
+    return tabs && i >= 0 && i < (NSInteger)tabs.count ? tabs[i].integerValue : i;
+}
+
+%group PTNotifications
+%hook T1NotificationsViewController
+- (NSInteger)numberOfTabsIn:(id)svc {
+    if (sNotifRaw) return %orig;
+    NSArray *tabs = PTNotifTabs(self, svc);
+    return tabs ? (NSInteger)tabs.count : %orig;
+}
+- (id)segmentedViewController:(id)svc pageViewControllerAtIndex:(NSInteger)i {
+    return %orig(svc, sNotifRaw ? i : PTNotifIndex(self, svc, i));
+}
+- (id)segmentedViewController:(id)svc descriptorAtIndex:(NSInteger)i {
+    return %orig(svc, sNotifRaw ? i : PTNotifIndex(self, svc, i));
+}
+%end
+%end
+
 /// The collection's initializer takes objects and integers only (checked, so a changed X can't
 /// be called with the wrong arguments).
 static BOOL PTSearchHookable(void) {
@@ -153,4 +198,6 @@ static BOOL PTSearchHookable(void) {
 %ctor {
     if (objc_getClass("T1ProfileDisplayNormalMainContentProvider")) %init;
     if (PTSearchHookable()) %init(PTSearch);
+    if (objc_getClass("T1NotificationsViewController")) %init(PTNotifications);
+
 }
