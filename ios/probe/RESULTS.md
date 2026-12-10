@@ -19,3 +19,29 @@ on the emulator (host: ~2.3 ms warm); replay stays byte-identical (`cargo run --
 
 Limits: the baseline is X + NeoFreeBird, not stock X (stock X can't sign in on the emulator; login is
 NeoFreeBird's web login). The emulator's display link is too slow to measure scroll frames/hitches.
+
+## Against official X, and lazy FLEX (2026-12-11)
+
+Official X can't stay signed in on the emulator: it shows NeoFreeBird's account signed out and its own
+password login answers "Bitte fahre mit den offiziellen X-Apps fort" (X refuses re-signed copies). So it is
+compared up to its first frame (the login screen), with Piko signed out too (`bench.sh stock`, `noflex`).
+Warm launches, ms from process start:
+
+| mark | official X | X + NFB | Piko (FLEX at launch) | Piko (lazy FLEX) |
+|---|---|---|---|---|
+| injected dylibs loaded | 785 | 1254 | 1324 | 998 |
+| didFinishLaunching | 1844 | 2496 | 2572 | 2520 |
+| first frame | 2735 | 3433 | 3494 | 3522 |
+| posts on Home (signed in) | – | 7001 | 7099 | 7068 |
+| main-thread busy during the scroll (20 s) | – | 16.5 s | 15.3 s | 12.5 s |
+| passes over 50 ms during the scroll | – | 20 | 24 | 19 |
+
+Signed out, Piko without FLEX reaches didFinishLaunching at 2372 ms and its first frame at 3297 ms, ~530 ms after
+official X. Piko's own part is ~70 ms (Piko vs the probe-only dylib); the rest is NeoFreeBird (BHTwitter, its
+hooks and CydiaSubstrate), which the iOS app needs for login and most of its features.
+
+NeoFreeBird's FLEX inspector (2.8 MB, Debug mode) was loaded at every launch: ~300 ms of dylib loading. The IPA
+now ships it as `libbhFLEX-lazy.dylib` and PikoLazyFlex.m loads it only in Debug mode (checked on the device:
+switching Debug mode on brings up FLEX's toolbar as before). Scroll smoothness is measured as main-thread work
+per run-loop pass (the emulator's display link is too slow to count frames): Piko does no more work than X +
+NeoFreeBird while scrolling.

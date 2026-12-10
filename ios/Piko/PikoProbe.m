@@ -58,6 +58,25 @@ static BOOL PPPostsVisible(UIView *v, int depth) {
     return NO;
 }
 
+// Main-thread work per run-loop pass while scrolling: independent of the display's refresh rate (the
+// emulator's is slow), a pass longer than 50 ms is a dropped-frames hitch on any phone.
+static double gPPBusyStart, gPPBusy, gPPBusyWorst;
+static int gPPBusyLong, gPPPasses;
+static BOOL gPPCounting;
+static void PPRunLoop(__unused CFRunLoopObserverRef o, CFRunLoopActivity act, __unused void *info) {
+    double now = CACurrentMediaTime();
+    if (act == kCFRunLoopAfterWaiting) gPPBusyStart = now;
+    else if (act == kCFRunLoopBeforeWaiting && gPPBusyStart > 0) {
+        double ms = (now - gPPBusyStart) * 1000;
+        gPPBusyStart = 0;
+        if (!gPPCounting) return;
+        gPPPasses++;
+        gPPBusy += ms;
+        if (ms > 50) gPPBusyLong++;
+        if (ms > gPPBusyWorst) gPPBusyWorst = ms;
+    }
+}
+
 @interface PPTicker : NSObject
 @property (nonatomic) CFTimeInterval last;
 @property (nonatomic) int frames, hitches, phase;
@@ -72,7 +91,7 @@ static BOOL PPPostsVisible(UIView *v, int depth) {
         while (stack.count) {
             UIView *v = stack.lastObject;
             [stack removeLastObject];
-            if ([v isKindOfClass:UITableView.class] && v.window)
+            if ([v isKindOfClass:UIScrollView.class] && ([v isKindOfClass:UITableView.class] || [v isKindOfClass:UICollectionView.class]) && v.window && ((UIScrollView *)v).contentSize.height > v.bounds.size.height * 2)
                 for (UIResponder *r = v; r; r = r.nextResponder)
                     if ([NSStringFromClass(r.class) containsString:@"TimelineEngineViewController"]) return (UIScrollView *)v;
             [stack addObjectsFromArray:v.subviews];
@@ -107,7 +126,10 @@ static BOOL PPPostsVisible(UIView *v, int depth) {
     BOOL moving = fabs(off - self.lastOffset) > 0.5;
     self.lastOffset = off;
     if (moving) {
-        if (self.scrollStart == 0) self.scrollStart = PPNow();
+        if (self.scrollStart == 0) {
+            self.scrollStart = PPNow();
+            gPPCounting = YES;
+        }
         if (self.last > 0) {
             double dt = (t - self.last) * 1000;
             self.frames++;
@@ -119,7 +141,9 @@ static BOOL PPPostsVisible(UIView *v, int depth) {
         self.last = 0;
     }
     if (self.scrollStart > 0 && PPNow() - self.scrollStart > 20) {
-        [gPPLog appendFormat:@" scroll_frames=%d hitches_50ms=%d worst_frame=%.0f offset=%.0f", self.frames, self.hitches, self.worst, off];
+        gPPCounting = NO;
+        [gPPLog appendFormat:@" scroll_frames=%d hitches_50ms=%d worst_frame=%.0f offset=%.0f main_busy=%.0f passes=%d long_passes_50ms=%d worst_pass=%.0f",
+                             self.frames, self.hitches, self.worst, off, gPPBusy, gPPPasses, gPPBusyLong, gPPBusyWorst];
         PPWrite(gPPLog);
         [link invalidate];
     }
@@ -141,5 +165,7 @@ __attribute__((constructor)) static void PPInit(void) {
         ticker = [PPTicker new];
         CADisplayLink *link = [CADisplayLink displayLinkWithTarget:ticker selector:@selector(tick:)];
         [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        CFRunLoopObserverRef obs = CFRunLoopObserverCreate(NULL, kCFRunLoopAfterWaiting | kCFRunLoopBeforeWaiting, true, 0, PPRunLoop, NULL);
+        CFRunLoopAddObserver(CFRunLoopGetMain(), obs, kCFRunLoopCommonModes);
     }];
 }

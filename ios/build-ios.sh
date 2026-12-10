@@ -130,6 +130,16 @@ echo "== NeoFreeBird strings: English for untranslated keys"
 python3 -I "$IOS/fill-nfb-strings.py" "$ipa"
 echo "== Twitter in iOS's permission texts and bundle name"
 python3 -I "$IOS/twitter-names.py" "$ipa"
+echo "== FLEX loaded only in Debug mode (PikoLazyFlex.m)"
+tmp="$(mktemp -d)"
+unzip -q "$ipa" -d "$tmp"
+fw="$tmp/Payload/Twitter.app/Frameworks"
+if [ -f "$fw/libbhFLEX.dylib" ]; then
+  mv "$fw/libbhFLEX.dylib" "$fw/libbhFLEX-lazy.dylib"
+  rm -f "$ipa"
+  (cd "$tmp" && zip -qry "$ipa" Payload)
+fi
+rm -rf "$tmp"
 if [ "$selftest" = 1 ]; then
   mv "$ipa" "${ipa%.ipa}-selftest.ipa"
   echo "built $(du -h "${ipa%.ipa}-selftest.ipa" | cut -f1) ${ipa%.ipa}-selftest.ipa (test build, not for the source)"
