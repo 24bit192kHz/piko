@@ -18,3 +18,6 @@ FOUNDATION_EXPORT NSArray *PikoPostMenuItems(PikoPost *post);
 
 /// Dev builds: a line in Documents/piko-menu.log (nothing in releases).
 FOUNDATION_EXPORT void PikoMenuLog(NSString *line);
+
+/// A short note at the bottom of the screen, as Android's toast.
+FOUNDATION_EXPORT void PikoToast(NSString *text);

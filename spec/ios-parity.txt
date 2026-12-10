@@ -26,8 +26,6 @@ ADS_HIDE_PROMOTED_TRENDS        nfb:hide_promoted,hide_trends
 ADS_DEL_FROM_DB                 android: X Android's ad cache
 ADS_REMOVE_PREMIUM_UPSELL       nfb:hide_premium_offer
 ADS_HIDDEN_POSTS_LOG            ios: the hidden-posts log's storage (PikoHiddenLog, same format)
-NOT_INTERESTED_BUTTON           gap: "Not interested" post menu entry
-NOT_INTERESTED_CLEAR            gap: goes with NOT_INTERESTED_BUTTON
 COUNTRY_X_LOOKUP                ios: X's own "based in" answers are learned from the responses X already loads (core "learned")
 MUTE_SELECTION_MENU             gap: text-selection "Mute" entry
 HIDE_GROK                       nfb:hide_grok_analyze,hide_grok_create,hide_grok_sidebar
@@ -58,6 +56,7 @@ VOICE_POST                      ios: X for iOS records voice posts itself (the f
 VOICE_POST_BUTTON               ios: X for iOS has its own voice post button
 VOICE_NOTE_DENOISE              gap: voice note denoise
 # Timeline
+NOT_INTERESTED_CLEAR            ios: after Piko picks "This post isn't relevant", X for iOS's row never names the author, so there is no list of authors to forget; X's own Undo stays in the row
 MEDIA_CAROUSEL                  nfb:disable_media_carousel
 MEDIA_CAROUSEL_SMALL            gap: small media carousel
 DELETED_QUOTES                  gap: placeholder for deleted quoted posts

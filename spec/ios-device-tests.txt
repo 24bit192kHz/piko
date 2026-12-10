@@ -15,3 +15,4 @@ TIMELINE_HIDE_NAVBAR_BADGE | pass 2026-12-10: the "1" on the compose tab (TFNBad
 TIMELINE_HIDE_POST_DETAILED_METRICS | pass 2026-12-10: a post's own page shows its action buttons without counts while the timeline (inline off) keeps them
 NATIVE_SHARE_MENU_ITEMS_TO_HIDE | pass 2026-12-10: "Link kopieren" + "Teilen per..." ticked → both tiles gone from X's share sheet; unticked → back; the Piko row lists them in X's own German labels (multi-select screen with checkmarks)
 NATIVE_SHARE_MENU | pass 2026-12-10: on (default) applies the list above
+NOT_INTERESTED_BUTTON | pass 2026-12-10: frown button only on posts with X's "Not interested" (DontLike) feedback; one tap → X's "Not interested" runs (its tray unseen) and Piko picks "Dieser Post ist nicht relevant" → the post folds into X's one-line "Danke. Du siehst in Zukunft weniger Posts wie diesen. Rückgängig"; X's Undo restores in two steps (reason, then not interested) as on stock X

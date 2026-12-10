@@ -19,7 +19,7 @@ static void PMLog(NSString *format, ...) {
         if (![NSFileManager.defaultManager fileExistsAtPath:path]) [NSData.data writeToFile:path atomically:NO];
         NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
         [h seekToEndOfFile];
-        [h writeData:[[NSString stringWithFormat:@"%@ %@\n", NSDate.date, line] dataUsingEncoding:NSUTF8StringEncoding]];
+        [h writeData:[[NSString stringWithFormat:@"%@ %@\n", NSDate.date, line] dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES] ?: NSData.data];
         [h closeFile];
     }
 }
