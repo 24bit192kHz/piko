@@ -223,3 +223,95 @@ pub extern "C" fn piko_store_mark_asked(handle: *const c_char, source: i32, at_m
         }
     })
 }
+
+// ---------------------------------------------------------------------- //
+// Voice notes (voice.rs): the app decodes and encodes, the core cuts.
+// ---------------------------------------------------------------------- //
+
+fn give_vec<T>(v: Vec<T>, out: *mut *mut T, out_len: *mut usize) {
+    let mut v = v.into_boxed_slice();
+    unsafe {
+        *out_len = v.len();
+        *out = v.as_mut_ptr();
+    }
+    std::mem::forget(v);
+}
+
+/// Loads the Silero VAD v6 weights (`silero_vad_v6.bin`) once; true when the model is ready.
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_voice_load(weights: *const u8, len: usize) -> bool {
+    api::guard(false, || {
+        if weights.is_null() {
+            return false;
+        }
+        crate::voice::Vad::shared(unsafe { std::slice::from_raw_parts(weights, len) }).is_some()
+    })
+}
+
+/// The parts of a note to keep, as start/end pairs in seconds (`*out_len` doubles; free with
+/// `piko_free_doubles`). False when the model is not loaded.
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_voice_plan(pcm: *const f32, n: usize, rate: u32, out: *mut *mut f64, out_len: *mut usize) -> bool {
+    api::guard(false, || {
+        if pcm.is_null() || out.is_null() || out_len.is_null() || rate == 0 {
+            return false;
+        }
+        let pcm = unsafe { std::slice::from_raw_parts(pcm, n) };
+        let Some(keep) = crate::voice::plan_keep(pcm, rate) else { return false };
+        give_vec(keep.into_iter().flatten().collect(), out, out_len);
+        true
+    })
+}
+
+/// `audio` with only the kept parts (start/end pairs in seconds), crossfaded. Writes the samples
+/// (`piko_free_floats`) and, per part kept, {source start, source end, start in the result}
+/// (`piko_free_doubles`).
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn piko_voice_splice(
+    audio: *const f32, n: usize, rate: u32, kept: *const f64, kept_len: usize,
+    out: *mut *mut f32, out_len: *mut usize, segments: *mut *mut f64, segments_len: *mut usize,
+) -> bool {
+    api::guard(false, || {
+        if audio.is_null() || out.is_null() || out_len.is_null() || segments.is_null() || segments_len.is_null() || rate == 0 {
+            return false;
+        }
+        let audio = unsafe { std::slice::from_raw_parts(audio, n) };
+        let kept: Vec<[f64; 2]> = if kept.is_null() {
+            Vec::new()
+        } else {
+            unsafe { std::slice::from_raw_parts(kept, kept_len) }.chunks_exact(2).map(|c| [c[0], c[1]]).collect()
+        };
+        let mut segs = Vec::new();
+        let pcm = crate::voice::splice(audio, rate, &kept, &mut segs);
+        give_vec(pcm, out, out_len);
+        give_vec(segs.into_iter().flatten().collect(), segments, segments_len);
+        true
+    })
+}
+
+/// `pcm` at another sample rate (torchaudio's resample; `piko_free_floats`).
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_voice_resample(pcm: *const f32, n: usize, from: u32, to: u32, out: *mut *mut f32, out_len: *mut usize) -> bool {
+    api::guard(false, || {
+        if pcm.is_null() || out.is_null() || out_len.is_null() || from == 0 || to == 0 {
+            return false;
+        }
+        give_vec(crate::voice::resample(unsafe { std::slice::from_raw_parts(pcm, n) }, from, to), out, out_len);
+        true
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_free_floats(p: *mut f32, len: usize) {
+    if !p.is_null() {
+        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, len)) });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_free_doubles(p: *mut f64, len: usize) {
+    if !p.is_null() {
+        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, len)) });
+    }
+}

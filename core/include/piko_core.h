@@ -81,6 +81,18 @@ bool piko_store_put(const char *handle, const char *country, bool accurate, int3
 bool piko_store_needs(const char *handle, int32_t source, int64_t now_ms);
 void piko_store_mark_asked(const char *handle, int32_t source, int64_t at_ms);
 
+/* Voice notes without their pauses (Silero VAD v6 + clearcut's planner; the app decodes and encodes).
+ * piko_voice_load: the silero_vad_v6.bin weights, once. piko_voice_plan: kept parts as start/end pairs
+ * in seconds. piko_voice_splice: the kept parts crossfaded, and per part {source start, source end,
+ * start in the result}. Free floats with piko_free_floats, doubles with piko_free_doubles. */
+bool piko_voice_load(const uint8_t *weights, size_t len);
+bool piko_voice_plan(const float *pcm, size_t n, uint32_t rate, double **kept, size_t *kept_len);
+bool piko_voice_splice(const float *audio, size_t n, uint32_t rate, const double *kept, size_t kept_len,
+                       float **out, size_t *out_len, double **segments, size_t *segments_len);
+bool piko_voice_resample(const float *pcm, size_t n, uint32_t from, uint32_t to, float **out, size_t *out_len);
+void piko_free_floats(float *p, size_t len);
+void piko_free_doubles(double *p, size_t len);
+
 #ifdef __cplusplus
 }
 #endif

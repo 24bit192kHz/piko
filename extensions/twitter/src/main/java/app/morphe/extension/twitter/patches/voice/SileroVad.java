@@ -35,7 +35,13 @@ public final class SileroVad {
 
     /** The model from its weight blob (written by export_weights.py). */
     public static SileroVad load(InputStream in) throws IOException {
-        DataInputStream d = new DataInputStream(in);
+        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[1 << 16];
+        for (int r; (r = in.read(buf)) > 0; ) all.write(buf, 0, r);
+        byte[] blob = all.toByteArray();
+        // The shared core (core/src/voice.rs) runs the same model when it is loaded; this copy is its fallback.
+        app.morphe.extension.twitter.core.PikoCore.voiceLoad(blob);
+        DataInputStream d = new DataInputStream(new java.io.ByteArrayInputStream(blob));
         byte[] magic = new byte[8];
         d.readFully(magic);
         if (magic[0] != 'S' || magic[4] != '6') throw new IOException("not a Silero v6 weight file");

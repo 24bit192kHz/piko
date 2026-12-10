@@ -16,6 +16,7 @@ pub mod muted;
 mod lru;
 pub mod request;
 pub mod rewrite;
+pub mod voice;
 mod scanner;
 
 #[cfg(target_os = "android")]

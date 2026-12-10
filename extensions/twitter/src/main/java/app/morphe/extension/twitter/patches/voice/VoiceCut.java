@@ -7,12 +7,16 @@
 package app.morphe.extension.twitter.patches.voice;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+
+import app.morphe.extension.twitter.core.PikoCore;
 
 /**
  * Removes the pauses from a voice note the way clearcut does: Silero VAD v6 at 16 kHz, then jumpcutter's
  * SpeechRegionPlanner (hysteresis 0.5 / 0.35, 75 ms kept around speech, gaps under 180 ms kept), and the kept
- * parts joined with short crossfades at the note's own sample rate. Pure Java, no Android classes.
+ * parts joined with short crossfades at the note's own sample rate. The shared core (core/src/voice.rs, the code
+ * the iOS app runs) does the work when it is loaded; the Java below is the same code for when it is not.
  */
 public final class VoiceCut {
     public static final float THRESHOLD = 0.5f, OFFSET_RATIO = 0.7f;
@@ -40,6 +44,12 @@ public final class VoiceCut {
     }
 
     public static Result cut(SileroVad vad, float[] pcm, int sampleRate) {
+        double[] k = PikoCore.voicePlan(pcm, sampleRate);
+        if (k != null) {
+            List<double[]> keep = new ArrayList<>();
+            for (int i = 0; i + 1 < k.length; i += 2) keep.add(new double[]{k[i], k[i + 1]});
+            return cut(pcm, sampleRate, keep);
+        }
         float[] pcm16k = sampleRate == 16000 ? pcm : resample(pcm, sampleRate, 16000);
         float[] probs = vad.probabilities(pcm16k);
         double duration = pcm.length / (double) sampleRate;
@@ -51,6 +61,20 @@ public final class VoiceCut {
      * denoised audio on the cut it planned from the original).
      */
     public static Result cut(float[] audio, int sampleRate, List<double[]> keep) {
+        double[] flat = new double[keep.size() * 2], seg = new double[keep.size() * 3];
+        for (int i = 0; i < keep.size(); i++) {
+            flat[2 * i] = keep.get(i)[0];
+            flat[2 * i + 1] = keep.get(i)[1];
+        }
+        Arrays.fill(seg, Double.NaN);
+        float[] spliced = PikoCore.voiceSplice(audio, sampleRate, flat, seg);
+        if (spliced != null) {
+            Result r = new Result(spliced, sampleRate, audio.length / (double) sampleRate, keep);
+            for (int i = 0; i + 2 < seg.length && !Double.isNaN(seg[i]); i += 3) {
+                r.segments.add(new double[]{seg[i], seg[i + 1], seg[i + 2]});
+            }
+            return r;
+        }
         List<double[]> segments = new ArrayList<>();
         Result r = new Result(splice(audio, sampleRate, keep, segments), sampleRate, audio.length / (double) sampleRate, keep);
         r.segments.addAll(segments);
@@ -166,6 +190,8 @@ public final class VoiceCut {
 
     public static float[] resample(float[] x, int orig, int target) {
         if (orig == target) return x;
+        float[] core = PikoCore.voiceResample(x, orig, target);
+        if (core != null) return core;
         int g = gcd(orig, target);
         int o = orig / g, n = target / g;
         int lpw = 6;

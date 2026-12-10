@@ -530,3 +530,119 @@ pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nStoreMar
         }
     })
 }
+
+// ---------------------------------------------------------------------- //
+// Voice notes (voice.rs): Android decodes and encodes, the core cuts.
+// ---------------------------------------------------------------------- //
+
+fn take_floats(env: &mut JNIEnv, a: &jni::objects::JFloatArray) -> Option<Vec<f32>> {
+    let n = env.get_array_length(a).ok()? as usize;
+    let mut v = vec![0f32; n];
+    env.get_float_array_region(a, 0, &mut v).ok()?;
+    Some(v)
+}
+
+fn take_doubles(env: &mut JNIEnv, a: &jni::objects::JDoubleArray) -> Option<Vec<f64>> {
+    let n = env.get_array_length(a).ok()? as usize;
+    let mut v = vec![0f64; n];
+    env.get_double_array_region(a, 0, &mut v).ok()?;
+    Some(v)
+}
+
+fn give_floats(env: &mut JNIEnv, v: &[f32]) -> jni::sys::jfloatArray {
+    match env.new_float_array(v.len() as i32) {
+        Ok(a) if env.set_float_array_region(&a, 0, v).is_ok() => a.into_raw(),
+        _ => std::ptr::null_mut(),
+    }
+}
+
+fn give_doubles(env: &mut JNIEnv, v: &[f64]) -> jni::sys::jdoubleArray {
+    match env.new_double_array(v.len() as i32) {
+        Ok(a) if env.set_double_array_region(&a, 0, v).is_ok() => a.into_raw(),
+        _ => std::ptr::null_mut(),
+    }
+}
+
+/// Loads the Silero VAD v6 weights once; true when the model is ready.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nVoiceLoad<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    weights: JByteArray<'local>,
+) -> jni::sys::jboolean {
+    guard(0, std::panic::AssertUnwindSafe(move || {
+        let Ok(bytes) = env.convert_byte_array(&weights) else { return 0 };
+        crate::voice::Vad::shared(&bytes).is_some() as jni::sys::jboolean
+    }))
+}
+
+/// The parts of a note to keep, as start/end pairs in seconds, or null before nVoiceLoad.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nVoicePlan<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pcm: jni::objects::JFloatArray<'local>,
+    rate: jint,
+) -> jni::sys::jdoubleArray {
+    guard(std::ptr::null_mut(), std::panic::AssertUnwindSafe(move || {
+        let Some(pcm) = take_floats(&mut env, &pcm) else { return std::ptr::null_mut() };
+        if rate <= 0 {
+            return std::ptr::null_mut();
+        }
+        match crate::voice::plan_keep(&pcm, rate as u32) {
+            Some(keep) => give_doubles(&mut env, &keep.into_iter().flatten().collect::<Vec<_>>()),
+            None => std::ptr::null_mut(),
+        }
+    }))
+}
+
+/// The kept parts of `audio` crossfaded. `segments` (3 doubles per kept pair) gets, per part kept,
+/// {source start, source end, start in the result}; unused slots stay NaN.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nVoiceSplice<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    audio: jni::objects::JFloatArray<'local>,
+    rate: jint,
+    kept: jni::objects::JDoubleArray<'local>,
+    segments: jni::objects::JDoubleArray<'local>,
+) -> jni::sys::jfloatArray {
+    guard(std::ptr::null_mut(), std::panic::AssertUnwindSafe(move || {
+        let (Some(audio), Some(kept)) = (take_floats(&mut env, &audio), take_doubles(&mut env, &kept)) else {
+            return std::ptr::null_mut();
+        };
+        if rate <= 0 {
+            return std::ptr::null_mut();
+        }
+        let kept: Vec<[f64; 2]> = kept.chunks_exact(2).map(|c| [c[0], c[1]]).collect();
+        let mut segs = Vec::new();
+        let out = crate::voice::splice(&audio, rate as u32, &kept, &mut segs);
+        if !segments.is_null() {
+            let mut flat = vec![f64::NAN; kept.len() * 3];
+            for (i, s) in segs.iter().enumerate() {
+                flat[i * 3..i * 3 + 3].copy_from_slice(s);
+            }
+            let _ = env.set_double_array_region(&segments, 0, &flat);
+        }
+        give_floats(&mut env, &out)
+    }))
+}
+
+/// `pcm` at another sample rate (torchaudio's resample).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_morphe_extension_twitter_core_PikoCore_nVoiceResample<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pcm: jni::objects::JFloatArray<'local>,
+    from: jint,
+    to: jint,
+) -> jni::sys::jfloatArray {
+    guard(std::ptr::null_mut(), std::panic::AssertUnwindSafe(move || {
+        let Some(pcm) = take_floats(&mut env, &pcm) else { return std::ptr::null_mut() };
+        if from <= 0 || to <= 0 {
+            return std::ptr::null_mut();
+        }
+        let out = crate::voice::resample(&pcm, from as u32, to as u32);
+        give_floats(&mut env, &out)
+    }))
+}

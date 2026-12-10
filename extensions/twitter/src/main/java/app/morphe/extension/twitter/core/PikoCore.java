@@ -369,6 +369,33 @@ public final class PikoCore {
         return nFlagFor(country);
     }
 
+    // region voice notes (core/src/voice.rs; VoiceCut keeps the same code in Java for when the core is missing)
+
+    private static volatile boolean voiceLoaded;
+
+    /** Hands the Silero VAD weights to the core once; true when the core cuts voice notes. */
+    public static boolean voiceLoad(byte[] weights) {
+        if (!loaded() || weights == null) return false;
+        if (!voiceLoaded) voiceLoaded = nVoiceLoad(weights);
+        return voiceLoaded;
+    }
+
+    /** The parts of a note to keep, start/end pairs in seconds, or null (core missing or model not loaded). */
+    public static double[] voicePlan(float[] pcm, int rate) {
+        return voiceLoaded ? nVoicePlan(pcm, rate) : null;
+    }
+
+    /** The kept parts crossfaded; segments (3 per kept pair) gets {source start, source end, start in result}. */
+    public static float[] voiceSplice(float[] audio, int rate, double[] kept, double[] segments) {
+        return loaded ? nVoiceSplice(audio, rate, kept, segments) : null;
+    }
+
+    public static float[] voiceResample(float[] pcm, int from, int to) {
+        return loaded ? nVoiceResample(pcm, from, to) : null;
+    }
+
+    // endregion
+
     /** The region kind for a country name, or null. */
     public static String regionKind(String country) {
         if (!loaded || country == null) {
@@ -563,6 +590,14 @@ public final class PikoCore {
     private static native void nRememberQuote(long id, long quotedId);
 
     private static native boolean nIsQuoteMuted(long quotedId);
+
+    private static native boolean nVoiceLoad(byte[] weights);
+
+    private static native double[] nVoicePlan(float[] pcm, int rate);
+
+    private static native float[] nVoiceSplice(float[] audio, int rate, double[] kept, double[] segments);
+
+    private static native float[] nVoiceResample(float[] pcm, int from, int to);
 
     // endregion
 }
