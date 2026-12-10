@@ -50,6 +50,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"native_share_menu_to_hide": @[@(PikoSettingString), @""],
         @"not_interested_button": @[@(PikoSettingBool), @YES],
         @"piko_debug": @[@(PikoSettingBool), @NO],
+        @"premium_enable_force_pip": @[@(PikoSettingBool), @NO],
         @"timeline_disable_auto_scroll": @[@(PikoSettingBool), @YES],
         @"timeline_hide_community_badge": @[@(PikoSettingBool), @NO],
         @"timeline_hide_hidden_replies": @[@(PikoSettingBool), @NO],
@@ -76,6 +77,8 @@ void PikoSettingsRegisterDefaults(NSUserDefaults *defaults) {
 
 NSArray<NSDictionary *> *PikoSettingsLayout(void) {
     return @[
+        @{@"section": @"Premium", @"title": @"piko_title_premium", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_enable_force_pip", @"desc": @"piko_pref_enable_force_pip_desc", @"key": @"premium_enable_force_pip"}]},
         @{@"section": @"Ads", @"title": @"piko_title_ads", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_promoted_posts", @"desc": @"", @"key": @"ads_hide_promoted_posts"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_paid_partnership", @"desc": @"piko_pref_hide_paid_partnership_desc", @"key": @"ads_hide_paid_partnership"},

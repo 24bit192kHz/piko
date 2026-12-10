@@ -10,6 +10,9 @@
 // MISC_BLOCK_UPDATE_SCREEN (misc_block_update_screen): X's "This version of X is out of date" screen
 // (APP_SHUTDOWN_PROMPT, T1AppShutdownManager) stays away, as on Android (BlockUpdateScreenPatch): its
 // switch restricted_client_shutdown_enabled reads off and the shutdown step is skipped.
+// PREMIUM_ENABLE_FORCE_PIP (premium_enable_force_pip): videos go on in picture-in-picture when you
+// leave the app, as on Android (EnableForcePipPatch): X's native PiP switches read on, including the
+// one that gives it to accounts without Premium.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import "PikoBridge.h"
@@ -18,7 +21,7 @@ static NSNumber *PHOverride(NSString *key) {
     static NSDictionary<NSString *, NSArray *> *map; // switch → [value, Piko setting]
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSString *home = @"timeline_disable_auto_scroll", *update = @"misc_block_update_screen";
+        NSString *home = @"timeline_disable_auto_scroll", *update = @"misc_block_update_screen", *pip = @"premium_enable_force_pip";
         map = @{
             @"home_timeline_cold_start_restart_from_top_min_background_minutes": @[@525600, home],
             @"home_timeline_cold_start_stale_cache_threshold_minutes": @[@525600, home],
@@ -26,6 +29,8 @@ static NSNumber *PHOverride(NSString *key) {
             @"home_timeline_cold_start_cache_truncation_navigation_instruction_enabled": @[@NO, home],
             @"home_timeline_cold_start_viewport_aware_cache_clearing": @[@NO, home],
             @"restricted_client_shutdown_enabled": @[@NO, update],
+            @"native_picture_in_picture": @[@YES, pip],
+            @"media_tab_free_native_pip": @[@YES, pip],
         };
     });
     NSArray *e = [key isKindOfClass:NSString.class] ? map[key] : nil;
