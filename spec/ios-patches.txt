@@ -9,7 +9,7 @@ Bring back twitter | ios: build-ios.sh runs NeoFreeBird's rebrand.sh --twitter-b
 Clear tracking params | nfb:strip_tracking_params
 Custom download folder | ios: downloads go to Photos
 Custom share menu | piko: X for iOS's share sheet is the native share menu; "Native share menu items to hide" removes its Copy link / Share via / Instagram entries (PikoMenu.x); X's chat list in the sheet stays (SwiftUI)
-Custom sharing domain | gap: share links with another domain (fxtwitter…)
+Custom sharing domain | nfb:sharing_domain (NeoFreeBird replaces the host of shared and copied post links with the domain you enter)
 Customise post font size | ios: no font settings on iOS (kept to Apple's text sizes)
 Customize Inline action Bar items | piko: buttons to hide in the timeline's action bar, by X for Android's names mapped to X for iOS's buttons (PikoActionBar.x)
 Customize explore tabs | piko: Explore tabs to hide (Android's default: all of them), by X's tab id; the shared core drops them from the ExplorePage response (core/src/rewrite.rs)
