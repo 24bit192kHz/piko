@@ -11,7 +11,7 @@ CORE_DIR = ../../core
 CORE_LIB = $(CORE_DIR)/target/aarch64-apple-ios/release/libpiko_core.a
 
 TWEAK_NAME = Piko
-Piko_FILES = Tweak.x PikoVoice.x PikoMenu.x PikoPostMenu.m PikoMetrics.m PikoActionBar.x PikoTabs.x PikoSource.x PikoBuildID.m PikoBridge.m PikoLookup.m PikoHiddenLog.m PikoSettingsViewController.m PikoBackup.m generated/PikoSettings.gen.m
+Piko_FILES = Tweak.x PikoVoice.x PikoMenu.x PikoPostMenu.m PikoMetrics.m PikoActionBar.x PikoTabs.x PikoSource.x PikoHome.x PikoBuildID.m PikoBridge.m PikoLookup.m PikoHiddenLog.m PikoSettingsViewController.m PikoBackup.m generated/PikoSettings.gen.m
 Piko_CFLAGS = -fobjc-arc -I$(CORE_DIR)/include -Igenerated -Wno-deprecated-declarations -Wno-unused-function
 Piko_LDFLAGS = $(CORE_LIB) -lsqlite3
 Piko_FRAMEWORKS = UIKit Foundation QuartzCore UniformTypeIdentifiers AVFoundation
