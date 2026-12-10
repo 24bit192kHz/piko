@@ -23,7 +23,7 @@ Download patch | nfb:download_videos
 Dynamic color | ios: Material You is Android's; NeoFreeBird has its own theme colours
 Fix crashes on Android 14 and older | android: Android 15 list methods
 Fix legacy search | android: X for Android's old search UI
-Handle custom twitter links | gap: fxtwitter/vxtwitter links open in the app (NeoFreeBird's Safari extension to be checked)
+Handle custom twitter links | piko: links in posts to Android's hosts (vxtwitter, fixvx, fxtwitter, fixupx, twittpr, xcancel and their subdomains) open in the app as the x.com link; the shared core rewrites the link entities (core/src/links.rs); android: links from other apps (on iOS only a site's own app may claim its links)
 Hide Community Notes | piko: on the Piko screen
 Hook feature flag | android: X for Android's feature switches
 Legacy share links | piko: X for iOS already names the author in post links; PikoMenu.x puts the author in any other link to the shared post (copy link, share via)

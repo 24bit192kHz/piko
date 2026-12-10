@@ -7,6 +7,7 @@
 use serde_json::{Map, Value};
 
 use crate::countries;
+use crate::links;
 use crate::engine::{norm_handle, Engine};
 
 /// The response without the hidden entries (and with flags), or `None` when
@@ -18,12 +19,13 @@ pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
     let posts = c.hide_comm_notes || c.hide_promote_button || c.hide_comm_badge || c.hide_hidden_replies;
     let tabs = !engine.config.explore_tabs_hidden.is_empty() && memchr::memmem::find(body, b"\"SegmentedTimelines\"").is_some();
     let quotes = c.deleted_quotes && memchr::memmem::find(body, b"\"quoted_status_id_str\"").is_some();
-    if !hides && !flags && !posts && !tabs && !quotes {
+    let links = links::mentions_custom_host(body);
+    if !hides && !flags && !posts && !tabs && !quotes && !links {
         return None;
     }
     let mut v: Value = serde_json::from_slice(body).ok()?;
     let mut changed = false;
-    let mut ctx = Ctx { engine, changed: &mut changed, flags, countries: countries::Countries::new(), in_quote: 0 };
+    let mut ctx = Ctx { engine, changed: &mut changed, flags, links, countries: countries::Countries::new(), in_quote: 0 };
     walk(&mut v, &mut ctx);
     if !changed {
         return None;
@@ -35,6 +37,8 @@ struct Ctx<'a> {
     engine: &'a Engine,
     changed: &'a mut bool,
     flags: bool,
+    /// The response names a mirror host of X (fxtwitter.com…): its links open in the app.
+    links: bool,
     countries: countries::Countries,
     /// Inside a quoted post: X sends only the id of the post a quoted post quotes in turn.
     in_quote: u32,
@@ -107,6 +111,16 @@ fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
                 "tombstone": {"__typename": "TextTombstone", "text": {"rtl": false, "text": c.deleted_quote_text, "entities": []}}
             }}));
             *ctx.changed = true;
+        }
+    }
+    if ctx.links {
+        // Android's HandleCustomDeepLinksPatch: a link entity to fxtwitter.com and the like opens as the
+        // x.com link, in the app (the shown text stays the mirror's).
+        if let Some(Value::String(u)) = m.get_mut("expanded_url") {
+            if let Some(x) = links::custom_link(u) {
+                *u = x;
+                *ctx.changed = true;
+            }
         }
     }
     if c.hide_comm_badge {
@@ -320,6 +334,18 @@ mod tests {
         assert_eq!(item["hasModeratedReplies"], false);
         assert_eq!(item["tweet_results"]["result"]["author_community_relationship"]["role"], "NonMember");
         assert!(without_hidden(body, &Engine::new(Config::initial(), None)).is_none());
+    }
+
+    #[test]
+    fn mirror_links_open_in_the_app() {
+        let e = Engine::new(Config::initial(), None);
+        let body = br#"{"legacy":{"entities":{"urls":[{"display_url":"fxtwitter.com/a/status/1","expanded_url":"https://fxtwitter.com/a/status/1","url":"https://t.co/x","indices":[0,23]},
+            {"display_url":"example.com","expanded_url":"https://example.com/","url":"https://t.co/y","indices":[24,47]}]}}}"#;
+        let out: Value = serde_json::from_slice(&without_hidden(body, &e).unwrap()).unwrap();
+        let urls = &out["legacy"]["entities"]["urls"];
+        assert_eq!(urls[0]["expanded_url"], "https://x.com/a/status/1");
+        assert_eq!(urls[0]["display_url"], "fxtwitter.com/a/status/1");
+        assert_eq!(urls[1]["expanded_url"], "https://example.com/");
     }
 
     #[test]
