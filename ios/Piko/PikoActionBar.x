@@ -8,8 +8,13 @@
 // on Android; X folds the post into its one-line confirmation. Its Undo is X's own and goes back a step
 // at a time (the reason, then "Not interested"); Android's one Undo does both, which X for iOS's
 // SwiftUI row doesn't offer to code.
+// TIMELINE_HIDE_NUDGE_BUTTON (timeline_hide_nudge_button): the Follow / Subscribe / Follow back button
+// in a post's author row goes, as on Android (HideNudgeButtonPatch). X for iOS lays the row out with a
+// hidesFollowControl flag (TTAStatusAuthorViewLayoutDelegate); it is set while the setting is on, so
+// the row closes up with no gap.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "PikoBridge.h"
 #import "PikoMenu.h"
 
@@ -228,7 +233,57 @@ static void PNIPickReason(int tries) {
 %end
 %end
 
+static BOOL PNHide(void) { return [PikoDefaults() boolForKey:@"timeline_hide_nudge_button"]; }
+
+%group NudgeButton
+%hook TTAStatusAuthorViewLayoutDelegate
+- (id)layoutStateForViewModel:(id)vm options:(unsigned long long)o account:(id)a hasSocialText:(BOOL)st displayType:(long long)t width:(double)w layoutMetrics:(id)m withPreviousLayoutState:(id)p cardAttachmentDecider:(id)d hidesAdLabel:(BOOL)ad hidesFullName:(BOOL)fn hidesFollowControl:(BOOL)fc {
+    return %orig(vm, o, a, st, t, w, m, p, d, ad, fn, fc || PNHide());
+}
+- (id)layoutStateForViewModel:(id)vm options:(unsigned long long)o account:(id)a hasSocialText:(BOOL)st displayType:(long long)t width:(double)w layoutMetrics:(id)m withPreviousLayoutState:(id)p forceLayout:(BOOL)f cardAttachmentDecider:(id)d hidesAdLabel:(BOOL)ad hidesFullName:(BOOL)fn hidesFollowControl:(BOOL)fc {
+    return %orig(vm, o, a, st, t, w, m, p, f, d, ad, fn, fc || PNHide());
+}
+- (BOOL)layoutState:(id)ls isValidForViewModel:(id)vm options:(unsigned long long)o account:(id)a displayType:(long long)t width:(double)w layoutMetrics:(id)m cardAttachmentDecider:(id)d hidesAdLabel:(BOOL)ad hidesFullName:(BOOL)fn hidesFollowControl:(BOOL)fc {
+    return %orig(ls, vm, o, a, t, w, m, d, ad, fn, fc || PNHide());
+}
+%end
+%hook TTAStatusAuthorView
+- (BOOL)hidesFollowControl { return %orig || PNHide(); }
+- (BOOL)followControlHidden { return %orig || PNHide(); }
+- (void)setFollowControlHidden:(BOOL)h { %orig(h || PNHide()); }
+- (void)setFollowControlSeparatorLabelHidden:(BOOL)h { %orig(h || PNHide()); }
+- (void)layoutSubviews {
+    %orig;
+    if (!PNHide()) return;
+    UIView *control = ((id (*)(id, SEL))objc_msgSend)(self, @selector(followControl));
+    UIView *dot = ((id (*)(id, SEL))objc_msgSend)(self, @selector(followControlSeparatorLabel));
+    if ([control isKindOfClass:UIView.class]) control.hidden = YES;
+    if ([dot isKindOfClass:UIView.class]) dot.hidden = YES;
+}
+%end
+%end
+
+/// X for iOS 11.x's encodings of the three layout methods; anything else and the hook stays off.
+static BOOL PNHookable(void) {
+    Class c = objc_getClass("TTAStatusAuthorViewLayoutDelegate");
+    if (!c) return NO;
+    NSDictionary<NSString *, NSString *> *want = @{
+        @"layoutStateForViewModel:options:account:hasSocialText:displayType:width:layoutMetrics:withPreviousLayoutState:cardAttachmentDecider:hidesAdLabel:hidesFullName:hidesFollowControl:": @"@96@0:8@16Q24@32B40q44d52@60@68@?76B84B88B92",
+        @"layoutStateForViewModel:options:account:hasSocialText:displayType:width:layoutMetrics:withPreviousLayoutState:forceLayout:cardAttachmentDecider:hidesAdLabel:hidesFullName:hidesFollowControl:": @"@100@0:8@16Q24@32B40q44d52@60@68B76@?80B88B92B96",
+        @"layoutState:isValidForViewModel:options:account:displayType:width:layoutMetrics:cardAttachmentDecider:hidesAdLabel:hidesFullName:hidesFollowControl:": @"B92@0:8@16@24Q32@40q48d56@64@?72B80B84B88",
+    };
+    for (NSString *sel in want) {
+        Method m = class_getInstanceMethod(c, NSSelectorFromString(sel));
+        if (!m || strcmp(method_getTypeEncoding(m), want[sel].UTF8String) != 0) return NO;
+    }
+    Class view = objc_getClass("TTAStatusAuthorView");
+    for (NSString *sel in @[@"hidesFollowControl", @"followControlHidden", @"setFollowControlHidden:", @"setFollowControlSeparatorLabelHidden:", @"followControl", @"followControlSeparatorLabel"])
+        if (![view instancesRespondToSelector:NSSelectorFromString(sel)]) return NO;
+    return YES;
+}
+
 %ctor {
+    if (PNHookable()) %init(NudgeButton);
     Class feedback = objc_getClass("TTAStatusInlineFeedbackOptionsButton");
     if (feedback && objc_getClass("TTAStatusInlineActionButton")) %init(NotInterested, PNIFeedbackButton = feedback);
 }
