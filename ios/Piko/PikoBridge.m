@@ -235,6 +235,10 @@ void PikoSyncConfig(void) {
     id tabs = [d objectForKey:@"customisation_explore_tabs"];
     json[@"exploreTabsHidden"] = [tabs isKindOfClass:NSArray.class] ? [tabs componentsJoinedByString:@","]
                                : [tabs isKindOfClass:NSString.class] ? tabs : @"";
+    // Search type-ahead sections to empty (CUSTOM_SEARCH_TYPE_AHEAD), comma-joined like the above.
+    id ahead = [d objectForKey:@"customisation_search_type_ahead"];
+    json[@"typeaheadHidden"] = [ahead isKindOfClass:NSArray.class] ? [ahead componentsJoinedByString:@","]
+                             : [ahead isKindOfClass:NSString.class] ? ahead : @"";
     long long me = PikoMe();
     haveMe = me > 0;
     json[@"me"] = @(me);
@@ -389,7 +393,9 @@ static void Capture(NSString *url, NSString *variables, NSData *body, size_t out
 NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
     if (data.length == 0) return nil;
     NSString *url = request.URL.absoluteString;
-    if ([url rangeOfString:@"/graphql/"].location == NSNotFound) return nil;
+    // GraphQL, plus the REST search type-ahead (CUSTOM_SEARCH_TYPE_AHEAD).
+    if ([url rangeOfString:@"/graphql/"].location == NSNotFound &&
+        [url rangeOfString:@"/search/typeahead"].location == NSNotFound) return nil;
     uint8_t *out = NULL;
     size_t outLen = 0;
     char *effects = NULL;

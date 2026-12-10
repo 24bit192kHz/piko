@@ -41,7 +41,6 @@ MISC_HIDE_VIEW_COUNT            nfb:hide_view_count
 MISC_ROUND_OFF_NUMBERS          nfb:show_unrounded_counts
 MISC_DEBUG_MENU                 nfb:flex_twitter
 MISC_QUICK_SETTINGS_BUTTON      ios: Piko opens from NeoFreeBird's settings (long-press the bird at the top of Home)
-MISC_HIDE_SEARCH_SUGGESTIONS    gap: search suggestions
 MISC_PAUSE_SEARCH_SUGGESTIONS   nfb:no_history
 MISC_FEATURE_FLAGS              android: X Android feature switches (iOS: NeoFreeBird's Debug page)
 MISC_FEATURE_FLAGS_SEARCH       android: X Android feature switches
@@ -85,7 +84,6 @@ CUSTOM_TIMELINE_TABS            nfb:hide_custom_timelines
 CUSTOM_NAVBAR_TABS              nfb:tab_bar_theming
 CUSTOM_DEF_REPLY_SORTING        nfb:default_reply_sort
 REPLY_SORTING_LAST_FILTER       nfb:reply_sorting
-CUSTOM_SEARCH_TYPE_AHEAD        gap: search type-ahead
 CUSTOM_POST_FONT_SIZE           ios: iOS Dynamic Type (no font settings on iOS)
 MORE_INFO_ON_PROFILE            nfb:show_account_location,copy_profile_info
 CHANGE_APP_ICON                 ios: NeoFreeBird's App Icon page

@@ -60,6 +60,9 @@ pub struct Config {
     /// Explore tabs left out, by X's tab id (for_you, trending, news, sports, entertainment, fun).
     /// Android hides them in X's parsed tab list (Customise.exploretabs), so only iOS sends it.
     pub explore_tabs_hidden: HashSet<String>,
+    /// Search type-ahead sections left out (users, topics, events, lists, ordered_section).
+    /// Android empties them in X's parsed response (Customise.typeAheadResponse); only iOS sends it.
+    pub typeahead_hidden: HashSet<String>,
 }
 
 impl Config {
@@ -97,6 +100,7 @@ impl Config {
             hide_comm_notes: false,
             hide_promote_button: false,
             explore_tabs_hidden: HashSet::new(),
+            typeahead_hidden: HashSet::new(),
         }
     }
 
@@ -238,6 +242,17 @@ impl Config {
                         b"exploreTabsHidden" => {
                             if let Some(s) = w.member_str() {
                                 c.explore_tabs_hidden = s
+                                    .to_str_lossy()
+                                    .split(',')
+                                    .map(|t| t.trim().to_string())
+                                    .filter(|t| !t.is_empty())
+                                    .collect();
+                            }
+                            true
+                        }
+                        b"typeaheadHidden" => {
+                            if let Some(s) = w.member_str() {
+                                c.typeahead_hidden = s
                                     .to_str_lossy()
                                     .split(',')
                                     .map(|t| t.trim().to_string())

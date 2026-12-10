@@ -40,6 +40,7 @@
     "blockedCountries": "COUNTRY_BLOCKED after its legacy-default migration ('' when the filter is off)",
     "mutedIds": "posts muted with the Mute menu (comma-separated ids)",
     "me": "your account id",
-    "exploreTabsHidden": "iOS only: CUSTOM_EXPLORE_TABS comma-joined (Android hides them in X's parsed tab list)"
+    "exploreTabsHidden": "iOS only: CUSTOM_EXPLORE_TABS comma-joined (Android hides them in X's parsed tab list)",
+    "typeaheadHidden": "iOS only: CUSTOM_SEARCH_TYPE_AHEAD comma-joined (Android empties them in X's parsed type-ahead response)"
   }
 }

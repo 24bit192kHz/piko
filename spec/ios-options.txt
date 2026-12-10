@@ -58,3 +58,8 @@ CUSTOM_SIDEBAR_TABS Spaces panel:11
 CUSTOM_SIDEBAR_TABS CreatorStudio panel:12
 CUSTOM_SIDEBAR_TABS PendingFollowers panel:22
 CUSTOM_SIDEBAR_TABS Analytics panel:19
+CUSTOM_SEARCH_TYPE_AHEAD users piko_pref_search_type_ahead_users
+CUSTOM_SEARCH_TYPE_AHEAD topics x:T1Strings_T1Strings/TOPICS_LABEL
+CUSTOM_SEARCH_TYPE_AHEAD events piko_pref_search_type_ahead_events
+CUSTOM_SEARCH_TYPE_AHEAD lists x:T1Strings_T1Strings/TAB_LISTS_LABEL
+CUSTOM_SEARCH_TYPE_AHEAD ordered_section piko_pref_search_type_ahead_ordered_section

@@ -110,6 +110,9 @@ pub fn rewrite(body: &[u8]) -> (Option<Vec<u8>>, Option<String>) {
 /// request names (`request::context`) apply to this response alone, under the
 /// same lock, so concurrent requests cannot see each other's screen.
 pub fn rewrite_request(url: &str, variables: Option<&str>, body: &[u8]) -> (Option<Vec<u8>>, Option<String>) {
+    if url.contains("/search/typeahead") {
+        return (crate::rewrite::typeahead(body, &read()), None);
+    }
     let (screen, focal) = crate::request::operation_of(url)
         .map(|op| crate::request::context(op, variables))
         .unwrap_or((None, None));

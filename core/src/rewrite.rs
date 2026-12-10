@@ -86,6 +86,33 @@ fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
     }
 }
 
+/// Android's Customise.typeAheadResponse: the chosen sections of the search type-ahead
+/// (`/1.1/search/typeahead.json`) come back empty. `None` when nothing changes.
+pub fn typeahead(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
+    let hide = &engine.config.typeahead_hidden;
+    if hide.is_empty() {
+        return None;
+    }
+    let mut v: Value = serde_json::from_slice(body).ok()?;
+    let m = v.as_object_mut()?;
+    let mut changed = false;
+    for (choice, key) in [("users", "users"), ("topics", "topics"), ("events", "events"), ("lists", "lists"), ("ordered_section", "ordered_sections")] {
+        if !hide.contains(choice) {
+            continue;
+        }
+        if let Some(Value::Array(a)) = m.get_mut(key) {
+            if !a.is_empty() {
+                a.clear();
+                changed = true;
+            }
+        }
+    }
+    if !changed {
+        return None;
+    }
+    serde_json::to_vec(&v).ok()
+}
+
 /// Android's Customise.exploretabs: the Explore page's tabs (`SegmentedTimelines.timelines`)
 /// whose id is chosen leave the tab strip. With every tab hidden Android's Explore is the search
 /// bar alone; X for iOS shows an error for a page with no tabs, so the first tab stays (a lone
@@ -219,5 +246,17 @@ mod tests {
         let entries = &out["page_body"]["initial_timeline"]["timeline"]["timeline"]["instructions"][0]["entries"];
         assert_eq!(entries.as_array().unwrap().len(), 1);
         assert_eq!(entries[0]["entry_id"], "cursor-bottom-1");
+    }
+
+    #[test]
+    fn typeahead_sections_come_back_empty() {
+        let body = br#"{"num_results":3,"users":[{"id":1}],"topics":[{"topic":"nasa"}],"events":[],"lists":[{"id":2}],"ordered_sections":[{"a":1}],"query":"nas"}"#;
+        let engine = Engine::new(Config::initial().overlay(br#"{"typeaheadHidden":"topics,ordered_section"}"#), None);
+        let out: Value = serde_json::from_slice(&typeahead(body, &engine).unwrap()).unwrap();
+        assert_eq!(out["users"].as_array().unwrap().len(), 1);
+        assert!(out["topics"].as_array().unwrap().is_empty());
+        assert!(out["ordered_sections"].as_array().unwrap().is_empty());
+        assert_eq!(out["lists"].as_array().unwrap().len(), 1);
+        assert!(typeahead(body, &Engine::new(Config::initial(), None)).is_none());
     }
 }

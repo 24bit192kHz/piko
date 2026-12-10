@@ -15,7 +15,7 @@ Customize Inline action Bar items | piko: buttons to hide in the timeline's acti
 Customize explore tabs | piko: Explore tabs to hide (Android's default: all of them), by X's tab id; the shared core drops them from the ExplorePage response (core/src/rewrite.rs)
 Customize notification tabs | piko: notification tabs to hide by X for Android's ids, which X for iOS's tab sections (ntab:<id>) share (PikoTabs.x)
 Customize profile tabs | piko: profile tabs to hide (Android's defaults: highlights, subs, articles), by X for Android's tab ids mapped to X for iOS's profile entries (PikoTabs.x)
-Customize search suggestions | gap: search type-ahead
+Customize search suggestions | piko: type-ahead sections to hide (users, topics, events, lists, ordered sections); the shared core empties them in the /1.1/search/typeahead.json response (core/src/rewrite.rs)
 Customize search tab items | piko: search result tabs to hide by X for Android's ids, found by each tab's scribe section (PikoTabs.x); X for iOS has no Media or Lists tab
 Customize side bar items | piko: side menu entries to hide (Android's defaults: Premium, Grok, Money, X Lite, Jobs), by X for Android's names mapped to X for iOS's panels, named as X names them (PikoTabs.x)
 Disable chirp font | ios: no font settings on iOS (kept to Apple's text sizes)

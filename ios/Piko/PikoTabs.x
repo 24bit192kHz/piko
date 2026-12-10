@@ -11,6 +11,9 @@
 // CUSTOM_SIDEBAR_TABS (customisation_sidebar_tabs): side menu entries to hide, by X for Android's
 // names mapped to X for iOS's panel ids. While X works out the menu's panels, the hidden ones are
 // reported as already in the tab bar, so the menu leaves them out (NeoFreeBird's own way).
+// MISC_HIDE_SEARCH_SUGGESTIONS (misc_hide_search_suggestions): the recent searches under the empty
+// search field go (Android empties the list read from its search history). X still records them,
+// so turning it off brings them back; NeoFreeBird's no_history stops recording.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -250,9 +253,18 @@ static BOOL PTSearchHookable(void) {
     return YES;
 }
 
+%group PTSearchSuggestions
+%hook TTSRecentSearchesDatastore
+- (NSArray *)recentSearches {
+    return [PikoDefaults() boolForKey:@"misc_hide_search_suggestions"] ? @[] : %orig;
+}
+%end
+%end
+
 %ctor {
     if (objc_getClass("T1ProfileDisplayNormalMainContentProvider")) %init;
     if (PTSearchHookable()) %init(PTSearch);
+    if ([objc_getClass("TTSRecentSearchesDatastore") instancesRespondToSelector:@selector(recentSearches)]) %init(PTSearchSuggestions);
     if (objc_getClass("T1NotificationsViewController")) %init(PTNotifications);
     if (objc_getClass("T1DashContentController")) {
         %init(PTSidebar);
