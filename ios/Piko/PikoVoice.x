@@ -8,6 +8,7 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "PikoBridge.h"
 #import "piko_core.h"
 
@@ -176,7 +177,7 @@ static NSString *PVBeforeAfter(double before, double after) {
 
 #pragma mark - Notes heard without pauses
 
-typedef NS_ENUM(NSInteger, PVState) { PVProcessing, PVReady, PVNone, PVError, PVSent };
+typedef NS_ENUM(NSInteger, PVState) { PVIdle, PVProcessing, PVReady, PVNone, PVError, PVSent };  // PVIdle = no entry (nil reads 0)
 
 @interface PVEntry : NSObject
 @property (nonatomic) PVState state;
@@ -239,10 +240,35 @@ static const void *kPVButton = &kPVButton, *kPVLabelOf = &kPVLabelOf;
 
 static void PVDecorate(UIView *bubble);
 
-/// Presses the bubble's own play button, so X plays (now the copy, or the original) as for a tap.
+@interface UIView (PikoVoiceActions)
+- (void)piko_voiceToggle;
+- (void)piko_voiceSpeed;
+@end
+
+/// Plays or pauses the note as a tap does. X's play button only gives haptics: a tap recognizer on the
+/// attachment view (ChatConversation.MessageAttachmentStackView -handleTap:) starts playback, so its
+/// target and action are called with that recognizer.
 static void PVPressPlay(UIView *bubble) {
-    id button = PVObjectIvar(bubble, "$__lazy_storage_$_playPauseButton");
-    if ([button isKindOfClass:UIControl.class]) [(UIControl *)button sendActionsForControlEvents:UIControlEventTouchUpInside];
+    UIView *v = bubble.superview;
+    for (int depth = 0; v && depth < 2; v = v.superview, depth++) {
+        for (UIGestureRecognizer *g in v.gestureRecognizers) {
+            if (![g isKindOfClass:UITapGestureRecognizer.class]) continue;
+            NSArray *targets = nil;
+            @try { targets = [g valueForKey:@"_targets"]; } @catch (__unused NSException *e) {}
+            for (id t in targets) {
+                Ivar ti = class_getInstanceVariable(object_getClass(t), "_target");
+                Ivar ai = class_getInstanceVariable(object_getClass(t), "_action");
+                if (!ti || !ai) continue;
+                id target = object_getIvar(t, ti);
+                SEL action = *(SEL *)((char *)(__bridge void *)t + ivar_getOffset(ai));
+                if (!target || !action || ![NSStringFromSelector(action) isEqualToString:@"handleTap:"]) continue;
+                PVLog(@"press play: %@ -%@", NSStringFromClass([target class]), NSStringFromSelector(action));
+                ((void (*)(id, SEL, id))objc_msgSend)(target, action, g);
+                return;
+            }
+        }
+    }
+    PVLog(@"press play: no tap handler found");
 }
 
 static void PVToggle(UIView *bubble) {
@@ -258,6 +284,7 @@ static void PVToggle(UIView *bubble) {
         if (playing) PVPressPlay(bubble);  // stop the one playing; the next press opens the other file
         e.on = !e.on;
         PVDecorate(bubble);
+        [bubble setNeedsLayout];
         PVPressPlay(bubble);
         return;
     }
@@ -267,6 +294,7 @@ static void PVToggle(UIView *bubble) {
         PVEntries()[url.path] = p;
     }
     PVDecorate(bubble);
+    [bubble setNeedsLayout];
     __weak UIView *weakBubble = bubble;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSURL *dst = [[PVCacheDir() URLByAppendingPathComponent:PVSignature(url) ?: NSUUID.UUID.UUIDString] URLByAppendingPathExtension:@"m4a"];
@@ -288,6 +316,7 @@ static void PVToggle(UIView *bubble) {
             UIView *b = weakBubble;
             if (!b) return;
             PVDecorate(b);
+            [b setNeedsLayout];
             if (p.state == PVReady) {
                 if (PVBubblePlaying(b)) PVPressPlay(b);
                 PVPressPlay(b);
@@ -328,47 +357,179 @@ static NSString *PVLabelText(UIView *bubble, NSString *original) {
 - (void)piko_voiceSetText:(NSString *)text;
 @end
 
+#pragma mark - Speed
+
+static const float kPVSpeeds[] = {1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
+
+/// The speed voice notes play at, as on Android: one choice for all notes, saved.
+static float PVSpeed(void) {
+    float s = [PikoDefaults() floatForKey:@"voice_note_speed"];
+    return s >= 1.0f && s <= 2.0f ? s : 1.0f;
+}
+
+static NSString *PVSpeedText(float speed) {
+    NSString *n = [NSString stringWithFormat:@"%g", speed];
+    return [n stringByAppendingString:@"×"];
+}
+
+/// Voice note files (X's and the pause-free copies), so only their players change speed.
+static NSMutableSet<NSString *> *PVVoicePaths(void) {
+    static NSMutableSet *s;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ s = [NSMutableSet new]; });
+    return s;
+}
+
+static __weak AVPlayer *gPVPlayer;
+static __weak AVAudioPlayer *gPVAudioPlayer;
+
+static BOOL PVIsVoiceURL(NSURL *url) {
+    if (!url.isFileURL) return NO;
+    if ([url.path hasPrefix:PVCacheDir().path]) return YES;
+    @synchronized (PVVoicePaths()) {
+        return [PVVoicePaths() containsObject:url.path];
+    }
+}
+
+static BOOL PVIsVoiceItem(AVPlayerItem *item) {
+    AVAsset *asset = item.asset;
+    if (![asset isKindOfClass:AVURLAsset.class]) return NO;
+    return PVIsVoiceURL(((AVURLAsset *)asset).URL);
+}
+
+static void PVCycleSpeed(void) {
+    float now = PVSpeed(), next = kPVSpeeds[0];
+    size_t n = sizeof(kPVSpeeds) / sizeof(kPVSpeeds[0]);
+    for (size_t i = 0; i < n; i++)
+        if (fabsf(kPVSpeeds[i] - now) < 0.01f) next = kPVSpeeds[(i + 1) % n];
+    [PikoDefaults() setFloat:next forKey:@"voice_note_speed"];
+    AVPlayer *p = gPVPlayer;
+    if (p && p.rate > 0 && PVIsVoiceItem(p.currentItem)) p.rate = next;
+    AVAudioPlayer *a = gPVAudioPlayer;
+    if (a && a.enableRate) a.rate = next;
+}
+
+#pragma mark - Controls
+
+static const void *kPVSpeedButton = &kPVSpeedButton;
+
+/// The speed and pauses controls of a voice note, as on Android: a small row under the time
+/// ("1.5×" in a pill of the time's colour, then the scissors), so the waveform keeps its width.
 static void PVDecorate(UIView *bubble) {
     UILabel *label = PVObjectIvar(bubble, "durationLabel");
     if (![label isKindOfClass:UILabel.class]) return;
     objc_setAssociatedObject(label, kPVLabelOf, bubble, OBJC_ASSOCIATION_ASSIGN);
-    BOOL enabled = [PikoDefaults() boolForKey:@"voice_note_cut_button"];
+    NSURL *url = PVBubbleURL(bubble);
+    UIButton *speed = objc_getAssociatedObject(bubble, kPVSpeedButton);
     UIButton *button = objc_getAssociatedObject(bubble, kPVButton);
-    if (!enabled || !PVBubbleURL(bubble)) {
+    if (!url) {
+        speed.hidden = YES;
         button.hidden = YES;
         return;
     }
-    if (!button) {
-        button = [UIButton buttonWithType:UIButtonTypeSystem];
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold];
-        [button setImage:[UIImage systemImageNamed:@"scissors" withConfiguration:cfg] forState:UIControlStateNormal];
-        button.accessibilityLabel = @"Play without pauses";
-        [button addTarget:bubble action:@selector(piko_voiceToggle) forControlEvents:UIControlEventTouchUpInside];
-        [bubble addSubview:button];
-        objc_setAssociatedObject(bubble, kPVButton, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    @synchronized (PVVoicePaths()) {
+        [PVVoicePaths() addObject:url.path];
     }
-    button.hidden = NO;
-    NSURL *url = PVBubbleURL(bubble);
-    PVEntry *e;
-    @synchronized (PVEntries()) {
-        e = PVEntries()[url.path];
+    UIColor *color = label.textColor ?: UIColor.labelColor;
+    if (!speed) {
+        speed = [UIButton buttonWithType:UIButtonTypeCustom];
+        speed.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightSemibold];
+        speed.contentEdgeInsets = UIEdgeInsetsMake(0, 5, 0, 5);
+        speed.layer.cornerRadius = 8;
+        speed.layer.cornerCurve = kCACornerCurveContinuous;
+        speed.accessibilityLabel = @"Playback speed";
+        [speed addTarget:bubble action:@selector(piko_voiceSpeed) forControlEvents:UIControlEventTouchUpInside];
+        [bubble addSubview:speed];
+        objc_setAssociatedObject(bubble, kPVSpeedButton, speed, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    BOOL on = e.state == PVReady && e.on, busy = e.state == PVProcessing;
-    button.tintColor = label.textColor;
-    button.alpha = on ? 1.0 : (busy ? 0.35 : 0.6);
-    button.enabled = e.state != PVNone;
-    // Right after the time, vertically centred on it (44 pt tap target).
-    [label sizeToFit];
-    CGRect f = label.frame;
-    BOOL rtl = bubble.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    CGFloat w = 22;
-    button.frame = CGRectMake(rtl ? CGRectGetMinX(f) - w - 2 : CGRectGetMaxX(f) + 2, CGRectGetMidY(f) - w / 2, w, w);
+    speed.hidden = NO;
+    [speed setTitle:PVSpeedText(PVSpeed()) forState:UIControlStateNormal];
+    [speed setTitleColor:color forState:UIControlStateNormal];
+    speed.backgroundColor = [color colorWithAlphaComponent:0.2];
+    speed.accessibilityValue = PVSpeedText(PVSpeed());
+
+    BOOL enabled = [PikoDefaults() boolForKey:@"voice_note_cut_button"];
+    if (!enabled) {
+        button.hidden = YES;
+    } else {
+        if (!button) {
+            button = [UIButton buttonWithType:UIButtonTypeSystem];
+            UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIImageSymbolWeightSemibold];
+            [button setImage:[UIImage systemImageNamed:@"scissors" withConfiguration:cfg] forState:UIControlStateNormal];
+            button.accessibilityLabel = @"Play without pauses";
+            [button addTarget:bubble action:@selector(piko_voiceToggle) forControlEvents:UIControlEventTouchUpInside];
+            [bubble addSubview:button];
+            objc_setAssociatedObject(bubble, kPVButton, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        button.hidden = NO;
+        PVEntry *e;
+        @synchronized (PVEntries()) {
+            e = PVEntries()[url.path];
+        }
+        BOOL on = e.state == PVReady && e.on, busy = e.state == PVProcessing;
+        button.tintColor = color;
+        button.alpha = on ? 1.0 : (busy ? 0.35 : 0.6);
+        button.enabled = e.state != PVNone;
+        button.accessibilityValue = on ? @"On" : @"Off";
+    }
     [label piko_voiceSetText:label.text];
+}
+
+static const void *kPVGeometry = &kPVGeometry;
+
+/// Lays the time column out inside the bubble: the time on top, the controls row under it, both
+/// ending where X's time ends; the waveform stops before the column. X's own layout is the
+/// reference each pass (kept when its layout does not reset the frames, so nothing adds up).
+static void PVLayout(UIView *bubble) {
+    UIButton *speed = objc_getAssociatedObject(bubble, kPVSpeedButton);
+    UIButton *button = objc_getAssociatedObject(bubble, kPVButton);
+    UILabel *label = PVObjectIvar(bubble, "durationLabel");
+    UIView *wave = PVObjectIvar(bubble, "waveformView");
+    if (!speed || speed.hidden || ![label isKindOfClass:UILabel.class]) return;
+    if (![wave isKindOfClass:UIView.class]) wave = nil;
+    NSArray *g = objc_getAssociatedObject(bubble, kPVGeometry);
+    CGRect origLabel = label.frame, origWave = wave ? wave.frame : CGRectNull;
+    if (g.count == 3 && CGRectEqualToRect(label.frame, [g[2] CGRectValue])) {
+        origLabel = [g[0] CGRectValue];
+        origWave = [g[1] CGRectValue];
+    }
+    BOOL rtl = bubble.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat rowH = 16, gap = 2, space = 4;
+    BOOL cut = button && !button.hidden;
+    CGSize ls = [label sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)];
+    CGSize ss = [speed sizeThatFits:CGSizeMake(CGFLOAT_MAX, rowH)];
+    CGFloat sw = MAX(ss.width, 26), bw = cut ? rowH + 4 : 0;
+    CGFloat rowW = sw + (cut ? space + bw : 0), colW = MAX(ls.width, rowW);
+    CGFloat colH = ls.height + gap + rowH, top = round(CGRectGetMidY(origLabel) - colH / 2);
+    CGFloat trailing = rtl ? CGRectGetMinX(origLabel) : CGRectGetMaxX(origLabel);
+    // x of a piece of width w whose trailing edge is t points from the column's trailing edge
+    CGFloat (^x)(CGFloat, CGFloat) = ^CGFloat(CGFloat w, CGFloat t) { return rtl ? trailing + t : trailing - t - w; };
+    CGRect l = CGRectMake(x(ls.width, 0), top, ls.width, ls.height);
+    CGFloat rowY = top + ls.height + gap;
+    CGRect b = CGRectMake(x(bw, 0), rowY, bw, rowH);
+    CGRect sp = CGRectMake(x(sw, cut ? bw + space : 0), rowY, sw, rowH);
+    label.frame = l;
+    speed.frame = sp;
+    if (cut) button.frame = b;
+    if (wave && !CGRectIsNull(origWave)) {
+        CGRect wf = origWave;
+        CGFloat edge = rtl ? trailing + colW + 2 * space : trailing - colW - 2 * space;
+        if (!rtl && CGRectGetMaxX(wf) > edge) wf.size.width = MAX(0, edge - wf.origin.x);
+        if (rtl && CGRectGetMinX(wf) < edge) {
+            wf.size.width = MAX(0, CGRectGetMaxX(wf) - edge);
+            wf.origin.x = edge;
+        }
+        wave.frame = wf;
+    }
+    objc_setAssociatedObject(bubble, kPVGeometry, @[[NSValue valueWithCGRect:origLabel], [NSValue valueWithCGRect:origWave], [NSValue valueWithCGRect:l]], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 #pragma mark - Hooks
 
 @interface PVBubble : UIView
+@end
+
+@interface PVComposerRecorder : NSObject
 @end
 
 %group VoiceHeard
@@ -377,6 +538,7 @@ static void PVDecorate(UIView *bubble) {
     %orig;
     @try {
         PVDecorate(self);
+        PVLayout(self);
     } @catch (__unused NSException *e) {
     }
 }
@@ -384,6 +546,66 @@ static void PVDecorate(UIView *bubble) {
 %new
 - (void)piko_voiceToggle {
     PVToggle(self);
+}
+
+%new
+- (void)piko_voiceSpeed {
+    PVCycleSpeed();
+    PVDecorate(self);
+    [self setNeedsLayout];
+}
+%end
+
+// X Chat also plays short local notes with AVAudioPlayer: the pause-free copy, at the chosen speed.
+%hook AVAudioPlayer
+- (instancetype)initWithContentsOfURL:(NSURL *)url error:(NSError **)error {
+    BOOL voice = PVIsVoiceURL(url);
+    AVAudioPlayer *p = %orig(PVSubstitute(url), error);
+    if (voice && p) {
+        p.enableRate = YES;
+        p.rate = PVSpeed();
+        gPVAudioPlayer = p;
+    }
+    return p;
+}
+
+- (instancetype)initWithContentsOfURL:(NSURL *)url fileTypeHint:(NSString *)hint error:(NSError **)error {
+    BOOL voice = PVIsVoiceURL(url);
+    AVAudioPlayer *p = %orig(PVSubstitute(url), hint, error);
+    if (voice && p) {
+        p.enableRate = YES;
+        p.rate = PVSpeed();
+        gPVAudioPlayer = p;
+    }
+    return p;
+}
+
+- (BOOL)play {
+    if (self == gPVAudioPlayer && self.enableRate) {
+        self.rate = PVSpeed();
+        PVLog(@"voice AVAudioPlayer plays at %.2fx", self.rate);
+    }
+    return %orig;
+}
+%end
+
+// Voice notes play at the chosen speed (X's player starts them at 1x).
+%hook AVPlayer
+- (void)play {
+    %orig;
+    if (PVIsVoiceItem(self.currentItem)) {
+        gPVPlayer = self;
+        if (PVSpeed() != 1.0f) self.rate = PVSpeed();
+        PVLog(@"voice AVPlayer plays at %.2fx", self.rate);
+    }
+}
+
+- (void)setRate:(float)rate {
+    if (rate == 1.0f && PVSpeed() != 1.0f && PVIsVoiceItem(self.currentItem)) {
+        gPVPlayer = self;
+        rate = PVSpeed();
+    }
+    %orig(rate);
 }
 %end
 
@@ -396,7 +618,9 @@ static void PVDecorate(UIView *bubble) {
             objc_setAssociatedObject(self, @selector(piko_voiceSetText:), text, OBJC_ASSOCIATION_COPY_NONATOMIC);
             original = text;
         }
-        %orig(PVLabelText(bubble, original ?: text));
+        NSString *shown = PVLabelText(bubble, original ?: text), *was = self.text;
+        %orig(shown);
+        if (![was isEqualToString:shown]) [bubble setNeedsLayout];
         return;
     }
     %orig;
@@ -424,30 +648,14 @@ static void PVDecorate(UIView *bubble) {
 %end
 
 // Sent: X's recorder (ChatMessageComposer.DeviceAudioRecorder) stops; the file is cut before X reads it.
-%group VoiceSent
-%hook AVAudioRecorder
-- (void)stop {
-    BOOL ours = [NSStringFromClass([self.delegate class]) containsString:@"DeviceAudioRecorder"];
-    NSURL *url = self.url;
-    NSDictionary *settings = self.settings;
-    %orig;
-    PVLog(@"recorder stop: delegate %@ url %@", NSStringFromClass([self.delegate class]), url.lastPathComponent);
-    if (!ours || !url) return;
-#ifdef PIKO_DEV
-    // Emulators have no microphone: a dev build records Documents/piko-voice-test.m4a when it is there.
-    NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *test = [docs URLByAppendingPathComponent:@"piko-voice-test.m4a"];
-    if ([NSFileManager.defaultManager fileExistsAtPath:test.path]) {
-        [NSFileManager.defaultManager removeItemAtURL:url error:nil];
-        [NSFileManager.defaultManager copyItemAtURL:test toURL:url error:nil];
-        PVLog(@"dev: recording replaced by piko-voice-test.m4a");
-    }
-#endif
-    if (![PikoDefaults() boolForKey:@"voice_note_cut_sent"]) return;
+/// The recording X is about to send, without its pauses (in place, before X reads it).
+static void PVCutRecording(AVAudioRecorder *recorder) {
+    NSURL *url = recorder.url;
+    if (!url || ![PikoDefaults() boolForKey:@"voice_note_cut_sent"]) return;
     @try {
         NSURL *tmp = [[url URLByDeletingPathExtension] URLByAppendingPathExtension:[@"piko." stringByAppendingString:url.pathExtension ?: @"m4a"]];
         double before = 0, after = 0;
-        PVOutcome o = PVCutFile(url, tmp, settings, &before, &after, NULL);
+        PVOutcome o = PVCutFile(url, tmp, recorder.settings, &before, &after, NULL);
         PVLog(@"sent cut: outcome %ld %.2fs -> %.2fs", (long)o, before, after);
         if (o == PVCut) {
             NSError *error = nil;
@@ -460,11 +668,33 @@ static void PVDecorate(UIView *bubble) {
     } @catch (__unused NSException *e) {
     }
 }
+
+%group VoiceSent
+// X Chat's recorder hears that the take is done here, then hands the file on: it is cut first.
+%hook PVComposerRecorder
+- (void)audioRecorderDidFinishRecording:(AVAudioRecorder *)recorder successfully:(BOOL)ok {
+    PVLog(@"recorder finished: ok %d url %@", ok, recorder.url.lastPathComponent);
+#ifdef PIKO_DEV
+    // Emulators have no microphone: a dev build sends Documents/piko-voice-test.m4a when it is there.
+    NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    NSURL *test = [docs URLByAppendingPathComponent:@"piko-voice-test.m4a"];
+    if (recorder.url && [NSFileManager.defaultManager fileExistsAtPath:test.path]) {
+        [NSFileManager.defaultManager removeItemAtURL:recorder.url error:nil];
+        [NSFileManager.defaultManager copyItemAtURL:test toURL:recorder.url error:nil];
+        PVLog(@"dev: recording replaced by piko-voice-test.m4a");
+        ok = YES;
+    }
+#endif
+    if (ok) PVCutRecording(recorder);
+    %orig(recorder, ok);
+}
 %end
+
 %end
 
 %ctor {
     Class bubble = objc_getClass("_TtC6ChatUI26MessageAttachmentAudioView");
     if (bubble) %init(VoiceHeard, PVBubble = bubble);
-    %init(VoiceSent);
+    Class composerRecorder = objc_getClass("_TtC19ChatMessageComposer19DeviceAudioRecorder");
+    if (composerRecorder) %init(VoiceSent, PVComposerRecorder = composerRecorder);
 }

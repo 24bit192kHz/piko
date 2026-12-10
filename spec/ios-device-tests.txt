@@ -1,0 +1,5 @@
+# Device tests of the iOS app: `<setting KEY or patch name> | <result>`, read by scripts/parity-report.py.
+# Device: Inferno (QEMU iPhone 11, iOS 16.6, German UI), dev build (PIKO_DEV) with a logged-in session.
+VOICE_NOTE_CUT_BUTTON | pass 2026-12-10: scissors under the time; tap cuts a 22.46 s note to 20.17 s in ~1 s, label "0:22 → 0:20", X's player opens the pause-free copy and plays it; tap again: back to the original (player opens the original), scissors dimmed
+VOICE_NOTE_CUT_SENT | partial 2026-12-10: the take is cut in place inside X Chat's recorder callback before X reads it (test clip 11.25 s → 4.92 s); sending itself not reachable on the emulator (no microphone input, X drops the empty take)
+Voice note speed and seeking | pass 2026-12-10: "1×" pill under the time cycles 1×→1.25×…2×, kept after relaunch, X's AVPlayer plays at 1.25x (log); seeking is X's own waveform drag

@@ -38,4 +38,4 @@ Show changelogs | ios: no changelog popup (SideStore shows the release notes)
 Show poll results | nfb:show_poll_results
 Steady vertical video size | android: X for Android's video resize glitch
 Support external downloader | android: hands links to another Android app
-Voice note speed and seeking | gap: voice note speed (to check whether X for iOS has it)
+Voice note speed and seeking | piko: speed pill (1×–2×, saved) under the time in each voice note, PikoVoice.x; seeking: X for iOS drags the waveform itself
