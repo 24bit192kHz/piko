@@ -18,7 +18,6 @@ VID_NATIVE_DOWNLOADER           nfb:download_videos
 VID_NATIVE_DOWNLOADER_AUTODOWNLOAD_HIGHEST_VIDEO_RES nfb:download_highest_quality
 VID_NATIVE_DOWNLOADER_SHOW_DOWNLOAD_ICON nfb:download_videos
 VID_NATIVE_DOWNLOADER_SHOW_VARIANTS_ICON nfb:download_highest_quality
-VID_NATIVE_DOWNLOADER_SHOW_COPY_ICON gap: copy media link button
 VID_INLINE_DOWNLOAD_BUTTON      nfb:direct_save
 BROWSE_OBJECT                   android: internal
 # Ads and feed (what the core does not decide)

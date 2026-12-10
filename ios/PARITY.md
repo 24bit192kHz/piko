@@ -181,7 +181,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `VID_NATIVE_DOWNLOADER` | Enable native downloader | nfb:download_videos |  |
 | `VID_NATIVE_DOWNLOADER_AUTODOWNLOAD_HIGHEST_VIDEO_RES` | Automatically download highest video resolution | nfb:download_highest_quality |  |
 | `VID_NATIVE_DOWNLOADER_SHOW_DOWNLOAD_ICON` | Show download icon | nfb:download_videos |  |
-| `VID_NATIVE_DOWNLOADER_SHOW_COPY_ICON` | Show copy icon | gap: copy media link button |  |
+| `VID_NATIVE_DOWNLOADER_SHOW_COPY_ICON` | Show copy icon | piko: on the Piko screen | pass 2026-12-10 (m111): @officialCEOcat's video → "…" → NeoFreeBird's "Medien herunterladen" sheet (362x270, 482x360, 752x560) ends with "Link kopieren" (X's copy icon); it opens a sheet of the same qualities, 752x560 copies its video.twimg.com …/752x560/… mp4 link, toast "In Zwischenablage kopiert" |
 | `VID_NATIVE_DOWNLOADER_SHOW_VARIANTS_ICON` | Show variants icon | nfb:download_highest_quality |  |
 | `VID_INLINE_DOWNLOAD_BUTTON` | Show download button inline | nfb:direct_save |  |
 | `BROWSE_OBJECT` |  | android: internal |  |

@@ -71,6 +71,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"timeline_hide_post_inline_metrics": @[@(PikoSettingBool), @NO],
         @"timeline_hide_promote_button": @[@(PikoSettingBool), @NO],
         @"timeline_show_source_label": @[@(PikoSettingBool), @NO],
+        @"vid_native_downloader_show_copy_icon": @[@(PikoSettingBool), @YES],
         @"voice_note_cut_button": @[@(PikoSettingBool), @YES],
         @"voice_note_cut_sent": @[@(PikoSettingBool), @YES],
         };
@@ -122,6 +123,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_trends", @"desc": @"piko_pref_hide_explore_trends_desc", @"key": @"ads_hide_explore_trends"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_posts_for_you", @"desc": @"", @"key": @"ads_hide_explore_posts_for_you"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_hidden_posts_log", @"desc": @"piko_pref_hidden_posts_log_desc", @"key": @"ads_show_hidden_posts_log"}]},
+        @{@"section": @"Native", @"title": @"piko_title_native_downloader", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_native_downloader_show_copy_icon", @"desc": @"", @"key": @"vid_native_downloader_show_copy_icon"}]},
         @{@"section": @"Native", @"title": @"piko_title_native_translator", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_native_translator_toggle", @"desc": @"", @"key": @"native_translator"},
             @{@"kind": @(PikoRowList), @"title": @"piko_native_translator_provider", @"desc": @"", @"key": @"native_translator_providers", @"options": @[@[@"0", @"piko_native_translator_google"], @[@"1", @"piko_native_translator_google_v2"], @[@"2", @"piko_native_translator_fxtwitter"]]},
