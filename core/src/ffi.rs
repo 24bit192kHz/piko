@@ -350,3 +350,10 @@ pub extern "C" fn piko_reader_message(text: *const c_char) -> *mut c_char {
 pub extern "C" fn piko_reader_script(text_only: bool, hide_quoted: bool, no_grok: bool) -> *mut c_char {
     api::guard(std::ptr::null_mut(), || give(Some(crate::reader::script(text_only, hide_quoted, no_grok))))
 }
+
+/// Advanced search's query (Android's AdvancedSearch.query) from the form's fields as JSON
+/// (see core/src/search.rs); "" when nothing was filled in.
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_advanced_search_query(fields: *const c_char) -> *mut c_char {
+    api::guard(std::ptr::null_mut(), || give(Some(crate::search::query(unsafe { str_arg(fields) }.unwrap_or("")))))
+}

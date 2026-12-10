@@ -17,6 +17,7 @@ mod lru;
 pub mod reader;
 pub mod request;
 pub mod rewrite;
+pub mod search;
 pub mod voice;
 mod scanner;
 

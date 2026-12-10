@@ -101,6 +101,10 @@ char *piko_reader_page(const uint8_t *answer, size_t len, const char *date, cons
 char *piko_reader_message(const char *text);
 char *piko_reader_script(bool text_only, bool hide_quoted, bool no_grok);
 
+/* Advanced search's query from the form's fields as JSON (core/src/search.rs); "" when none was
+ * filled in. Free with piko_free_string. */
+char *piko_advanced_search_query(const char *fields);
+
 #ifdef __cplusplus
 }
 #endif
