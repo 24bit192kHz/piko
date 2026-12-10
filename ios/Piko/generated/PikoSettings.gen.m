@@ -30,6 +30,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"country_contribute": @[@(PikoSettingBool), @YES],
         @"country_show_flags": @[@(PikoSettingBool), @YES],
         @"customisation_inlinebar_tabs": @[@(PikoSettingString), @""],
+        @"customisation_profile_tabs": @[@(PikoSettingString), @[@"highlights", @"subs", @"articles"]],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
         @"misc_hide_comm_notes": @[@(PikoSettingBool), @NO],
@@ -102,6 +103,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_button", @"desc": @"piko_pref_voice_note_cut_button_desc", @"key": @"voice_note_cut_button"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_social_proof", @"desc": @"piko_pref_hide_social_proof_desc", @"key": @"misc_hide_social_proof"}]},
         @{@"section": @"Customise", @"title": @"piko_title_customisation", @"rows": @[
+            @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_profiletabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_profile_tabs", @"options": @[@[@"tweets", @"x:T1Strings_T1Strings/TWEETS_LABEL"], @[@"tweets_replies", @"x:T1Strings_T1Strings/USER_PROFILE_REPLIES_TAB_LABEL"], @[@"subs", @"x:T1Strings_T1Strings/SUPER_FOLLOW_PROFILE_TIMELINE_TITLE"], @[@"highlights", @"x:T1Strings_T1Strings/USER_PROFILE_HIGHLIGHTS_LABEL"], @[@"articles", @"x:T1Strings_T1Strings/USER_PROFILE_ARTICLES_LABEL"], @[@"media", @"x:T1Strings_T1Strings/PREFERENCES_AX_MEDIA_SECTION_HEADER"]]},
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_inlinetabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_inlinebar_tabs", @"options": @[@[@"Reply", @"x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_REPLY"], @[@"Retweet", @"x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_RETWEET"], @[@"Favorite", @"x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_LIKE"], @[@"ViewCount", @"x:T1Strings_T1Strings/VIEW_COUNT_INFO_TITLE"], @[@"AddRemoveBookmarks", @"x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_BOOKMARK"], @[@"TwitterShare", @"x:T1Strings_T1Strings/SHARE_ACTION_LABEL"]]}]},
         @{@"section": @"Timeline", @"title": @"piko_title_timeline", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},

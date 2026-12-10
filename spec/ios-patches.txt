@@ -14,7 +14,7 @@ Customise post font size | ios: no font settings on iOS (kept to Apple's text si
 Customize Inline action Bar items | piko: buttons to hide in the timeline's action bar, by X for Android's names mapped to X for iOS's buttons (PikoActionBar.x)
 Customize explore tabs | gap: Explore tabs
 Customize notification tabs | gap: notification tabs
-Customize profile tabs | gap: profile tabs
+Customize profile tabs | piko: profile tabs to hide (Android's defaults: highlights, subs, articles), by X for Android's tab ids mapped to X for iOS's profile entries (PikoTabs.x)
 Customize search suggestions | gap: search type-ahead
 Customize search tab items | gap: search tabs
 Customize side bar items | gap: sidebar entries (NeoFreeBird only hides Grok there: hide_grok_sidebar)
