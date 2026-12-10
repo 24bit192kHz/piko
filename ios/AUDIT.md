@@ -14,6 +14,7 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 - **MEDIA_HD_UPLOADS**: Fixed: nfb upload_full_hd_videos defaults to YES.
 - **TIMELINE_HIDE_IMMERSIVE_PLAYER**: Fixed: nfb disable_immersive_scroll defaults to YES.
 - **SHARE_IMAGE_ENABLED**: Fixed: nfb tweet_to_image defaults to YES.
+- **VID_INLINE_DOWNLOAD_BUTTON**: Fixed (m132): download button last in the action bar on every post (Piko setting, was wrongly mapped to nfb direct_save); video → highest quality, photos → Photos at full size, no media → "No media found".
 - **CUSTOM_DEF_REPLY_SORTING**: Same: Android Relevance = X's own order = nfb default_reply_sort 0.
 - **CUSTOM_NAVBAR_TABS**: Not a Piko difference: Android hides no tab by default; X for iOS itself shows Grok and Communities tabs, X for Android does not.
 - **HIDE_GROK**: Android HIDE_GROK turns off Grok buttons, prompts and the tab badge (feature flags), not the tab. Open on iOS: the Grok tab badge.
@@ -155,5 +156,5 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 ## Open, by weight
 
 - COUNTRY_X_LOOKUP: iOS asks only the shared cache; Android also asks X (AboutAccountQuery) for handles the cache lacks. About 5% of headers on Home stay without a flag.
-- Action bar: Android shows a download button by default (VID_INLINE_DOWNLOAD_BUTTON); iOS has no download button in the bar (download is in the share/long-press menu). Android's thumbs-down is X for iOS's frown button.
+- Action bar: Android's long press on the download button (download all) is not on iOS yet. Android's thumbs-down is X for iOS's frown button (same action).
 - Grok tab badge (HIDE_GROK) and the other rows marked behavior-mismatch above.

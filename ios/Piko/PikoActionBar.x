@@ -164,6 +164,14 @@ static void PNIPickReason(int tries) {
         [kept removeObjectsInArray:hidden];
         classes = kept;
     }
+    // Piko's download button (PikoDownloadButton.x) stays last, after "Not interested", as on Android.
+    Class download = objc_getClass("PikoInlineDownloadButton");
+    if (download && [classes containsObject:download] && classes.lastObject != download) {
+        NSMutableArray *ordered = [classes mutableCopy];
+        [ordered removeObject:download];
+        [ordered addObject:download];
+        classes = ordered;
+    }
     return classes;
 }
 %end
