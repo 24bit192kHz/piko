@@ -22,6 +22,11 @@ ifdef PIKO_BUILD_ID
 Piko_CFLAGS += -DPIKO_BUILD_ID=\"$(PIKO_BUILD_ID)\"
 endif
 endif
+# Speed probe (ios/probe/run.sh): the same timing code as the baseline's stand-in dylib.
+ifeq ($(PIKO_PROBE),1)
+Piko_FILES += PikoProbe.m
+Piko_CFLAGS += -DPIKO_PROBE_LABEL=\"piko\"
+endif
 ifeq ($(PIKO_SELFTEST),1)
 Piko_CFLAGS += -DPIKO_SELFTEST
 endif

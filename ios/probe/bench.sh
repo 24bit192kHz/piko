@@ -1,0 +1,23 @@
+#!/bin/bash
+# bench.sh VARIANT N : install X + NeoFreeBird with VARIANT's Piko.dylib (baseline = probe only, piko = release
+# Piko + probe), then N cold launches: quit, launch, scroll Home, collect the probe's line.
+V=$1; N=${2:-4}; J=${J:?set J to the work dir}; R=/tmp/apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign
+H=~/test/inferno/helper/h
+rm -rf $J/signB; cp -a $J/sign3 $J/signB
+cp $J/$V-Piko.dylib $J/signB/Payload/Twitter.app/Frameworks/Piko.dylib
+cd $J/signB; $R sign --pem-file /tmp/piko-cert.pem --team-name N6GC23Y3BX --entitlements-xml-file /tmp/ent-rel.xml Payload/Twitter.app >/dev/null 2>&1
+rm -f ~/test/inferno/data/Twitter-m*.ipa ~/test/inferno/data/Twitter-bench.ipa; zip -q -r -y ~/test/inferno/data/Twitter-bench.ipa Payload
+quit_app() { cd ~/test/inferno; $J/key.sh f6 >/dev/null 2>&1; sleep 2; ./run.sh drag 414 1780 414 1100 40 >/dev/null; sleep 3; ./run.sh drag 414 900 414 150 15 >/dev/null; sleep 2; $J/key.sh f6 >/dev/null 2>&1; sleep 2; }
+quit_app
+timeout 420 $H "timeout 400 ideviceinstaller install /mnt/data/Twitter-bench.ipa" 2>&1 | tail -1
+$H 'pkill -x ideviceinstalle; true'; sleep 10
+$H 'printf "rm /Documents/piko-probe.log\nexit\n" | afcclient --documents com.atebits.Tweetie2 >/dev/null 2>&1'
+for i in $(seq 1 $N); do
+  quit_app
+  $J/launch.sh >/dev/null || echo "run $i: launch failed"
+  cd ~/test/inferno
+  sleep 15
+  for k in 1 2 3 4 5 6; do ./run.sh drag 414 1350 414 450 12 >/dev/null; sleep 2; done
+  sleep 30
+done
+$H 'rm -f /tmp/pp.log; printf "get /Documents/piko-probe.log /tmp/pp.log\nexit\n" | afcclient --documents com.atebits.Tweetie2 >/dev/null 2>&1; cat /tmp/pp.log' | tee $J/probe-$V.log
