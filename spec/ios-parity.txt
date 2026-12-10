@@ -109,8 +109,6 @@ RESET_READER_MODE_CACHE         gap: reader mode
 READER_MODE_KEY                 gap: reader mode
 SHARE_IMAGE_ENABLED             nfb:tweet_to_image
 SHARE_IMAGE_AUTOCLEANUP         android: cleans the shared image file
-NATIVE_SHARE_MENU               gap: share menu
-NATIVE_SHARE_MENU_ITEMS_TO_HIDE gap: share menu
 # Fonts (no font settings on iOS: user choice)
 ADD_FONT                        ios: no font settings on iOS
 DELETE_FONT                     ios: no font settings on iOS

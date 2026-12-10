@@ -37,6 +37,8 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"mute_hide_replies_to_hidden": @[@(PikoSettingBool), @YES],
         @"mute_muted_quotes": @[@(PikoSettingString), @""],
         @"mute_muted_words": @[@(PikoSettingString), @""],
+        @"native_share_menu": @[@(PikoSettingBool), @YES],
+        @"native_share_menu_to_hide": @[@(PikoSettingString), @""],
         @"piko_debug": @[@(PikoSettingBool), @NO],
         @"timeline_hide_navbar_badge": @[@(PikoSettingBool), @NO],
         @"timeline_hide_post_detailed_metrics": @[@(PikoSettingBool), @NO],
@@ -89,6 +91,9 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_trends", @"desc": @"piko_pref_hide_explore_trends_desc", @"key": @"ads_hide_explore_trends"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_posts_for_you", @"desc": @"", @"key": @"ads_hide_explore_posts_for_you"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_hidden_posts_log", @"desc": @"piko_pref_hidden_posts_log_desc", @"key": @"ads_show_hidden_posts_log"}]},
+        @{@"section": @"Native", @"title": @"piko_title_native_share_menu", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_native_share_menu_toggle", @"desc": @"", @"key": @"native_share_menu"},
+            @{@"kind": @(PikoRowMulti), @"title": @"piko_native_share_menu_items_to_hide", @"desc": @"", @"key": @"native_share_menu_to_hide", @"options": @[@[@"copy_tweet_link", @"x:T1Strings_T1Strings/COPY_LINK_ACTION_LABEL"], @[@"share_tweet_sheet_title", @"x:TwitterTweetAnatomy_TwitterTweetAnatomyStrings/SHARE_VIA_ACTION"], @[@"piko_share_image_instagram_stories", @"piko_share_image_instagram_stories"]]}]},
         @{@"section": @"Misc", @"title": @"piko_title_misc", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_sent", @"desc": @"piko_pref_voice_note_cut_sent_desc", @"key": @"voice_note_cut_sent"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_button", @"desc": @"piko_pref_voice_note_cut_button_desc", @"key": @"voice_note_cut_button"},

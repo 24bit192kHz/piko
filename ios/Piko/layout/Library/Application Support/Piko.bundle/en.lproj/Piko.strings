@@ -472,7 +472,7 @@
 "piko_pref_version_info" = "Version Information";
 "piko_pref_video_download" = "Video downloading";
 "piko_pref_voice_note_cut_button" = "Pause-free button on voice notes";
-"piko_pref_voice_note_cut_button_desc" = "Tap the time of a voice note (✂ 0:42) to hear it without its pauses; it then shows before → after (0:42 → 0:31). Tap again for the original.";
+"piko_pref_voice_note_cut_button_desc" = "Tap the scissors next to a voice note's time to hear it without its pauses; the time then shows before → after (0:42 → 0:31). Tap again for the original.";
 "piko_pref_voice_note_cut_sent" = "Remove pauses from voice notes you send";
 "piko_pref_voice_note_cut_sent_desc" = "In chats, the pauses are cut from a voice note when you stop recording (like clearcut), before you listen to it or send it.";
 "piko_pref_voice_note_denoise" = "Remove background noise from voice notes";

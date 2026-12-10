@@ -8,7 +8,7 @@ Block redirecting to X Lite | android: X for Android's redirect to its new UI
 Bring back twitter | ios: build-ios.sh runs NeoFreeBird's rebrand.sh --twitter-branding (Twitter name, blue bird icons, blue launch screen), then twitter-names.py (Twitter in the 43 languages' permission texts and CFBundleName); nfb:restore_twitter_names
 Clear tracking params | nfb:strip_tracking_params
 Custom download folder | ios: downloads go to Photos
-Custom share menu | gap: share menu entries
+Custom share menu | piko: X for iOS's share sheet is the native share menu; "Native share menu items to hide" removes its Copy link / Share via / Instagram entries (PikoMenu.x); X's chat list in the sheet stays (SwiftUI)
 Custom sharing domain | gap: share links with another domain (fxtwitter…)
 Customise post font size | ios: no font settings on iOS (kept to Apple's text sizes)
 Customize Inline action Bar items | gap: post action buttons

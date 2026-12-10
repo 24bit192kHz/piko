@@ -8,6 +8,65 @@
 @interface PikoSettingsViewController () <UIDocumentPickerDelegate>
 @end
 
+/// A choice's label: a Piko string, or "x:<bundle>/<KEY>", X for iOS's own text for the same thing.
+static NSString *PikoOptionLabel(NSString *label) {
+    if (![label hasPrefix:@"x:"]) return PikoString(label);
+    NSArray *p = [[label substringFromIndex:2] componentsSeparatedByString:@"/"];
+    NSBundle *b = [NSBundle bundleWithPath:[NSBundle.mainBundle pathForResource:p.firstObject ofType:@"bundle"]];
+    NSString *text = [b localizedStringForKey:p.lastObject value:nil table:nil];
+    return text.length && ![text isEqualToString:p.lastObject] ? text : p.lastObject;
+}
+
+/// A multi-select setting's value: the chosen values (an array, as Android's string set).
+static NSArray<NSString *> *PikoChosen(NSString *key) {
+    id v = [PikoDefaults() objectForKey:key];
+    if ([v isKindOfClass:NSArray.class]) return v;
+    if ([v isKindOfClass:NSString.class] && [v length]) return [v componentsSeparatedByString:@","];
+    return @[];
+}
+
+/// Android's MultiSelectListPref: every choice with a checkmark.
+@interface PikoMultiSelectViewController : UITableViewController
+@end
+
+@implementation PikoMultiSelectViewController {
+    NSString *_key;
+    NSArray<NSArray<NSString *> *> *_options;
+}
+
+- (instancetype)initWithRow:(NSDictionary *)row {
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
+        _key = row[@"key"];
+        _options = row[@"options"];
+        self.title = PikoString(row[@"title"]);
+    }
+    return self;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return _options.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    cell.textLabel.text = PikoOptionLabel(_options[ip.row][1]);
+    cell.textLabel.numberOfLines = 0;
+    cell.accessoryType = [PikoChosen(_key) containsObject:_options[ip.row][0]] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tableView deselectRowAtIndexPath:ip animated:YES];
+    NSMutableArray *chosen = [PikoChosen(_key) mutableCopy];
+    NSString *v = _options[ip.row][0];
+    if ([chosen containsObject:v]) [chosen removeObject:v];
+    else [chosen addObject:v];
+    [PikoDefaults() setObject:chosen forKey:_key];
+    [tableView reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
+}
+
+@end
+
 @implementation PikoSettingsViewController {
     NSArray<NSDictionary *> *_sections;
 }
@@ -18,6 +77,11 @@
         self.title = @"Piko";
     }
     return self;
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self.tableView reloadData];  // back from a multi-select screen
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
@@ -59,6 +123,18 @@
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             break;
         }
+        case PikoRowMulti: {
+            NSMutableArray *names = [NSMutableArray array];
+            NSArray *chosen = PikoChosen(key);
+            for (NSArray *o in row[@"options"])
+                if ([chosen containsObject:o[0]]) [names addObject:PikoOptionLabel(o[1])];
+            if (names.count) {
+                NSString *v = [names componentsJoinedByString:@", "];
+                desc = desc.length ? [NSString stringWithFormat:@"%@\n\n%@", desc, v] : v;
+            }
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+            break;
+        }
         default:
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     }
@@ -92,6 +168,8 @@
             [tableView reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
         }]];
         [self presentViewController:a animated:YES completion:nil];
+    } else if (kind == PikoRowMulti) {
+        [self.navigationController pushViewController:[[PikoMultiSelectViewController alloc] initWithRow:row] animated:YES];
     } else if ([key isEqualToString:@"ads_show_hidden_posts_log"]) {
         [self showHiddenPostsLog];
     } else if ([key isEqualToString:@"export_pref"]) {

@@ -172,6 +172,55 @@ static NSArray *PMWithPiko(NSArray *items) {
 @property (readonly, nonatomic) id account;
 @end
 
+/// NATIVE_SHARE_MENU_ITEMS_TO_HIDE: X's share sheet is iOS's native share menu; the entries Android
+/// lets you hide, by X's identifiers (spec/ios-options.txt lists the ones iOS has).
+static NSSet<NSString *> *PMHiddenShareItems(void) {
+    NSUserDefaults *d = PikoDefaults();
+    if (![d boolForKey:@"native_share_menu"]) return nil;
+    id v = [d objectForKey:@"native_share_menu_to_hide"];
+    NSArray *a = [v isKindOfClass:NSArray.class] ? v : [v isKindOfClass:NSString.class] && [v length] ? [v componentsSeparatedByString:@","] : nil;
+    return a.count ? [NSSet setWithArray:a] : nil;
+}
+
+static id PMWithoutHidden(id list, NSSet<NSString *> *hide) {
+    if (!hide || ![list isKindOfClass:NSArray.class]) return list;
+    NSMutableArray *out = [NSMutableArray array];
+    for (id item in list) {
+        id ident = PMValue(item, @"identifier");
+        NSString *key = nil;
+        if ([ident isKindOfClass:NSString.class]) {
+            if ([ident isEqualToString:@"CopyLink"]) key = @"copy_tweet_link";
+            else if ([ident isEqualToString:@"SystemShareSheet"]) key = @"share_tweet_sheet_title";
+            else if ([ident rangeOfString:@"Instagram" options:NSCaseInsensitiveSearch].location != NSNotFound) key = @"piko_share_image_instagram_stories";
+        }
+        if (!key || ![hide containsObject:key]) [out addObject:item];
+    }
+    return out;
+}
+
+#ifdef PIKO_DEV
+static NSString *PMDescribe(id list) {
+    if (!list) return @"nil";
+    NSMutableString *out = [NSMutableString stringWithFormat:@"%@[", NSStringFromClass([list class])];
+    id arr = list;
+    if (![arr isKindOfClass:NSArray.class]) {
+        unsigned int n = 0;
+        Ivar *iv = class_copyIvarList([list class], &n);
+        for (unsigned int i = 0; i < n; i++) [out appendFormat:@" ivar %s:%s", ivar_getName(iv[i]), ivar_getTypeEncoding(iv[i])];
+        free(iv);
+        unsigned int m = 0;
+        objc_property_t *pr = class_copyPropertyList([list class], &m);
+        for (unsigned int i = 0; i < m; i++) [out appendFormat:@" prop %s", property_getName(pr[i])];
+        free(pr);
+        return [out stringByAppendingString:@"]"];
+    }
+    for (id i in arr) {
+        [out appendFormat:@" {%@ title=%@ id=%@ img=%@}", NSStringFromClass([i class]), PMValue(i, @"title"), PMValue(i, @"identifier"), PMValue(i, @"imageName")];
+    }
+    return [out stringByAppendingString:@"]"];
+}
+#endif
+
 %group PostMenu
 // The share button's own control fires first; its post is kept for the menu X builds next.
 %hook TFNAnimatableButton
@@ -197,6 +246,12 @@ static NSArray *PMWithPiko(NSArray *items) {
         gPMSharedPost = PMPostFromStatus(status);
         gPMSharedAt = CFAbsoluteTimeGetCurrent();
     }
+    NSSet *hide = PMHiddenShareItems();
+    inApp = PMWithoutHidden(inApp, hide);
+    off = PMWithoutHidden(off, hide);
+#ifdef PIKO_DEV
+    PMLog(@"sheet custom=%@ inApp=%@ off=%@ items=%@", PMDescribe(custom), PMDescribe(inApp), PMDescribe(off), PMDescribe(items));
+#endif
     gPMBuilding++;
     id sheet = %orig(custom, inApp, off, account, link, shareable, status, provider, items, alt, block);
     gPMBuilding--;
@@ -210,6 +265,12 @@ static NSArray *PMWithPiko(NSArray *items) {
         gPMSharedPost = PMPostFromStatus(status);
         gPMSharedAt = CFAbsoluteTimeGetCurrent();
     }
+    NSSet *hide = PMHiddenShareItems();
+    inApp = PMWithoutHidden(inApp, hide);
+    off = PMWithoutHidden(off, hide);
+#ifdef PIKO_DEV
+    PMLog(@"sheet2 custom=%@ inApp=%@ off=%@", PMDescribe(custom), PMDescribe(inApp), PMDescribe(off));
+#endif
     gPMBuilding++;
     id sheet = %orig(custom, inApp, off, account, link, shareable, status, alt, block);
     gPMBuilding--;

@@ -471,7 +471,7 @@
 "piko_pref_version_info" = "معلومات الإصدار";
 "piko_pref_video_download" = "تنزيل الفيديو";
 "piko_pref_voice_note_cut_button" = "زر الاستماع بلا توقفات";
-"piko_pref_voice_note_cut_button_desc" = "اضغط وقت الرسالة الصوتية (✂ 0:42) لتسمعها بلا توقفات، ثم يظهر قبل ← بعد (0:42 → 0:31). اضغط مرة أخرى للأصل.";
+"piko_pref_voice_note_cut_button_desc" = "اضغط المقص بجانب وقت الرسالة الصوتية لتسمعها بلا توقفات، ثم يظهر الوقت قبل ← بعد (0:42 → 0:31). اضغط مرة أخرى للأصل.";
 "piko_pref_voice_note_cut_sent" = "إزالة التوقفات من الرسائل الصوتية التي ترسلها";
 "piko_pref_voice_note_cut_sent_desc" = "في المحادثات تُقص التوقفات من الرسالة الصوتية عند إيقاف التسجيل (مثل clearcut)، قبل أن تستمع إليها أو ترسلها.";
 "piko_pref_voice_note_denoise" = "إزالة الضوضاء من الرسائل الصوتية";

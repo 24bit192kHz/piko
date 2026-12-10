@@ -9,6 +9,7 @@ screen and every translation are written. This script turns them into:
                                                            the settings screen (same sections,
                                                            rows and order as ScreenBuilder),
                                                            the core's settings JSON
+                                                           (multi-select choices: spec/ios-options.txt)
            ios/Piko/layout/.../<lang>.lproj/Piko.strings   every piko_* string, all languages
 
 so a setting or a string changed on the Android side reaches the iOS app on its
@@ -31,6 +32,7 @@ RES = ROOT / "patches/src/main/resources/addresources"
 SPEC = ROOT / "spec/core-config.json"
 IOS_SUPPORTED = ROOT / "spec/ios-supported.txt"
 IOS_PARITY = ROOT / "spec/ios-parity.txt"
+IOS_OPTIONS = ROOT / "spec/ios-options.txt"
 OUT_JAVA = EXT / "core/CoreConfig.java"
 OUT_IOS = ROOT / "ios/Piko/generated"
 OUT_STRINGS = ROOT / "ios/Piko/layout/Library/Application Support/Piko.bundle"
@@ -62,7 +64,7 @@ def parse_settings():
     return out
 
 
-ROW = r'helper\.(\w+)Preference\(\s*(?:str\("([^"]+)"\)|"[^"]*")\s*,\s*(?:str\("([^"]+)"\)|"[^"]*")\s*,\s*Settings\.(\w+)'
+ROW = r'helper\.(\w+?)(?:Preference|Pref)\(\s*(?:str\("([^"]+)"\)|"[^"]*")\s*,\s*(?:str\("([^"]+)"\)|"[^"]*")\s*,\s*Settings\.(\w+)'
 
 
 def parse_screen():
@@ -76,18 +78,26 @@ def parse_screen():
             depth += {"{": 1, "}": -1}.get(src[i], 0)
             i += 1
         body = src[start:i]
-        title = re.search(r'preferenceCategory\(str\("([^"]+)"\)\)', body)
-        rows = []
+        # A section method can hold several categories (Native: downloader, translator, …, share
+        # menu): each category is a section of its own, under its own title.
+        title, rows = None, []
         gate = None
         for tok in re.finditer(
-            r'if\s*\(\s*SettingsStatus\.(\w+)\s*\)|' + ROW,
+            r'preferenceCategory\(str\("([^"]+)"\)\)|if\s*\(\s*SettingsStatus\.(\w+)\s*\)|' + ROW,
             body,
         ):
             if tok.group(1):
-                gate = tok.group(1)
+                if rows or title is None:
+                    if rows:
+                        sections.append((m.group(1), title, rows))
+                    title, rows = tok.group(1), []
                 continue
-            rows.append((tok.group(2), tok.group(3), tok.group(4), tok.group(5), gate))
-        sections.append((m.group(1), title.group(1) if title else None, rows))
+            if tok.group(2):
+                gate = tok.group(2)
+                continue
+            rows.append((tok.group(3), tok.group(4), tok.group(5), tok.group(6), gate))
+        if rows:
+            sections.append((m.group(1), title, rows))
     # The About screen's settings (the debug switch) come last, as on Android.
     about = [(t.group(1), t.group(2), t.group(3), t.group(4), None) for t in re.finditer(ROW, ABOUT.read_text())]
     sections.append(("About", "piko_title_about", about))
@@ -185,19 +195,31 @@ final class CoreConfig {{
 """
 
 
+def parse_options():
+    """spec/ios-options.txt: SETTING -> [(value, label)]."""
+    out = {}
+    for line in IOS_OPTIONS.read_text().splitlines():
+        line = line.split("#")[0].strip()
+        if line:
+            setting, value, label = line.split()
+            out.setdefault(setting, []).append((value, label))
+    return out
+
+
 def gen_ios(spec, settings, sections, supported):
     h = f"""// {HEADER}
 #pragma once
 #import <Foundation/Foundation.h>
 
 typedef NS_ENUM(NSInteger, PikoSettingType) {{ PikoSettingBool, PikoSettingString, PikoSettingNumber }};
-typedef NS_ENUM(NSInteger, PikoRowKind) {{ PikoRowSwitch, PikoRowText, PikoRowList, PikoRowButton }};
+typedef NS_ENUM(NSInteger, PikoRowKind) {{ PikoRowSwitch, PikoRowText, PikoRowList, PikoRowButton, PikoRowMulti }};
 
 /// Every Piko setting: its defaults key, type and default (from Settings.java).
 FOUNDATION_EXPORT NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void);
 /// Registers the defaults (call once at launch).
 FOUNDATION_EXPORT void PikoSettingsRegisterDefaults(NSUserDefaults *defaults);
-/// The settings screen: @[@{{@"title": key, @"rows": @[@{{@"kind", @"title", @"desc", @"key"}}]}}],
+/// The settings screen: @[@{{@"title": key, @"rows": @[@{{@"kind", @"title", @"desc", @"key"}}]}}]
+/// (a multi-select row also has @"options": @[@[value, label]], its value an array of values),
 /// the same sections, rows and order as the Android app, limited to what the iOS app does.
 FOUNDATION_EXPORT NSArray<NSDictionary *> *PikoSettingsLayout(void);
 /// The core's settings JSON (the spec's settings; the derived ones are added by the caller).
@@ -221,15 +243,21 @@ FOUNDATION_EXPORT NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults);
             t = "PikoSettingNumber"
         all_rows.append(f"        {objc_str(key)}: @[@({t}), {d}],")
     layout = []
-    kinds = {"switch": "PikoRowSwitch", "editText": "PikoRowText", "list": "PikoRowList", "button": "PikoRowButton"}
+    kinds = {"switch": "PikoRowSwitch", "editText": "PikoRowText", "list": "PikoRowList", "button": "PikoRowButton",
+             "multiSelectList": "PikoRowMulti"}
+    options = parse_options()
     for method, title, rows in sections:
-        shown = [r for r in rows if r[3] in supported and r[0] in kinds]
+        shown = [r for r in rows if r[3] in supported and r[0] in kinds
+                 and (r[0] != "multiSelectList" or r[3] in options)]
         if not shown or not title:
             continue
         rr = []
         for kind, t, d, setting, _gate in shown:
             key = settings[setting][1]
-            rr.append(f'@{{@"kind": @({kinds[kind]}), @"title": {objc_str(t or "")}, @"desc": {objc_str(d or "")}, @"key": {objc_str(key)}}}')
+            extra = ""
+            if kind == "multiSelectList":
+                extra = ', @"options": @[' + ", ".join(f"@[{objc_str(v)}, {objc_str(l)}]" for v, l in options[setting]) + "]"
+            rr.append(f'@{{@"kind": @({kinds[kind]}), @"title": {objc_str(t or "")}, @"desc": {objc_str(d or "")}, @"key": {objc_str(key)}{extra}}}')
         layout.append(f'        @{{@"section": {objc_str(method)}, @"title": {objc_str(title)}, @"rows": @[\n            ' + ",\n            ".join(rr) + "]},")
     core_rows = []
     for e in spec["settings"]:
@@ -284,7 +312,7 @@ def main():
         sys.exit(f"spec/core-config.json names settings Settings.java lacks: {missing}")
     sections = parse_screen()
     supported = {l.split("#")[0].strip() for l in IOS_SUPPORTED.read_text().splitlines()} - {""}
-    unknown = sorted(s for s in supported if s not in settings)
+    unknown = sorted(s for s in supported | set(parse_options()) if s not in settings)
     if unknown:
         sys.exit(f"spec/ios-supported.txt names settings Settings.java lacks: {unknown}")
 
@@ -323,6 +351,7 @@ def main():
             used.add(title)
         for r in rows:
             used.update(x for x in (r[1], r[2]) if x)
+    used.update(l for opts in parse_options().values() for _, l in opts if not l.startswith("x:"))
     en = {}
     for part in ("shared", "twitter"):
         en.update(parse_strings(RES / "values" / part / "strings.xml"))

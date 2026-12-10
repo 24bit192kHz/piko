@@ -13,3 +13,5 @@ Legacy share links | pass 2026-12-10: "Link kopieren" copies https://x.com/lucia
 TIMELINE_HIDE_POST_INLINE_METRICS | pass 2026-12-10: on → timeline action buttons without counts; off → 1K / 2,4K back
 TIMELINE_HIDE_NAVBAR_BADGE | pass 2026-12-10: the "1" on the compose tab (TFNBadgeView in T1TabView) gone; badges outside the tab bar untouched
 TIMELINE_HIDE_POST_DETAILED_METRICS | pass 2026-12-10: a post's own page shows its action buttons without counts while the timeline (inline off) keeps them
+NATIVE_SHARE_MENU_ITEMS_TO_HIDE | pass 2026-12-10: "Link kopieren" + "Teilen per..." ticked → both tiles gone from X's share sheet; unticked → back; the Piko row lists them in X's own German labels (multi-select screen with checkmarks)
+NATIVE_SHARE_MENU | pass 2026-12-10: on (default) applies the list above

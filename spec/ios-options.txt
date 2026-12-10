@@ -1,0 +1,10 @@
+# The choices iOS offers in a multi-select setting (Android: helper.multiSelectListPref), as
+#   <SETTING> <Android value> <label>
+# where <label> is a Piko string key, or x:<bundle>/<KEY> for X for iOS's own text for the same
+# thing (read from its <bundle>.bundle at run time, so it is in the app's language).
+# A multi-select row is on the iOS screen only with at least one choice here.
+# Not on iOS: label_chat (X for iOS's chat list is SwiftUI inside the sheet, filled after it opens),
+# the downloader/translator/reader-mode/share-as-image/debug entries (not entries of X for iOS's sheet).
+NATIVE_SHARE_MENU_ITEMS_TO_HIDE copy_tweet_link x:T1Strings_T1Strings/COPY_LINK_ACTION_LABEL
+NATIVE_SHARE_MENU_ITEMS_TO_HIDE share_tweet_sheet_title x:TwitterTweetAnatomy_TwitterTweetAnatomyStrings/SHARE_VIA_ACTION
+NATIVE_SHARE_MENU_ITEMS_TO_HIDE piko_share_image_instagram_stories piko_share_image_instagram_stories
