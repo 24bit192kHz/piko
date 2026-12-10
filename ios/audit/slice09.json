@@ -1,0 +1,11 @@
+[
+ {
+  "setting": "NATIVE_SECTION",
+  "section": "?",
+  "title": "?",
+  "desc": "",
+  "android_default": "None",
+  "patch": "?",
+  "ios_verdict": "android: section header"
+ }
+]

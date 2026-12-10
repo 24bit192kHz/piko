@@ -77,16 +77,11 @@ fn rewrite_keeps_exactly_what_the_verdicts_keep() {
 }
 
 #[test]
-fn flags_follow_names_on_ios() {
+fn names_stay_as_x_sent_them_on_ios() {
+    // The app draws the framed flag next to the name (PikoFlags.x), as Android does; the name itself is X's.
     let body = br#"{"data":{"user":{"result":{"__typename":"User","rest_id":"1","core":{"screen_name":"Saudi","name":"Someone"},"legacy":{"name":"Someone","screen_name":"Saudi"}}}}}"#;
     let mut e = engine_with_db(r#"{"blockedCountries":""}"#);
     e.db.as_mut().unwrap().put_from_x("saudi", Some("Saudi Arabia"), true);
     e.pre_parse(body);
-    let out = piko_core::rewrite::without_hidden(body, &e).expect("names changed");
-    let v: Value = serde_json::from_slice(&out).unwrap();
-    assert_eq!(v["data"]["user"]["result"]["core"]["name"], "Someone 🇸🇦");
-    assert_eq!(v["data"]["user"]["result"]["legacy"]["name"], "Someone 🇸🇦");
-    // Twice: no second flag.
-    let again = piko_core::rewrite::without_hidden(&out, &e);
-    assert!(again.is_none());
+    assert!(piko_core::rewrite::without_hidden(body, &e).is_none());
 }

@@ -1,4 +1,5 @@
 #import "PikoLookup.h"
+#import <stdatomic.h>
 #import "PikoBridge.h"
 #import "piko_core.h"
 #ifdef PIKO_DEV
@@ -34,6 +35,18 @@ static NSURLSession *Session(void) {
         s = [NSURLSession sessionWithConfiguration:c];
     });
     return s;
+}
+
+NSNotificationName const PikoCountriesChangedNotification = @"PikoCountriesChanged";
+
+void PikoCountriesChanged(void) {
+    static atomic_bool queued;
+    if (atomic_exchange(&queued, true)) return;
+    // Coalesced as Android's recheck (250 ms).
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        atomic_store(&queued, false);
+        [NSNotificationCenter.defaultCenter postNotificationName:PikoCountriesChangedNotification object:nil];
+    });
 }
 
 static int64_t NowMs(void) { return (int64_t)(NSDate.date.timeIntervalSince1970 * 1000); }
@@ -93,6 +106,7 @@ static void FlushCloud(void) {
                 return;
             }
             NSDictionary *results = [json[@"results"] isKindOfClass:NSDictionary.class] ? json[@"results"] : nil;
+            BOOL changed = NO;
             for (NSString *h in handles) {
                 NSDictionary *e = results[h];
                 if (!e) {
@@ -102,11 +116,12 @@ static void FlushCloud(void) {
                 }
                 NSString *country = [e isKindOfClass:NSDictionary.class] && [e[@"l"] isKindOfClass:NSString.class] ? e[@"l"] : nil;
                 BOOL accurate = ![e isKindOfClass:NSDictionary.class] || !e[@"a"] || [e[@"a"] boolValue];
-                piko_store_put(h.UTF8String, country.UTF8String, accurate, PIKO_SOURCE_CLOUD);
+                changed |= piko_store_put(h.UTF8String, country.UTF8String, accurate, PIKO_SOURCE_CLOUD);
 #ifdef PIKO_DEV
                 PikoDevStorePut(h, country, accurate);
 #endif
             }
+            if (changed) PikoCountriesChanged();
             ScheduleCloud(kDelay);
         });
     }] resume];

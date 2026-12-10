@@ -275,6 +275,8 @@ void PikoStart(void) {
         NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
         NSURL *set = [docs URLByAppendingPathComponent:@"piko-set.plist"];
         NSDictionary *values = [NSDictionary dictionaryWithContentsOfURL:set];
+        // "__reset": back to Piko's defaults first (the test sets only what it names).
+        if ([values[@"__reset"] boolValue]) [PikoDefaults() removePersistentDomainForName:@"piko"];
         [values enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { [PikoDefaults() setObject:v forKey:k]; }];
         if (values) [NSFileManager.defaultManager removeItemAtURL:set error:nil];
 #endif
@@ -356,6 +358,7 @@ static void ApplyEffects(const char *effects) {
     for (NSString *h in fx[@"lookups"]) {
         if ([h isKindOfClass:NSString.class]) PikoLookupRequest(h);
     }
+    if ([fx[@"countriesChanged"] boolValue] || [fx[@"learned"] count]) PikoCountriesChanged();
 }
 
 /// Debug ("piko_debug" on): each GraphQL response with its request and the core's config goes to

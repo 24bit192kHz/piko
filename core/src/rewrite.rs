@@ -1,31 +1,29 @@
 //! The iOS side of a response pass: the same verdicts the Android app applies
 //! while X parses an entry, applied to the response itself before the app sees
-//! it. Hidden entries leave `entries` / `moduleItems` / a module's `items`, and
-//! (when flags are on) a known author's country flag follows their name, as the
-//! Android app first showed it.
+//! it. Hidden entries leave `entries` / `moduleItems` / a module's `items`.
+//! Country flags are drawn by the app next to the name (PikoFlags.x), framed as
+//! on Android, not written into the name.
 
 use serde_json::{Map, Value};
 
-use crate::countries;
 use crate::links;
-use crate::engine::{norm_handle, Engine};
+use crate::engine::Engine;
 
-/// The response without the hidden entries (and with flags), or `None` when
+/// The response without the hidden entries, or `None` when
 /// nothing changes (the original bytes are kept then).
 pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
     let hides = engine.verdicts.values().any(|h| *h);
-    let flags = engine.config.show_flags && engine.db.is_some();
     let c = &engine.config;
     let posts = c.hide_comm_notes || c.hide_promote_button || c.hide_comm_badge || c.hide_hidden_replies;
     let tabs = !engine.config.explore_tabs_hidden.is_empty() && memchr::memmem::find(body, b"\"SegmentedTimelines\"").is_some();
     let quotes = c.deleted_quotes && memchr::memmem::find(body, b"\"quoted_status_id_str\"").is_some();
     let links = links::mentions_custom_host(body);
-    if !hides && !flags && !posts && !tabs && !quotes && !links {
+    if !hides && !posts && !tabs && !quotes && !links {
         return None;
     }
     let mut v: Value = serde_json::from_slice(body).ok()?;
     let mut changed = false;
-    let mut ctx = Ctx { engine, changed: &mut changed, flags, links, in_quote: 0 };
+    let mut ctx = Ctx { engine, changed: &mut changed, links, in_quote: 0 };
     walk(&mut v, &mut ctx);
     if !changed {
         return None;
@@ -36,17 +34,10 @@ pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
 struct Ctx<'a> {
     engine: &'a Engine,
     changed: &'a mut bool,
-    flags: bool,
     /// The response names a mirror host of X (fxtwitter.com…): its links open in the app.
     links: bool,
     /// Inside a quoted post: X sends only the id of the post a quoted post quotes in turn.
     in_quote: u32,
-}
-
-thread_local! {
-    /// The flag table, built once per thread on first use (not per response: it is hundreds of
-    /// normalized names, which cost more than a small response's whole pass).
-    static COUNTRIES: std::cell::RefCell<Option<countries::Countries>> = const { std::cell::RefCell::new(None) };
 }
 
 const LISTS: [&str; 4] = ["entries", "moduleItems", "module_items", "items"];
@@ -64,9 +55,6 @@ fn walk(v: &mut Value, ctx: &mut Ctx) {
                 }
             }
             explore_tabs(m, ctx);
-            if ctx.flags {
-                flag_user(m, ctx);
-            }
             post_fields(m, ctx);
             for (key, child) in m.iter_mut() {
                 let quote = QUOTES.contains(&key.as_str());
@@ -245,56 +233,6 @@ fn hidden(item: &Value, engine: &Engine) -> bool {
         .or_else(|| item.get("entry_id"))
         .and_then(Value::as_str)
         .is_some_and(|id| engine.verdicts.get(id) == Some(&true))
-}
-
-/// A user object (GraphQL `core.screen_name` + `core.name`, or `legacy.screen_name`
-/// + `legacy.name`): its name gets the flag of the country the store knows for it.
-fn flag_user(m: &mut Map<String, Value>, ctx: &mut Ctx) {
-    let is_user = m.get("__typename").and_then(Value::as_str) == Some("User")
-        || (m.contains_key("rest_id") && m.get("legacy").and_then(|l| l.get("screen_name")).is_some());
-    if !is_user {
-        return;
-    }
-    let handle = m
-        .get("core")
-        .and_then(|c| c.get("screen_name"))
-        .or_else(|| m.get("legacy").and_then(|l| l.get("screen_name")))
-        .and_then(Value::as_str)
-        .and_then(norm_handle);
-    let Some(handle) = handle else { return };
-    let Some(country) = ctx.engine.db.as_ref().and_then(|db| db.peek_country(&handle)) else { return };
-    let mark = COUNTRIES.with(|c| {
-        let mut c = c.borrow_mut();
-        let c = c.get_or_insert_with(countries::Countries::new);
-        c.flag_for(&country).or_else(|| c.region_kind(&country).map(|kind| region_emoji(&kind).to_string()))
-    });
-    let Some(mark) = mark else { return };
-    for holder in ["core", "legacy"] {
-        if let Some(Value::String(name)) = m.get_mut(holder).and_then(|h| h.get_mut("name")) {
-            if !name.ends_with(&mark) {
-                name.push(' ');
-                name.push_str(&mark);
-                *ctx.changed = true;
-            }
-        }
-    }
-}
-
-/// The globe for a region (the Android app draws its own icon per region).
-pub fn region_emoji(kind: &str) -> &'static str {
-    match kind {
-        countries::AFRICA | countries::EUROPE_NON_EU | countries::EU => "🌍",
-        countries::AMERICAS | countries::LATIN_AMERICA | countries::NORTH_AMERICA => "🌎",
-        countries::ASIA
-        | countries::SOUTH_ASIA
-        | countries::SOUTHEAST_ASIA
-        | countries::CENTRAL_ASIA
-        | countries::NORTH_ASIA
-        | countries::WEST_ASIA
-        | countries::EAST_ASIA
-        | countries::OCEANIA => "🌏",
-        _ => "🌐",
-    }
 }
 
 #[cfg(test)]
