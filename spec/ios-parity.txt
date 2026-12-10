@@ -31,7 +31,6 @@ MUTE_SELECTION_MENU             gap: text-selection "Mute" entry
 HIDE_GROK                       nfb:hide_grok_analyze,hide_grok_create,hide_grok_sidebar
 # Misc
 CUSTOM_SHARING_DOMAIN           nfb:sharing_domain
-MISC_BLOCK_UPDATE_SCREEN        gap: X's forced-update screen
 MISC_FONT                       ios: no font settings on iOS (user choice: Apple's fonts)
 MISC_DISABLE_SCREENSHOT_DETECTION nfb:block_screenshot_detection
 MISC_HIDE_FAB                   nfb:hide_tweet_button

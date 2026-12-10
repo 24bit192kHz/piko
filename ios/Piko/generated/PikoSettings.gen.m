@@ -38,6 +38,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"customisation_sidebar_tabs": @[@(PikoSettingString), @[@"Premium", @"Grok", @"Money", @"XLite", @"Jobs"]],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
+        @"misc_block_update_screen": @[@(PikoSettingBool), @YES],
         @"misc_hide_comm_notes": @[@(PikoSettingBool), @NO],
         @"misc_hide_search_suggestions": @[@(PikoSettingBool), @YES],
         @"misc_hide_social_proof": @[@(PikoSettingBool), @NO],
@@ -112,6 +113,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
         @{@"section": @"Misc", @"title": @"piko_title_misc", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_sent", @"desc": @"piko_pref_voice_note_cut_sent_desc", @"key": @"voice_note_cut_sent"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_button", @"desc": @"piko_pref_voice_note_cut_button_desc", @"key": @"voice_note_cut_button"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_block_update_screen", @"desc": @"piko_pref_block_update_screen_desc", @"key": @"misc_block_update_screen"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_social_proof", @"desc": @"piko_pref_hide_social_proof_desc", @"key": @"misc_hide_social_proof"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_search_suggestion", @"desc": @"piko_pref_search_suggestion_desc", @"key": @"misc_hide_search_suggestions"}]},
         @{@"section": @"Customise", @"title": @"piko_title_customisation", @"rows": @[
