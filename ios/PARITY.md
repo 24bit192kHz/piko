@@ -15,7 +15,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | **Allow ads from account button**<br>Adds a share menu and profile menu button that adds or removes the account from the "Allow ads from" list. | gap: profile and share menu entry for the "Allow ads from" list (the list itself works) |  |
 | **Block redirecting to X Lite**<br>Blocks redirecting to the new X Android UI on launch | android: X for Android's redirect to its new UI |  |
 | **Block update screen**<br>Blocks the 'This app is out of date' update screen from being shown on launch | gap: X's forced-update screen |  |
-| **Bring back twitter**<br>Bring back old twitter logo and name | ios: build-ios.sh runs NeoFreeBird's rebrand.sh --twitter-branding (Twitter name, blue bird icons, blue launch screen); nfb:restore_twitter_names |  |
+| **Bring back twitter**<br>Bring back old twitter logo and name | ios: build-ios.sh runs NeoFreeBird's rebrand.sh --twitter-branding (Twitter name, blue bird icons, blue launch screen), then twitter-names.py (Twitter in the 43 languages' permission texts and CFBundleName); nfb:restore_twitter_names |  |
 | **Change app icon**<br> | ios: NeoFreeBird's App Icon page; ios: Piko opens from NeoFreeBird's settings (long-press the bird at the top of Home) |  |
 | **Clear tracking params**<br>Removes tracking parameters when sharing links | nfb:strip_tracking_params |  |
 | **Control video auto scroll**<br>Control video auto scroll in immersive view | gap: video auto-advance |  |

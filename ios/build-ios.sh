@@ -122,6 +122,8 @@ rm -f "$ipa"
 ipa="$twitter_ipa"
 echo "== NeoFreeBird strings: English for untranslated keys"
 python3 -I "$IOS/fill-nfb-strings.py" "$ipa"
+echo "== Twitter in iOS's permission texts and bundle name"
+python3 -I "$IOS/twitter-names.py" "$ipa"
 if [ "$selftest" = 1 ]; then
   mv "$ipa" "${ipa%.ipa}-selftest.ipa"
   echo "built $(du -h "${ipa%.ipa}-selftest.ipa" | cut -f1) ${ipa%.ipa}-selftest.ipa (test build, not for the source)"
