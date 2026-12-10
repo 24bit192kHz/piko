@@ -28,7 +28,7 @@ Hide Community Notes | piko: on the Piko screen
 Hook feature flag | android: X for Android's feature switches
 Legacy share links | piko: X for iOS already names the author in post links; PikoMenu.x puts the author in any other link to the shared post (copy link, share via)
 Native downloader | nfb:download_videos,download_highest_quality
-Native reader mode | gap: reader mode
+Native reader mode | piko: share sheet "Reader mode" (PikoReader.m), page built by the shared core (core/src/reader.rs)
 Native translator | piko: "Show translation" in the share sheet (PikoPostMenu.m): the same providers (Google, Google V2, FxTwitter) and target language as Android, the result in an alert with Copy
 Restore legacy follower lists | android: X for Android's list screens
 Rust decision core | piko: the same core, linked into the iOS tweak
