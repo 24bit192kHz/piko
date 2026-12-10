@@ -42,7 +42,8 @@ static void PMWrap(Class cls, SEL sel) {
     }));
 }
 
-/// TIMELINE_HIDE_NAVBAR_BADGE: X's tab bar badges (TFNBadgeView on a T1TabView, and XNavigation's Swift ones) (the dots and counts on its tabs), hidden
+/// TIMELINE_HIDE_NAVBAR_BADGE: X's tab bar badges (TFNBadgeView on a T1TabView, XNavigation's Swift ones and
+/// T1TabView's new-content dot) (the dots and counts on its tabs), hidden
 /// whenever X lays them out, shows them, attaches them or draws them.
 static BOOL PMBadgesOff(void) {
     return [PikoDefaults() boolForKey:@"timeline_hide_navbar_badge"];
@@ -95,6 +96,16 @@ __attribute__((constructor)) static void PikoMetricsInit(void) {
     }
     Class tfn = objc_getClass("TFNBadgeView");
     if (tfn) PMHideBadges(tfn, YES);
+    // The dot on a tab with new content (T1TabView's unreadIndicatorImageView), not a TFNBadgeView.
+    Class tabView = objc_getClass("T1TabView");
+    SEL unread = NSSelectorFromString(@"setHasUnreadContent:animated:");
+    Method m = tabView ? class_getInstanceMethod(tabView, unread) : NULL;
+    if (m) {
+        void (*orig)(id, SEL, BOOL, BOOL) = (void (*)(id, SEL, BOOL, BOOL))method_getImplementation(m);
+        method_setImplementation(m, imp_implementationWithBlock(^(id self, BOOL has, BOOL animated) {
+            orig(self, unread, has && !PMBadgesOff(), animated);
+        }));
+    }
     for (NSString *name in @[@"TTAStatusInlineActionButton", @"TTAStatusInlineReplyButton", @"TTAStatusInlineRetweetButton",
                              @"TTAStatusInlineFavoriteButton", @"TTAStatusInlineBookmarkButton", @"TTAStatusInlineShareButton",
                              @"TTAStatusInlineAnalyticsButton", @"TTAStatusInlineGrokButton", @"TTAStatusInlineDownvoteButton",
