@@ -93,6 +93,14 @@ bool piko_voice_resample(const float *pcm, size_t n, uint32_t from, uint32_t to,
 void piko_free_floats(float *p, size_t len);
 void piko_free_doubles(double *p, size_t len);
 
+/* Reader mode (Android's ReaderModeTemplate): the page for twitter-thread.com's answer, or NULL when it
+ * has no thread (date as shown, labels a JSON object: grokThread, grokAuthor, source, published,
+ * totalPosts, copyPost); a page with one escaped message (NULL: "No content specified"); the script
+ * the page runs. Pages keep {themeClassName} for the app. Free with piko_free_string. */
+char *piko_reader_page(const uint8_t *answer, size_t len, const char *date, const char *labels);
+char *piko_reader_message(const char *text);
+char *piko_reader_script(bool text_only, bool hide_quoted, bool no_grok);
+
 #ifdef __cplusplus
 }
 #endif

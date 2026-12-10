@@ -22,13 +22,10 @@ static NSString *PikoOptionLabel(NSString *label) {
         return [name isKindOfClass:NSString.class] && [name length] ? name : label;
     }
     if (![label hasPrefix:@"x:"]) return PikoString(label);
-    NSArray *p = [[label substringFromIndex:2] componentsSeparatedByString:@"/"];
-    NSBundle *in = NSBundle.mainBundle;
-    if (p.count == 3)
-        in = [NSBundle bundleWithPath:[NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:p.firstObject]];
-    NSBundle *b = [NSBundle bundleWithPath:[in pathForResource:p[p.count - 2] ofType:@"bundle"]];
-    NSString *text = [b localizedStringForKey:p.lastObject value:nil table:nil];
-    return text.length && ![text isEqualToString:p.lastObject] ? text : p.lastObject;
+    NSString *path = [label substringFromIndex:2];
+    NSRange slash = [path rangeOfString:@"/" options:NSBackwardsSearch];
+    NSString *key = [path substringFromIndex:slash.location + 1];
+    return PikoXText([path substringToIndex:slash.location], key) ?: key;
 }
 
 /// A multi-select setting's value: the chosen values (an array, as Android's string set).
@@ -76,7 +73,7 @@ static NSArray<NSArray<NSString *> *> *PikoRowOptions(NSDictionary *row) {
         _key = row[@"key"];
         _options = PikoRowOptions(row);
         _single = [row[@"kind"] integerValue] == PikoRowList;
-        self.title = PikoString(row[@"title"]);
+        self.title = PikoOptionLabel(row[@"title"]);
     }
     return self;
 }
@@ -123,6 +120,8 @@ static NSArray<NSArray<NSString *> *> *PikoRowOptions(NSDictionary *row) {
 
 @end
 
+void PikoReaderClearCache(void);
+
 @implementation PikoSettingsViewController {
     NSArray<NSDictionary *> *_sections;
 }
@@ -159,7 +158,7 @@ static NSArray<NSArray<NSString *> *> *PikoRowOptions(NSDictionary *row) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)ip {
     NSDictionary *row = [self rowAt:ip];
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    cell.textLabel.text = PikoString(row[@"title"]);
+    cell.textLabel.text = PikoOptionLabel(row[@"title"]);
     cell.textLabel.numberOfLines = 0;
     NSString *desc = [row[@"desc"] length] ? PikoString(row[@"desc"]) : nil;
     NSString *key = row[@"key"];
@@ -220,7 +219,7 @@ static NSArray<NSArray<NSString *> *> *PikoRowOptions(NSDictionary *row) {
     NSString *key = row[@"key"];
     NSInteger kind = [row[@"kind"] integerValue];
     if (kind == PikoRowText) {
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:PikoString(row[@"title"])
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:PikoOptionLabel(row[@"title"])
                                                                    message:[row[@"desc"] length] ? PikoString(row[@"desc"]) : nil
                                                             preferredStyle:UIAlertControllerStyleAlert];
         [a addTextFieldWithConfigurationHandler:^(UITextField *f) {
@@ -245,6 +244,8 @@ static NSArray<NSArray<NSString *> *> *PikoRowOptions(NSDictionary *row) {
             [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ UTTypeJSON, UTTypeText ] asCopy:YES];
         picker.delegate = self;
         [self presentViewController:picker animated:YES completion:nil];
+    } else if ([key isEqualToString:@"reader_mode_cache"]) {
+        PikoReaderClearCache();
     } else if ([key isEqualToString:@"reset_pref"]) {
         [self confirmReset];
     }

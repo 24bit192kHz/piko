@@ -14,6 +14,7 @@ pub mod country_db;
 pub mod engine;
 pub mod muted;
 mod lru;
+pub mod reader;
 pub mod request;
 pub mod rewrite;
 pub mod voice;

@@ -75,7 +75,7 @@ def parse_settings():
 
 # The description may also be a call (the translator's language row shows Pref.translatorLanguage()):
 # no text of its own on iOS, where the row shows the chosen value.
-ROW = r'helper\.(\w+?)(?:Preference|Pref)\(\s*(?:str\("([^"]+)"\)|"[^"]*")\s*,\s*(?:str\("([^"]+)"\)|"[^"]*"|[\w.]+\(\))\s*,\s*Settings\.(\w+)'
+ROW = r'helper\.(\w+?)(?:Preference|Pref)\s*\(\s*(?:str\("([^"]+)"\)|"[^"]*")\s*,\s*(?:str\("([^"]+)"\)|"[^"]*"|[\w.]+\(\))\s*,\s*Settings\.(\w+)'
 
 
 def parse_screen():
@@ -261,6 +261,10 @@ FOUNDATION_EXPORT NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults);
     kinds = {"switch": "PikoRowSwitch", "editText": "PikoRowText", "list": "PikoRowList", "button": "PikoRowButton",
              "multiSelectList": "PikoRowMulti"}
     options = parse_options()
+    # "<SETTING> =title <label>": the row's title on iOS (where Android's is X for Android's own text).
+    row_titles = {st: l for st, opts in options.items() for v, l in opts if v == "=title"}
+    options = {st: [(v, l) for v, l in opts if v != "=title"] for st, opts in options.items()}
+    options = {st: opts for st, opts in options.items() if opts}
     for method, title, rows in sections:
         shown = [r for r in rows if r[3] in supported and r[0] in kinds
                  and (r[0] not in ("multiSelectList", "list") or r[3] in options)]
@@ -274,6 +278,7 @@ FOUNDATION_EXPORT NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults);
                 extra = ', @"options": @"locales"'
             elif kind in ("multiSelectList", "list"):
                 extra = ', @"options": @[' + ", ".join(f"@[{objc_str(v)}, {objc_str(l)}]" for v, l in options[setting]) + "]"
+            t = row_titles.get(setting, t)
             rr.append(f'@{{@"kind": @({kinds[kind]}), @"title": {objc_str(t or "")}, @"desc": {objc_str(d or "")}, @"key": {objc_str(key)}{extra}}}')
         layout.append(f'        @{{@"section": {objc_str(method)}, @"title": {objc_str(title)}, @"rows": @[\n            ' + ",\n            ".join(rr) + "]},")
     core_rows = []

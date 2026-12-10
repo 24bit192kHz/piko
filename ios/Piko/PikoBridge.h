@@ -18,6 +18,9 @@ FOUNDATION_EXPORT NSData *PikoRewrite(NSURLRequest *request, NSData *data);
 
 /// A Piko string in the app's language (the Android app's strings, all languages).
 FOUNDATION_EXPORT NSString *PikoString(NSString *key);
+/// X for iOS's own text: <key> in its <bundle>.bundle ("<Name>.framework/<bundle>" for a framework's), in the
+/// app's language, else English; nil when X has none.
+FOUNDATION_EXPORT NSString *PikoXText(NSString *where, NSString *key);
 
 /// Piko.bundle (strings, the Silero VAD weights).
 FOUNDATION_EXPORT NSBundle *PikoBundle(void);

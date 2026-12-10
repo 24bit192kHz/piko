@@ -81,13 +81,7 @@ CUSTOM_POST_FONT_SIZE           ios: iOS Dynamic Type (no font settings on iOS)
 MORE_INFO_ON_PROFILE            nfb:show_account_location,copy_profile_info
 CHANGE_APP_ICON                 ios: NeoFreeBird's App Icon page
 # Native features
-NATIVE_READER_MODE              gap: reader mode
-NATIVE_READER_MODE_TEXT_ONLY_MODE gap: reader mode
-NATIVE_READER_MODE_HIDE_QUOTED_POST gap: reader mode
-NATIVE_READER_MODE_NO_GROK      gap: reader mode
-NATIVE_READER_MODE_THEME        gap: reader mode
-RESET_READER_MODE_CACHE         gap: reader mode
-READER_MODE_KEY                 gap: reader mode
+READER_MODE_KEY                 android: intent extra of Android's reader activity
 SHARE_IMAGE_ENABLED             nfb:tweet_to_image
 SHARE_IMAGE_AUTOCLEANUP         android: cleans the shared image file
 # Fonts (no font settings on iOS: user choice)

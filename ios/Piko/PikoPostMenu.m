@@ -32,6 +32,8 @@ static UIViewController *PPTop(void) {
 }
 
 /// A short note at the bottom of the screen, as Android's toast (system material, fades out).
+void PikoReaderOpen(UIViewController *from, long long statusID);
+
 void PikoToast(NSString *text) {
     PikoMenuLog([@"toast: " stringByAppendingString:text ?: @""]);
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -92,12 +94,7 @@ static BOOL PPHidden(NSString *key) {
 
 /// X for iOS's own text: <bundle> in the app, or <Framework>.framework/<bundle>.
 static NSString *PPX(NSString *where, NSString *key) {
-    NSArray *p = [where componentsSeparatedByString:@"/"];
-    NSBundle *in = NSBundle.mainBundle;
-    if (p.count == 2) in = [NSBundle bundleWithPath:[NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:p.firstObject]];
-    NSBundle *b = [NSBundle bundleWithPath:[in pathForResource:p.lastObject ofType:@"bundle"]];
-    NSString *t = [b localizedStringForKey:key value:nil table:nil];
-    return t.length && ![t isEqualToString:key] ? t : nil;
+    return PikoXText(where, key);
 }
 
 // MARK: - Native translator (Android: nativeFeatures/translator, same providers and requests)
@@ -216,6 +213,16 @@ static id PPItem(NSString *key, NSString *symbol, void (^action)(void)) {
 NSArray *PikoPostMenuItems(PikoPost *post) {
     NSMutableArray *items = [NSMutableArray array];
     NSUserDefaults *d = PikoDefaults();
+    if ([d boolForKey:@"native_translator"] && post.text.length && !PPHidden(@"piko_title_native_translator")) {
+        PikoPost *p = post;
+        NSString *title = PPX(@"XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings", @"TRANSLATION_BUTTON_TITLE")
+                          ?: PikoString(@"piko_title_native_translator");
+        [items addObject:PPItemTitled(title, @"piko_title_native_translator", @"character.bubble", ^{ PPShowTranslation(p); })];
+    }
+    if ([d boolForKey:@"native_reader_mode"] && post.statusID > 0 && !PPHidden(@"piko_title_native_reader_mode")) {
+        long long sid = post.statusID;
+        [items addObject:PPItem(@"piko_title_native_reader_mode", @"doc.plaintext", ^{ PikoReaderOpen(PPTop(), sid); })];
+    }
     if ([d boolForKey:@"ads_allow_ads_button"] && post.handle.length) {
         NSString *handle = post.handle.lowercaseString;
         [items addObject:PPItem(@"piko_allow_ads_from_account", @"megaphone", ^{
@@ -233,12 +240,6 @@ NSArray *PikoPostMenuItems(PikoPost *post) {
             UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
             [PPTop() presentViewController:nav animated:YES completion:nil];
         })];
-    }
-    if ([d boolForKey:@"native_translator"] && post.text.length && !PPHidden(@"piko_title_native_translator")) {
-        PikoPost *p = post;
-        NSString *title = PPX(@"XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings", @"TRANSLATION_BUTTON_TITLE")
-                          ?: PikoString(@"piko_title_native_translator");
-        [items addObject:PPItemTitled(title, @"piko_title_native_translator", @"character.bubble", ^{ PPShowTranslation(p); })];
     }
     {
         long long target = post.quotedID ?: post.statusID;

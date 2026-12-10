@@ -37,6 +37,20 @@ NSBundle *PikoBundle(void) {
     return bundle;
 }
 
+NSString *PikoXText(NSString *where, NSString *key) {
+    NSArray *p = [where componentsSeparatedByString:@"/"];
+    NSBundle *in = NSBundle.mainBundle;
+    if (p.count == 2) in = [NSBundle bundleWithPath:[NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:p.firstObject]];
+    NSBundle *b = [NSBundle bundleWithPath:[in pathForResource:p.lastObject ofType:@"bundle"]];
+    if (!b) return nil;
+    NSString *t = [b localizedStringForKey:key value:nil table:nil];
+    if (t.length && ![t isEqualToString:key]) return t;
+    // X's tables leave some keys out in some languages (German has no DARK_MODE_SYSTEM); X then shows English.
+    NSString *en = [b pathForResource:@"Localizable" ofType:@"strings" inDirectory:nil forLocalization:@"en"];
+    id v = en ? [NSDictionary dictionaryWithContentsOfFile:en][key] : nil;
+    return [v isKindOfClass:NSString.class] && [v length] ? v : nil;
+}
+
 NSString *PikoString(NSString *key) {
     if (key.length == 0) return @"";
     NSBundle *bundle = PikoBundle();

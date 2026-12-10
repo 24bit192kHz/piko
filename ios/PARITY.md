@@ -189,11 +189,11 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `NATIVE_TRANSLATOR` | Enable native post translation | piko: on the Piko screen | pass 2026-12-10 (m84, defaults Google → English): share sheet of a German post shows "Übersetzung zeigen" (X's TRANSLATION_BUTTON_TITLE); tapping it shows "Original (Deutsch) übersetzt von Google translator" with "on December 31st A NRW Allstars track including a Kollegah part is released", OK and "Text kopieren"; Piko screen shows Translation providers "Google translator" and Translate to "Englisch", the language list (device languages, sorted) opens at the ticked choice. Google V2 and FxTwitter providers not tried on device |
 | `NATIVE_TRANSLATOR_PROVIDERS` | Translation providers | piko: on the Piko screen |  |
 | `NATIVE_TRANSLATOR_LANG` | Translate to | piko: on the Piko screen |  |
-| `NATIVE_READER_MODE` | Enable reader mode | gap: reader mode |  |
-| `NATIVE_READER_MODE_TEXT_ONLY_MODE` | Text only mode | gap: reader mode |  |
-| `NATIVE_READER_MODE_HIDE_QUOTED_POST` | Hide quoted posts | gap: reader mode |  |
-| `NATIVE_READER_MODE_NO_GROK` |  | gap: reader mode |  |
-| `NATIVE_READER_MODE_THEME` | community_theme_settings_title | gap: reader mode |  |
+| `NATIVE_READER_MODE` | Enable reader mode | piko: on the Piko screen | pass 2026-12-10 (m85–m89): share sheet shows "Reader mode" right after "Übersetzung zeigen" (Android's order); on @arloidle's post it opens a full-screen "Reader mode" page from twitter-thread.com: avatar, name, "Published: Do. Dez. 10, 2026 · Source: X Thread", "Total Posts: 1", the text, A-/A+ buttons; "Copy post link" puts https://x.com/r/status/2131030783833862369 on the pasteboard (rewritten to /arloidle/status/… by the share-link setting) and toasts. A post twitter-thread.com doesn't know shows its "thread not found" (not cached) |
+| `NATIVE_READER_MODE_TEXT_ONLY_MODE` | Text only mode | piko: on the Piko screen | partial 2026-12-10: switch on (m86) and the options script runs (its A-/A+ appear); no thread with media tried |
+| `NATIVE_READER_MODE_HIDE_QUOTED_POST` | Hide quoted posts | piko: on the Piko screen | partial 2026-12-10: switch shown on by default; the options script runs; no thread with a quote tried |
+| `NATIVE_READER_MODE_NO_GROK` | No Grok analyses | piko: on the Piko screen | partial 2026-12-10: switch shown on by default (m89); the options script runs |
+| `NATIVE_READER_MODE_THEME` | community_theme_settings_title | piko: on the Piko screen | pass 2026-12-10 (m86/m89): "Schwarz" → dark page ( |
 | `SHARE_IMAGE_ENABLED` | Enable Share Tweet as Image | nfb:tweet_to_image |  |
 | `SHARE_IMAGE_AUTOCLEANUP` | Auto-cleanup captures | android: cleans the shared image file |  |
 | `NATIVE_SHARE_MENU` | Enable native share menu | piko: on the Piko screen | pass 2026-12-10: on (default) applies the list above |
@@ -255,7 +255,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `DELETE_FONT` | Delete font | ios: no font settings on iOS |  |
 | `ADD_EMOJI_FONT` | Add emoji font | ios: no font settings on iOS |  |
 | `DELETE_EMOJI_FONT` | Delete emoji font | ios: no font settings on iOS |  |
-| `RESET_READER_MODE_CACHE` | Delete reader mode's cache | gap: reader mode |  |
+| `RESET_READER_MODE_CACHE` | Delete reader mode's cache | piko: on the Piko screen | pass 2026-12-10 (m88): "Delete reader mode's cache" toasts "Cache deleted successfully" |
 | `VOICE_POST` | Record voice post | ios: X for iOS records voice posts itself (the feature Android copies) |  |
 | `CHANGE_APP_ICON` | Change app icon | ios: NeoFreeBird's App Icon page |  |
 | `IMPORT_LOGIN_TOKEN` | Import login token | gap: login token import |  |
@@ -275,4 +275,4 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `LOGGING_SECTION` |  | android: section header |  |
 | `BACKUP_SECTION` |  | android: section header |  |
 | `NATIVE_SECTION` |  | android: section header |  |
-| `READER_MODE_KEY` |  | gap: reader mode |  |
+| `READER_MODE_KEY` |  | android: intent extra of Android's reader activity |  |

@@ -315,3 +315,38 @@ pub extern "C" fn piko_free_doubles(p: *mut f64, len: usize) {
         drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, len)) });
     }
 }
+
+/// Reader mode's page for twitter-thread.com's answer, or NULL when it has no thread. `date` is the
+/// thread's date as the app shows it; `labels` a JSON object of the page's labels (reader::Labels).
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_reader_page(answer: *const u8, len: usize, date: *const c_char, labels: *const c_char) -> *mut c_char {
+    api::guard(std::ptr::null_mut(), || {
+        if answer.is_null() {
+            return std::ptr::null_mut();
+        }
+        let body = unsafe { std::slice::from_raw_parts(answer, len) };
+        let labels = unsafe { str_arg(labels) }
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+            .map(|v| crate::reader::Labels::from_json(&v))
+            .unwrap_or_default();
+        give(crate::reader::thread_page(body, unsafe { str_arg(date) }.unwrap_or(""), &labels))
+    })
+}
+
+/// Reader mode's page holding only `text` (escaped), as for an error; NULL text = "No content specified".
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_reader_message(text: *const c_char) -> *mut c_char {
+    api::guard(std::ptr::null_mut(), || {
+        let content = match unsafe { str_arg(text) } {
+            Some(t) => crate::reader::html_encode(t),
+            None => crate::reader::NO_CONTENT.to_string(),
+        };
+        give(Some(crate::reader::page(&content)))
+    })
+}
+
+/// The script reader mode runs on its page (font size buttons and the reader options).
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_reader_script(text_only: bool, hide_quoted: bool, no_grok: bool) -> *mut c_char {
+    api::guard(std::ptr::null_mut(), || give(Some(crate::reader::script(text_only, hide_quoted, no_grok))))
+}

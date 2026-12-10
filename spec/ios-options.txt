@@ -3,12 +3,15 @@
 # where <label> is a Piko string key, or x:<bundle>/<KEY> for X for iOS's own text for the same
 # thing (read from its <bundle>.bundle at run time, so it is in the app's language).
 # A multi-select or single-choice list row is on the iOS screen only with at least one choice here.
+# "<SETTING> =title <label>": the row's own title, when Android's is X for Android's text (none on iOS).
 # "<SETTING> * =locales": the device's languages (language code → its name), as Android lists Locale's.
 # Not on iOS: label_chat (X for iOS's chat list is SwiftUI inside the sheet, filled after it opens),
-# the downloader/translator/reader-mode/share-as-image/debug entries (not entries of X for iOS's sheet).
+# the downloader/share-as-image/debug entries (not entries of X for iOS's sheet).
 NATIVE_SHARE_MENU_ITEMS_TO_HIDE copy_tweet_link x:T1Strings_T1Strings/COPY_LINK_ACTION_LABEL
 NATIVE_SHARE_MENU_ITEMS_TO_HIDE share_tweet_sheet_title x:TwitterTweetAnatomy_TwitterTweetAnatomyStrings/SHARE_VIA_ACTION
 NATIVE_SHARE_MENU_ITEMS_TO_HIDE piko_share_image_instagram_stories piko_share_image_instagram_stories
+NATIVE_SHARE_MENU_ITEMS_TO_HIDE piko_title_native_translator x:XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings/TRANSLATION_BUTTON_TITLE
+NATIVE_SHARE_MENU_ITEMS_TO_HIDE piko_title_native_reader_mode piko_title_native_reader_mode
 CUSTOM_INLINE_TABS Reply x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_REPLY
 CUSTOM_INLINE_TABS Retweet x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_RETWEET
 CUSTOM_INLINE_TABS Favorite x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_LIKE
@@ -68,3 +71,8 @@ NATIVE_TRANSLATOR_PROVIDERS 0 piko_native_translator_google
 NATIVE_TRANSLATOR_PROVIDERS 1 piko_native_translator_google_v2
 NATIVE_TRANSLATOR_PROVIDERS 2 piko_native_translator_fxtwitter
 NATIVE_TRANSLATOR_LANG * =locales
+NATIVE_READER_MODE_THEME =title x:XArticles_XArticlesStrings/ARTICLE_READER_TEXT_SETTINGS_THEME_SECTION_TITLE
+NATIVE_READER_MODE_THEME system x:T1Strings_T1Strings/DARK_MODE_SYSTEM
+NATIVE_READER_MODE_THEME light piko_array_light_mode
+NATIVE_READER_MODE_THEME dim x:XArticles_XArticlesStrings/ARTICLE_READER_TEXT_SETTINGS_THEME_DIM
+NATIVE_READER_MODE_THEME dark x:XArticles_XArticlesStrings/ARTICLE_READER_TEXT_SETTINGS_THEME_BLACK
