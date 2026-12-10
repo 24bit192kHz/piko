@@ -223,11 +223,11 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `PREMIUM_ENABLE_FORCE_PIP` | Force PiP mode | gap: forced picture-in-picture |  |
 | `CUSTOM_PROFILE_TABS` | Profile tabs to hide | piko: on the Piko screen | pass 2026-12-10: media + tweets_replies hidden → a profile shows Posts ▾, Reposts and its Subscriptions tab only (no Replies, no Photos/Videos); switching between the remaining tabs works |
 | `CUSTOM_TIMELINE_TABS` | Timeline tabs to hide | nfb:hide_custom_timelines |  |
-| `CUSTOM_EXPLORE_TABS` | Explore tabs to hide | piko: on the Piko screen |  |
+| `CUSTOM_EXPLORE_TABS` | Explore tabs to hide | piko: on the Piko screen | pass 2026-12-10: default (all six hidden) → Explore is the search bar and X's "Hier gibt es noch nichts zu sehen." (no tabs, stays empty on pull-to-refresh); news + sports hidden → tabs Entdecken, Trends, Unterhaltung, switching works; option labels checked in the bundle files only (X for iOS's nearest strings; "Fun" has none) |
 | `CUSTOM_SIDEBAR_TABS` | Side bar items to hide | gap: sidebar entries |  |
 | `CUSTOM_NAVBAR_TABS` | Navigation bar items to hide | nfb:tab_bar_theming |  |
 | `CUSTOM_INLINE_TABS` | Inline bar items to hide | piko: on the Piko screen | pass 2026-12-10: "Inline bar items to hide" lists X's own German labels (Antworten, Reposten, Gefällt mir, Mal angezeigt, Lesezeichen, Teilen); Gefällt mir + Teilen ticked → timeline action bars without Like and Share; unticked → both back at once |
-| `CUSTOM_SEARCH_TABS` | Search tabs to hide | piko: on the Piko screen |  |
+| `CUSTOM_SEARCH_TABS` | Search tabs to hide | piko: on the Piko screen | pass 2026-12-10: 1 + 3 hidden → search "nasa" shows Top, Personen, Videos (no Neueste, no Fotos); Videos loads video posts; default (all hidden) hides none, as on Android |
 | `CUSTOM_NOTIFICATION_TABS` | Notification tabs to hide | gap: notification tabs |  |
 | `CUSTOM_DEF_REPLY_SORTING` | Default reply sorting filter | nfb:default_reply_sort |  |
 | `REPLY_SORTING_LAST_FILTER` |  | nfb:reply_sorting |  |
