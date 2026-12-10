@@ -25,7 +25,7 @@ pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
     }
     let mut v: Value = serde_json::from_slice(body).ok()?;
     let mut changed = false;
-    let mut ctx = Ctx { engine, changed: &mut changed, flags, links, countries: countries::Countries::new(), in_quote: 0 };
+    let mut ctx = Ctx { engine, changed: &mut changed, flags, links, in_quote: 0 };
     walk(&mut v, &mut ctx);
     if !changed {
         return None;
@@ -39,9 +39,14 @@ struct Ctx<'a> {
     flags: bool,
     /// The response names a mirror host of X (fxtwitter.com…): its links open in the app.
     links: bool,
-    countries: countries::Countries,
     /// Inside a quoted post: X sends only the id of the post a quoted post quotes in turn.
     in_quote: u32,
+}
+
+thread_local! {
+    /// The flag table, built once per thread on first use (not per response: it is hundreds of
+    /// normalized names, which cost more than a small response's whole pass).
+    static COUNTRIES: std::cell::RefCell<Option<countries::Countries>> = const { std::cell::RefCell::new(None) };
 }
 
 const LISTS: [&str; 4] = ["entries", "moduleItems", "module_items", "items"];
@@ -258,13 +263,12 @@ fn flag_user(m: &mut Map<String, Value>, ctx: &mut Ctx) {
         .and_then(norm_handle);
     let Some(handle) = handle else { return };
     let Some(country) = ctx.engine.db.as_ref().and_then(|db| db.peek_country(&handle)) else { return };
-    let mark = match ctx.countries.flag_for(&country) {
-        Some(f) => f,
-        None => match ctx.countries.region_kind(&country) {
-            Some(kind) => region_emoji(&kind).to_string(),
-            None => return,
-        },
-    };
+    let mark = COUNTRIES.with(|c| {
+        let mut c = c.borrow_mut();
+        let c = c.get_or_insert_with(countries::Countries::new);
+        c.flag_for(&country).or_else(|| c.region_kind(&country).map(|kind| region_emoji(&kind).to_string()))
+    });
+    let Some(mark) = mark else { return };
     for holder in ["core", "legacy"] {
         if let Some(Value::String(name)) = m.get_mut(holder).and_then(|h| h.get_mut("name")) {
             if !name.ends_with(&mark) {
