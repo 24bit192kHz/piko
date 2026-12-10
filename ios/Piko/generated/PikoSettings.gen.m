@@ -56,6 +56,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"timeline_hide_post_detailed_metrics": @[@(PikoSettingBool), @NO],
         @"timeline_hide_post_inline_metrics": @[@(PikoSettingBool), @NO],
         @"timeline_hide_promote_button": @[@(PikoSettingBool), @NO],
+        @"timeline_show_source_label": @[@(PikoSettingBool), @NO],
         @"voice_note_cut_button": @[@(PikoSettingBool), @YES],
         @"voice_note_cut_sent": @[@(PikoSettingBool), @YES],
         };
@@ -122,6 +123,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_search_type_ahead", @"desc": @"", @"key": @"customisation_search_type_ahead", @"options": @[@[@"users", @"piko_pref_search_type_ahead_users"], @[@"topics", @"x:T1Strings_T1Strings/TOPICS_LABEL"], @[@"events", @"piko_pref_search_type_ahead_events"], @[@"lists", @"x:T1Strings_T1Strings/TAB_LISTS_LABEL"], @[@"ordered_section", @"piko_pref_search_type_ahead_ordered_section"]]}]},
         @{@"section": @"Timeline", @"title": @"piko_title_timeline", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_show_post_source", @"desc": @"piko_pref_show_post_source_desc", @"key": @"timeline_show_source_label"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_community_notes", @"desc": @"", @"key": @"misc_hide_comm_notes"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_quick_promote", @"desc": @"piko_pref_hide_quick_promote_desc", @"key": @"timeline_hide_promote_button"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_hidden_replies", @"desc": @"", @"key": @"timeline_hide_hidden_replies"},
