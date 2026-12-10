@@ -57,6 +57,9 @@ pub struct Config {
     pub hide_comm_notes: bool,
     /// The "Promote" button left out of your posts (`quick_promote_eligibility`).
     pub hide_promote_button: bool,
+    /// Explore tabs left out, by X's tab id (for_you, trending, news, sports, entertainment, fun).
+    /// Android hides them in X's parsed tab list (Customise.exploretabs), so only iOS sends it.
+    pub explore_tabs_hidden: HashSet<String>,
 }
 
 impl Config {
@@ -93,6 +96,7 @@ impl Config {
             me: 0,
             hide_comm_notes: false,
             hide_promote_button: false,
+            explore_tabs_hidden: HashSet::new(),
         }
     }
 
@@ -228,6 +232,17 @@ impl Config {
                         b"mutedIds" => {
                             if let Some(s) = w.member_str() {
                                 c.muted_ids = parse_muted_quotes(&s.to_str_lossy());
+                            }
+                            true
+                        }
+                        b"exploreTabsHidden" => {
+                            if let Some(s) = w.member_str() {
+                                c.explore_tabs_hidden = s
+                                    .to_str_lossy()
+                                    .split(',')
+                                    .map(|t| t.trim().to_string())
+                                    .filter(|t| !t.is_empty())
+                                    .collect();
                             }
                             true
                         }

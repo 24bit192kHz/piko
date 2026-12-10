@@ -231,6 +231,10 @@ void PikoSyncConfig(void) {
     json[@"countryBlockEnabled"] = @(blockEnabled);
     json[@"blockedCountries"] = blockEnabled ? blocked : @"";
     json[@"mutedIds"] = [d stringForKey:@"piko_muted_ids"] ?: @"";
+    // Explore tabs to hide (CUSTOM_EXPLORE_TABS): a list setting, sent comma-joined.
+    id tabs = [d objectForKey:@"customisation_explore_tabs"];
+    json[@"exploreTabsHidden"] = [tabs isKindOfClass:NSArray.class] ? [tabs componentsJoinedByString:@","]
+                               : [tabs isKindOfClass:NSString.class] ? tabs : @"";
     long long me = PikoMe();
     haveMe = me > 0;
     json[@"me"] = @(me);

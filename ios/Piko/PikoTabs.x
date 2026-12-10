@@ -3,8 +3,12 @@
 // (tweets, tweets_replies, subs, highlights, articles, media), mapped to X for iOS's profile entries.
 // X for iOS groups them: [All, Posts] [Replies] [Reposts] [Photos, Videos] (+ subs, highlights,
 // articles, live when the profile has them); a group with nothing left goes.
+// CUSTOM_SEARCH_TABS (customisation_search_tabs): search result tabs to hide, by X for Android's
+// ids (0 Top, 1 Latest, 2 People, 3 Photos, 5 Videos; X for iOS has no Media or Lists tab), found
+// by each tab's scribe section. Hiding every tab hides none, as on Android.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "PikoBridge.h"
 
 /// A list setting's chosen values (an array, or Android's comma-joined string).
@@ -90,6 +94,63 @@ static NSArray *PTProfileEntries(id provider, NSString *tab) {
 }
 %end
 
+/// X for Android's search tab id → X for iOS's scribe section of that tab.
+static NSString *PTSearchSection(NSString *tab) {
+    static NSDictionary<NSString *, NSString *> *map;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        map = @{@"0": @"search_filter_top", @"1": @"search_filter_latest", @"2": @"search_filter_users",
+                @"3": @"search_filter_photos", @"5": @"search_filter_videos"};
+    });
+    return map[[tab stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]];
+}
+
+static NSString *PTScribe(id entry, SEL sel) {
+    id sc = [entry respondsToSelector:@selector(scribeContext)] ? [entry performSelector:@selector(scribeContext)] : nil;
+    id v = [sc respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(sc, sel) : nil;
+    return [v isKindOfClass:NSString.class] ? v : nil;
+}
+
+/// The search result tabs left after CUSTOM_SEARCH_TABS (the same list when it hides none or all).
+static NSArray *PTSearchEntries(NSArray *entries) {
+    NSArray *hide = PTChosen(@"customisation_search_tabs");
+    if (!hide.count || ![entries isKindOfClass:NSArray.class]) return entries;
+    NSMutableSet *sections = [NSMutableSet set];
+    for (NSString *tab in hide) {
+        NSString *s = PTSearchSection(tab);
+        if (s) [sections addObject:s];
+    }
+    NSMutableArray *kept = [NSMutableArray array];
+    for (id e in entries) {
+        BOOL search = [PTScribe(e, @selector(page)) isEqualToString:@"search"];
+        if (!search || ![sections containsObject:PTScribe(e, @selector(section)) ?: @""]) [kept addObject:e];
+    }
+    return kept.count && kept.count != entries.count ? kept : entries;
+}
+
+%group PTSearch
+%hook T1URTGenericViewControllerCollection
+- (id)initWithAccount:(id)account entries:(NSArray *)entries priorityQueueActions:(id)actions displayLocation:(NSInteger)location isViewControllerCachingEnabled:(BOOL)caching {
+    return %orig(account, PTSearchEntries(entries), actions, location, caching);
+}
+%end
+%end
+
+/// The collection's initializer takes objects and integers only (checked, so a changed X can't
+/// be called with the wrong arguments).
+static BOOL PTSearchHookable(void) {
+    Class c = objc_getClass("T1URTGenericViewControllerCollection");
+    Method m = c ? class_getInstanceMethod(c, @selector(initWithAccount:entries:priorityQueueActions:displayLocation:isViewControllerCachingEnabled:)) : NULL;
+    if (!m || method_getNumberOfArguments(m) != 7) return NO;
+    for (unsigned i = 2; i < 7; i++) {
+        char t[16];
+        method_getArgumentType(m, i, t, sizeof t);
+        if (!strchr("@qQlLiIBc", t[0])) return NO;
+    }
+    return YES;
+}
+
 %ctor {
     if (objc_getClass("T1ProfileDisplayNormalMainContentProvider")) %init;
+    if (PTSearchHookable()) %init(PTSearch);
 }

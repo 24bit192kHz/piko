@@ -8,11 +8,16 @@
 @interface PikoSettingsViewController () <UIDocumentPickerDelegate>
 @end
 
-/// A choice's label: a Piko string, or "x:<bundle>/<KEY>", X for iOS's own text for the same thing.
+/// A choice's label: a Piko string; "x:<bundle>/<KEY>" (or "x:<Name>.framework/<bundle>/<KEY>"),
+/// X for iOS's own text for the same thing; or "=Text" where X for iOS has none.
 static NSString *PikoOptionLabel(NSString *label) {
+    if ([label hasPrefix:@"="]) return [label substringFromIndex:1];
     if (![label hasPrefix:@"x:"]) return PikoString(label);
     NSArray *p = [[label substringFromIndex:2] componentsSeparatedByString:@"/"];
-    NSBundle *b = [NSBundle bundleWithPath:[NSBundle.mainBundle pathForResource:p.firstObject ofType:@"bundle"]];
+    NSBundle *in = NSBundle.mainBundle;
+    if (p.count == 3)
+        in = [NSBundle bundleWithPath:[NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:p.firstObject]];
+    NSBundle *b = [NSBundle bundleWithPath:[in pathForResource:p[p.count - 2] ofType:@"bundle"]];
     NSString *text = [b localizedStringForKey:p.lastObject value:nil table:nil];
     return text.length && ![text isEqualToString:p.lastObject] ? text : p.lastObject;
 }

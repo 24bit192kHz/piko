@@ -83,9 +83,7 @@ PREMIUM_ENABLE_FORCE_PIP        gap: forced picture-in-picture
 # Customise
 CUSTOM_TIMELINE_TABS            nfb:hide_custom_timelines
 CUSTOM_NAVBAR_TABS              nfb:tab_bar_theming
-CUSTOM_EXPLORE_TABS             gap: Explore tabs
 CUSTOM_SIDEBAR_TABS             gap: sidebar entries
-CUSTOM_SEARCH_TABS              gap: search tabs
 CUSTOM_NOTIFICATION_TABS        gap: notification tabs
 CUSTOM_DEF_REPLY_SORTING        nfb:default_reply_sort
 REPLY_SORTING_LAST_FILTER       nfb:reply_sorting

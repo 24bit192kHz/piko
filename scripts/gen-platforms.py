@@ -364,7 +364,7 @@ def main():
             used.add(title)
         for r in rows:
             used.update(x for x in (r[1], r[2]) if x)
-    used.update(l for opts in parse_options().values() for _, l in opts if not l.startswith("x:"))
+    used.update(l for opts in parse_options().values() for _, l in opts if not l.startswith(("x:", "=")))
     en = {}
     for part in ("shared", "twitter"):
         en.update(parse_strings(RES / "values" / part / "strings.xml"))

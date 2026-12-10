@@ -15,7 +15,8 @@ pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
     let hides = engine.verdicts.values().any(|h| *h);
     let flags = engine.config.show_flags && engine.db.is_some();
     let posts = engine.config.hide_comm_notes || engine.config.hide_promote_button;
-    if !hides && !flags && !posts {
+    let tabs = !engine.config.explore_tabs_hidden.is_empty() && memchr::memmem::find(body, b"\"SegmentedTimelines\"").is_some();
+    if !hides && !flags && !posts && !tabs {
         return None;
     }
     let mut v: Value = serde_json::from_slice(body).ok()?;
@@ -49,6 +50,7 @@ fn walk(v: &mut Value, ctx: &mut Ctx) {
                     }
                 }
             }
+            explore_tabs(m, ctx);
             if ctx.flags {
                 flag_user(m, ctx);
             }
@@ -81,6 +83,50 @@ fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
     }
     if c.hide_promote_button && m.remove("quick_promote_eligibility").is_some() {
         *ctx.changed = true;
+    }
+}
+
+/// Android's Customise.exploretabs: the Explore page's tabs (`SegmentedTimelines.timelines`)
+/// whose id is chosen leave the tab strip. With every tab hidden Android's Explore is the search
+/// bar alone; X for iOS shows an error for a page with no tabs, so the first tab stays (a lone
+/// tab has no strip) with nothing in it but its cursors.
+fn explore_tabs(m: &mut Map<String, Value>, ctx: &mut Ctx) {
+    let hide = &ctx.engine.config.explore_tabs_hidden;
+    if hide.is_empty() || m.get("__typename").and_then(Value::as_str) != Some("SegmentedTimelines") {
+        return;
+    }
+    let hidden = |t: &Value| t.get("id").and_then(Value::as_str).is_some_and(|id| hide.contains(id));
+    let Some(Value::Array(tabs)) = m.get_mut("timelines") else { return };
+    let before = tabs.len();
+    if tabs.iter().all(hidden) {
+        tabs.truncate(1);
+        if let Some(initial) = m.get_mut("initial_timeline") {
+            empty_timeline(initial);
+        }
+        *ctx.changed = true;
+        return;
+    }
+    tabs.retain(|t| !hidden(t));
+    if tabs.len() != before {
+        *ctx.changed = true;
+    }
+}
+
+/// Every entry of a timeline's instructions out but its cursors.
+fn empty_timeline(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            if let Some(Value::Array(entries)) = m.get_mut("entries") {
+                entries.retain(|e| {
+                    e.get("entry_id").or_else(|| e.get("entryId")).and_then(Value::as_str).is_some_and(|id| id.starts_with("cursor-"))
+                });
+            }
+            for (_, child) in m.iter_mut() {
+                empty_timeline(child);
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(empty_timeline),
+        _ => {}
     }
 }
 
@@ -140,5 +186,38 @@ pub fn region_emoji(kind: &str) -> &'static str {
         | countries::EAST_ASIA
         | countries::OCEANIA => "🌏",
         _ => "🌐",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn explore_tabs_leave_the_strip() {
+        let mut config = Config::initial();
+        config = config.overlay(br#"{"exploreTabsHidden":"trending, news"}"#);
+        let engine = Engine::new(config, None);
+        let body = br#"{"data":{"explore_page":{"page_body":{"__typename":"SegmentedTimelines","initial_timeline":{"id":"for_you"},"timelines":[{"id":"for_you"},{"id":"trending"},{"id":"news"},{"id":"sports"}]}}}}"#;
+        let out: Value = serde_json::from_slice(&without_hidden(body, &engine).unwrap()).unwrap();
+        let ids: Vec<&str> = out["data"]["explore_page"]["page_body"]["timelines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["for_you", "sports"]);
+        // Nothing chosen: the response is left alone.
+        let engine = Engine::new(Config::initial(), None);
+        assert!(without_hidden(body, &engine).is_none());
+        // All hidden: the first tab stays, empty but for its cursors.
+        let engine = Engine::new(Config::initial().overlay(br#"{"exploreTabsHidden":"for_you,trending,news,sports"}"#), None);
+        let body = br#"{"page_body":{"__typename":"SegmentedTimelines","initial_timeline":{"id":"for_you","timeline":{"timeline":{"instructions":[{"entries":[{"entry_id":"stories-1"},{"entry_id":"cursor-bottom-1"}]}]}}},"timelines":[{"id":"for_you"},{"id":"trending"}]}}"#;
+        let out: Value = serde_json::from_slice(&without_hidden(body, &engine).unwrap()).unwrap();
+        assert_eq!(out["page_body"]["timelines"].as_array().unwrap().len(), 1);
+        let entries = &out["page_body"]["initial_timeline"]["timeline"]["timeline"]["instructions"][0]["entries"];
+        assert_eq!(entries.as_array().unwrap().len(), 1);
+        assert_eq!(entries[0]["entry_id"], "cursor-bottom-1");
     }
 }
