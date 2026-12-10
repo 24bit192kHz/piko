@@ -17,7 +17,7 @@ Customize notification tabs | piko: notification tabs to hide by X for Android's
 Customize profile tabs | piko: profile tabs to hide (Android's defaults: highlights, subs, articles), by X for Android's tab ids mapped to X for iOS's profile entries (PikoTabs.x)
 Customize search suggestions | gap: search type-ahead
 Customize search tab items | piko: search result tabs to hide by X for Android's ids, found by each tab's scribe section (PikoTabs.x); X for iOS has no Media or Lists tab
-Customize side bar items | gap: sidebar entries (NeoFreeBird only hides Grok there: hide_grok_sidebar)
+Customize side bar items | piko: side menu entries to hide (Android's defaults: Premium, Grok, Money, X Lite, Jobs), by X for Android's names mapped to X for iOS's panels, named as X names them (PikoTabs.x)
 Disable chirp font | ios: no font settings on iOS (kept to Apple's text sizes)
 Download patch | nfb:download_videos
 Dynamic color | ios: Material You is Android's; NeoFreeBird has its own theme colours

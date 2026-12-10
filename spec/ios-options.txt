@@ -39,3 +39,22 @@ CUSTOM_NOTIFICATION_TABS all x:T1Strings_T1Strings/USER_PROFILE_ALL_TAB_LABEL
 CUSTOM_NOTIFICATION_TABS mentions x:T1Strings_T1Strings/MENTIONS_LABEL
 CUSTOM_NOTIFICATION_TABS verified x:T1Strings_T1Strings/FOLLOWERS_VERIFIED_TABLE_CELL
 CUSTOM_NOTIFICATION_TABS priority x:T1Strings_T1Strings/PRIORITY_LABEL
+# CUSTOM_SIDEBAR_TABS: X for iOS's side menu panels (T1PanelIdentity ids), named as X names them.
+# X Lite, Conferences and the menu's groups have no panel; X Chat is the Messages panel and
+# Monetization the Creator one (X for iOS calls it "Monetization"); both are hidden by either name.
+CUSTOM_SIDEBAR_TABS Profile panel:8
+CUSTOM_SIDEBAR_TABS Premium panel:15
+CUSTOM_SIDEBAR_TABS Grok panel:14
+CUSTOM_SIDEBAR_TABS Money panel:17
+CUSTOM_SIDEBAR_TABS Notifications panel:2
+CUSTOM_SIDEBAR_TABS DMs panel:4
+CUSTOM_SIDEBAR_TABS Communities panel:9
+CUSTOM_SIDEBAR_TABS ExploreImmersive panel:26
+CUSTOM_SIDEBAR_TABS Bookmarks panel:6
+CUSTOM_SIDEBAR_TABS Jobs panel:16
+CUSTOM_SIDEBAR_TABS Lists panel:7
+CUSTOM_SIDEBAR_TABS BirdwatchNotes panel:13
+CUSTOM_SIDEBAR_TABS Spaces panel:11
+CUSTOM_SIDEBAR_TABS CreatorStudio panel:12
+CUSTOM_SIDEBAR_TABS PendingFollowers panel:22
+CUSTOM_SIDEBAR_TABS Analytics panel:19

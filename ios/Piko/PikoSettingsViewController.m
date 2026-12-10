@@ -3,15 +3,24 @@
 #import "PikoHiddenLog.h"
 #import "PikoBackup.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <objc/message.h>
 #import "PikoSettings.gen.h"
 
 @interface PikoSettingsViewController () <UIDocumentPickerDelegate>
 @end
 
 /// A choice's label: a Piko string; "x:<bundle>/<KEY>" (or "x:<Name>.framework/<bundle>/<KEY>"),
-/// X for iOS's own text for the same thing; or "=Text" where X for iOS has none.
+/// X for iOS's own text for the same thing; "panel:<id>", X for iOS's name of a side menu entry;
+/// or "=Text" where X for iOS has none.
 static NSString *PikoOptionLabel(NSString *label) {
     if ([label hasPrefix:@"="]) return [label substringFromIndex:1];
+    if ([label hasPrefix:@"panel:"]) {
+        // X for iOS's own name for a side menu panel (T1PanelIdentity), in the app's language.
+        Class c = NSClassFromString(@"T1PanelIdentity");
+        SEL sel = NSSelectorFromString(@"localizedNameForPanelID:");
+        id name = [c respondsToSelector:sel] ? ((id (*)(id, SEL, long long))objc_msgSend)(c, sel, [label substringFromIndex:6].longLongValue) : nil;
+        return [name isKindOfClass:NSString.class] && [name length] ? name : label;
+    }
     if (![label hasPrefix:@"x:"]) return PikoString(label);
     NSArray *p = [[label substringFromIndex:2] componentsSeparatedByString:@"/"];
     NSBundle *in = NSBundle.mainBundle;

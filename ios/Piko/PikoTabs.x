@@ -8,6 +8,9 @@
 // by each tab's scribe section. Hiding every tab hides none, as on Android.
 // CUSTOM_NOTIFICATION_TABS (customisation_notification_tabs): notification tabs to hide (all,
 // mentions, verified, priority); X for iOS's tab sections ("ntab:<id>") use the same ids.
+// CUSTOM_SIDEBAR_TABS (customisation_sidebar_tabs): side menu entries to hide, by X for Android's
+// names mapped to X for iOS's panel ids. While X works out the menu's panels, the hidden ones are
+// reported as already in the tab bar, so the menu leaves them out (NeoFreeBird's own way).
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -181,6 +184,58 @@ static NSInteger PTNotifIndex(id self, id svc, NSInteger i) {
 %end
 %end
 
+static __thread BOOL sDashQuery;
+
+static NSArray *PTSidebarClaim(NSArray *panels) {
+    if (!sDashQuery || ![panels isKindOfClass:NSArray.class]) return panels;
+    static NSDictionary<NSString *, NSArray<NSNumber *> *> *map;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // T1PanelIdentity: 2 notifications, 4 messages, 6 bookmarks, 7 lists, 8 profile, 9 communities,
+        // 11 spaces, 12 creator, 13 birdwatch, 14 grok, 15 premium hub, 16 jobs, 17 payments,
+        // 19 account analytics, 22 follower requests, 26 video.
+        map = @{@"Profile": @[@8], @"Premium": @[@15], @"Grok": @[@14], @"Money": @[@17], @"Notifications": @[@2],
+                @"DMs": @[@4], @"XChat": @[@4], @"Communities": @[@9], @"ExploreImmersive": @[@26], @"Bookmarks": @[@6],
+                @"Jobs": @[@16], @"Lists": @[@7], @"BirdwatchNotes": @[@13], @"Spaces": @[@11],
+                @"CreatorStudio": @[@12], @"Monetization": @[@12], @"PendingFollowers": @[@22], @"Analytics": @[@19]};
+    });
+    NSMutableArray *out = [panels mutableCopy];
+    for (NSString *name in PTChosen(@"customisation_sidebar_tabs"))
+        for (NSNumber *panel in map[[name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]] ?: @[])
+            if (![out containsObject:panel]) [out addObject:panel];
+    return out;
+}
+
+%group PTSidebar
+%hook T1DashContentController
+- (void)updateVisiblePanelIDs {
+    BOOL saved = sDashQuery;
+    sDashQuery = YES;
+    @try {
+        %orig;
+    } @finally {
+        sDashQuery = saved;
+    }
+}
+%end
+%end
+
+%group PTSidebarLegacy
+%hook T1TabbedAppNavigationViewController
+- (NSArray *)visiblePanelIDsForAppNavigation:(id)navigation {
+    return PTSidebarClaim(%orig);
+}
+%end
+%end
+
+%group PTSidebarSwift
+%hook _TtC14T1TwitterSwift20XTabbedAppNavigation
+- (NSArray *)visiblePanelIDs {
+    return PTSidebarClaim(%orig);
+}
+%end
+%end
+
 /// The collection's initializer takes objects and integers only (checked, so a changed X can't
 /// be called with the wrong arguments).
 static BOOL PTSearchHookable(void) {
@@ -199,5 +254,12 @@ static BOOL PTSearchHookable(void) {
     if (objc_getClass("T1ProfileDisplayNormalMainContentProvider")) %init;
     if (PTSearchHookable()) %init(PTSearch);
     if (objc_getClass("T1NotificationsViewController")) %init(PTNotifications);
+    if (objc_getClass("T1DashContentController")) {
+        %init(PTSidebar);
+        if ([objc_getClass("T1TabbedAppNavigationViewController") instancesRespondToSelector:@selector(visiblePanelIDsForAppNavigation:)])
+            %init(PTSidebarLegacy);
+        if ([objc_getClass("_TtC14T1TwitterSwift20XTabbedAppNavigation") instancesRespondToSelector:@selector(visiblePanelIDs)])
+            %init(PTSidebarSwift);
+    }
 
 }
