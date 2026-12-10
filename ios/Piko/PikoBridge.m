@@ -266,6 +266,21 @@ void PikoSyncConfig(void) {
     piko_update_config(s.UTF8String);
 }
 
+/// NeoFreeBird's settings whose Android counterparts are on by default (Settings.java): their defaults here,
+/// in the registration domain, so a choice made in the settings still wins. NeoFreeBird reads them from
+/// the standard defaults and falls back to its own default only when nothing is there.
+static void PikoRegisterNFBDefaults(void) {
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{
+        @"download_highest_quality": @YES,  // VID_NATIVE_DOWNLOADER_AUTODOWNLOAD_HIGHEST_VIDEO_RES
+        @"no_history": @YES,                // MISC_PAUSE_SEARCH_SUGGESTIONS
+        @"upload_full_hd_videos": @YES,     // MEDIA_HD_UPLOADS
+        @"disable_immersive_scroll": @YES,  // TIMELINE_HIDE_IMMERSIVE_PLAYER
+        @"tweet_to_image": @YES,            // SHARE_IMAGE_ENABLED
+    }];
+}
+
+__attribute__((constructor)) static void PikoNFBDefaultsInit(void) { PikoRegisterNFBDefaults(); }
+
 void PikoStart(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{

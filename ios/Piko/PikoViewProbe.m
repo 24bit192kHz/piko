@@ -41,6 +41,10 @@ static UITableView *PVPTable(UIView *v) {
 __attribute__((constructor)) static void PVPInit(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         NSMutableString *out = [NSMutableString string];
+        for (NSString *k in @[ @"download_highest_quality", @"no_history", @"upload_full_hd_videos", @"disable_immersive_scroll", @"tweet_to_image" ]) {
+            NSDictionary *persisted = [NSUserDefaults.standardUserDefaults persistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
+            [out appendFormat:@"=== nfb %@ = %@ (set by user: %@)\n", k, [NSUserDefaults.standardUserDefaults objectForKey:k], persisted[k] ?: @"no"];
+        }
         for (UIWindow *w in UIApplication.sharedApplication.windows) {
             UITableView *t = PVPTable(w);
             if (!t) continue;

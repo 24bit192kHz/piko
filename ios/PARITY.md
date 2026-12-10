@@ -19,7 +19,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | **Change app icon**<br> | ios: NeoFreeBird's App Icon page; ios: Piko opens from NeoFreeBird's settings (long-press the bird at the top of Home) |  |
 | **Clear tracking params**<br>Removes tracking parameters when sharing links | nfb:strip_tracking_params |  |
 | **Control video auto scroll**<br>Control video auto scroll in immersive view | ios: X for iOS's immersive player already moves on to the next video when one ends (seen 2026-12-10, m83) |  |
-| **Country filter**<br>Shows a framed flag after each author's name and hides posts from accounts based in countries you choose  | ios: X's own "based in" answers are learned from the responses X already loads (core "learned"); piko: on the Piko screen |  |
+| **Country filter**<br>Shows a framed flag beside each author's name and hides posts from accounts based in countries you choose  | ios: X's own "based in" answers are learned from the responses X already loads (core "learned"); piko: on the Piko screen |  |
 | **Custom download folder**<br>Change the download directory for video downloads | ios: downloads go to Photos |  |
 | **Custom emoji font**<br>Customise emoji font style | ios: no font settings on iOS |  |
 | **Custom font**<br>Customise font style | ios: no font settings on iOS |  |
@@ -162,7 +162,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `HIDE_WITHHELD` | Hide withheld accounts | piko: on the Piko screen |  |
 | `MEDIA_CAROUSEL_SMALL` | Arrange 2 to 4 items the same way | nfb:disable_media_carousel | pass 2026-12-10 (m111): with NeoFreeBird's carousel on (disable_media_carousel off, the default), search "photo dump": @norysqq's 2-photo post and @4PF_Rami's quoted 3-photo post show uncropped in a sideways row, as Android's small carousel does |
 | `NOT_INTERESTED_BUTTON` | "Not interested" button | piko: on the Piko screen | pass 2026-12-10: frown button only on posts with X's "Not interested" (DontLike) feedback; one tap → X's "Not interested" runs (its tray unseen) and Piko picks "Dieser Post ist nicht relevant" → the post folds into X's one-line "Danke. Du siehst in Zukunft weniger Posts wie diesen. Rückgängig"; X's Undo restores in two steps (reason, then not interested) as on stock X |
-| `COUNTRY_SHOW_FLAGS` | Show country flags | piko: on the Piko screen | seen 2026-12-10: flags after names on the home timeline (🇪🇸 🇦🇺 🇬🇧 🇺🇸, 🌏 for a region) |
+| `COUNTRY_SHOW_FLAGS` | Show country flags | piko: on the Piko screen | seen 2026-12-11 (m128): framed flag before the full name in the handle colour, as on Android (rig2 side by side): 🇺🇸 🇨🇦 🇩🇪 🇧🇷, the EU region tag; names no longer cut short. Unknown countries are looked up in the shared cache and placed when they arrive (no X lookup yet, see AUDIT.md) |
 | `COUNTRY_CLOUD_LOOKUP` | Look up countries in X-Posed's shared cache | piko: on the Piko screen |  |
 | `COUNTRY_X_LOOKUP` | Ask X about unknown accounts | ios: X's own "based in" answers are learned from the responses X already loads (core "learned") |  |
 | `COUNTRY_CONTRIBUTE` | Share X's answers with the cache | piko: on the Piko screen |  |
