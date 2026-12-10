@@ -210,6 +210,14 @@ static id PPItem(NSString *key, NSString *symbol, void (^action)(void)) {
     return PPItemTitled(PikoString(key), key, symbol, action);
 }
 
+/// "Allow ads from account" (share sheet and profile menu): the account joins or leaves the list.
+void PikoAllowAdsToggle(NSString *handle) {
+    handle = [handle stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"@ "]].lowercaseString;
+    if (!handle.length) return;
+    BOOL added = PPToggle(@"ads_allowed_accounts", handle);
+    PikoToast(PPFormat(added ? @"piko_ads_allowed_account_added" : @"piko_ads_allowed_account_removed", [@"@" stringByAppendingString:handle]));
+}
+
 NSArray *PikoPostMenuItems(PikoPost *post) {
     NSMutableArray *items = [NSMutableArray array];
     NSUserDefaults *d = PikoDefaults();
@@ -224,11 +232,8 @@ NSArray *PikoPostMenuItems(PikoPost *post) {
         [items addObject:PPItem(@"piko_title_native_reader_mode", @"doc.plaintext", ^{ PikoReaderOpen(PPTop(), sid); })];
     }
     if ([d boolForKey:@"ads_allow_ads_button"] && post.handle.length) {
-        NSString *handle = post.handle.lowercaseString;
-        [items addObject:PPItem(@"piko_allow_ads_from_account", @"megaphone", ^{
-            BOOL added = PPToggle(@"ads_allowed_accounts", handle);
-            PikoToast(PPFormat(added ? @"piko_ads_allowed_account_added" : @"piko_ads_allowed_account_removed", [@"@" stringByAppendingString:handle]));
-        })];
+        NSString *handle = post.handle;
+        [items addObject:PPItem(@"piko_allow_ads_from_account", @"megaphone", ^{ PikoAllowAdsToggle(handle); })];
     }
     if ([d boolForKey:@"mute_add_muted_word_menu"]) {
         id account = post.account;

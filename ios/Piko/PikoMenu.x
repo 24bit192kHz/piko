@@ -301,6 +301,106 @@ static NSString *PMDescribe(id list) {
 %end
 %end
 
+
+// MARK: - Profile menu: "Allow ads from account" (Android: the profile menu's button)
+
+void PikoAllowAdsToggle(NSString *handle);
+
+/// Text without the bidi marks X wraps names in (U+200E/F, U+202A–E, U+2066–9).
+static NSString *PMPlain(NSString *s) {
+    static NSCharacterSet *marks;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableCharacterSet *m = [NSMutableCharacterSet characterSetWithRange:NSMakeRange(0x202A, 5)];
+        [m addCharactersInRange:NSMakeRange(0x2066, 4)];
+        [m addCharactersInRange:NSMakeRange(0x200E, 2)];
+        marks = m;
+    });
+    return [[s componentsSeparatedByCharactersInSet:marks] componentsJoinedByString:@""];
+}
+
+/// The account a profile's "…" menu is about, read off X's own "@name share via…" entry
+/// (SHARE_PROFILE_VIA_ACTION_FORMAT, which only that menu has), or nil for any other menu.
+static NSString *PMProfileHandle(NSArray *children, NSUInteger *at) {
+    static NSString *prefix, *suffix;
+    if (!prefix) {
+        NSString *f = [PikoXText(@"T1Strings_T1Strings", @"SHARE_PROFILE_VIA_ACTION_FORMAT") stringByReplacingOccurrencesOfString:@"…" withString:@"..."];
+        NSRange r = f ? [f rangeOfString:@"%@"] : NSMakeRange(NSNotFound, 0);
+        if (r.location == NSNotFound) return nil;
+        suffix = [f substringFromIndex:NSMaxRange(r)];
+        prefix = [f substringToIndex:r.location];
+    }
+    NSUInteger i = 0;
+    for (UIMenuElement *e in children) {
+        if ([e isKindOfClass:UIMenu.class]) {
+            NSString *h = PMProfileHandle(((UIMenu *)e).children, NULL);
+            if (h) { if (at) *at = NSNotFound; return h; }
+        } else if ([e respondsToSelector:@selector(title)]) {
+            NSString *t = [PMPlain(e.title) stringByReplacingOccurrencesOfString:@"…" withString:@"..."];
+            // (hasPrefix:/hasSuffix: are NO for an empty string: German's format starts with the name)
+            if (t.length > prefix.length + suffix.length && (!prefix.length || [t hasPrefix:prefix]) && (!suffix.length || [t hasSuffix:suffix])) {
+                if (at) *at = i;
+                return [t substringWithRange:NSMakeRange(prefix.length, t.length - prefix.length - suffix.length)];
+            }
+        }
+        i++;
+    }
+    return nil;
+}
+
+static BOOL PMHasPikoAction(NSArray *children) {
+    for (UIMenuElement *e in children) {
+        if ([e isKindOfClass:UIAction.class] && [((UIAction *)e).identifier hasPrefix:@"piko."]) return YES;
+        if ([e isKindOfClass:UIMenu.class] && PMHasPikoAction(((UIMenu *)e).children)) return YES;
+    }
+    return NO;
+}
+
+/// The profile menu's entries with Piko's after X's "share via", or nil to keep X's.
+static NSArray *PMProfileChildren(NSArray *children) {
+    if (![children isKindOfClass:NSArray.class] || !children.count || ![PikoDefaults() boolForKey:@"ads_allow_ads_button"]) return nil;
+    if (PMHasPikoAction(children)) return nil;
+    NSUInteger at = NSNotFound;
+    NSString *handle = PMProfileHandle(children, &at);
+    if (!handle.length) return nil;
+    UIAction *allow = [UIAction actionWithTitle:PikoString(@"piko_allow_ads_from_account") image:[UIImage systemImageNamed:@"megaphone"]
+                                     identifier:@"piko.allow_ads" handler:^(__kindof UIAction *a) { PikoAllowAdsToggle(handle); }];
+    NSMutableArray *out = [children mutableCopy];
+    [out insertObject:allow atIndex:at == NSNotFound ? out.count : at + 1];
+    PMLog(@"profile menu: +allow ads for %@", handle);
+    return out;
+}
+
+%group ProfileMenu
+%hook UIMenu
++ (UIMenu *)menuWithTitle:(NSString *)title image:(UIImage *)image identifier:(UIMenuIdentifier)identifier options:(UIMenuOptions)options children:(NSArray *)children {
+    return %orig(title, image, identifier, options, PMProfileChildren(children) ?: children);
+}
++ (UIMenu *)menuWithChildren:(NSArray *)children {
+    return %orig(PMProfileChildren(children) ?: children);
+}
+- (UIMenu *)menuByReplacingChildren:(NSArray *)children {
+    return %orig(PMProfileChildren(children) ?: children);
+}
+%end
+
+// X fills the menu when it opens: the entries reach UIKit through a deferred element's completion.
+%hook UIDeferredMenuElement
++ (instancetype)elementWithProvider:(void (^)(void (^)(NSArray *)))provider {
+    if (!provider) return %orig;
+    return %orig(^(void (^done)(NSArray *)) {
+        provider(^(NSArray *elements) { done(PMProfileChildren(elements) ?: elements); });
+    });
+}
++ (instancetype)elementWithUncachedProvider:(void (^)(void (^)(NSArray *)))provider {
+    if (!provider) return %orig;
+    return %orig(^(void (^done)(NSArray *)) {
+        provider(^(NSArray *elements) { done(PMProfileChildren(elements) ?: elements); });
+    });
+}
+%end
+%end
+
 %group Pasteboard
 // Copy link and Share via: the link as it leaves the app.
 %hook PMPasteboard
@@ -367,6 +467,7 @@ static NSString *PMDescribe(id list) {
 
 %ctor {
     if (objc_getClass("T1ShareMenuActionItemProvider") && objc_getClass("TFNAnimatableButton") && objc_getClass("T1ShareSheetBuilder")) %init(PostMenu);
+    %init(ProfileMenu);
     // The general pasteboard is a private subclass that overrides the setters: hook its own class.
     %init(Pasteboard, PMPasteboard = object_getClass(UIPasteboard.generalPasteboard));
 }

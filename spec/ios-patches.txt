@@ -3,7 +3,7 @@
 # scripts/parity-report.py derives every other patch's answer from its settings.
 #
 #   <patch name> | <answer>
-Allow ads from account button | piko: "Allow ads from account" in the share sheet (PikoPostMenu.m); gap: profile menu entry
+Allow ads from account button | piko: "Allow ads from account" in the share sheet (PikoPostMenu.m) and in the profile's "…" menu after X's "share via" (PikoMenu.x)
 Block redirecting to X Lite | android: X for Android's redirect to its new UI
 Bring back twitter | ios: build-ios.sh runs NeoFreeBird's rebrand.sh --twitter-branding (Twitter name, blue bird icons, blue launch screen), then twitter-names.py (Twitter in the 43 languages' permission texts and CFBundleName); nfb:restore_twitter_names
 Clear tracking params | nfb:strip_tracking_params
