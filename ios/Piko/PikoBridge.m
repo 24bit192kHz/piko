@@ -247,6 +247,14 @@ void PikoStart(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         PikoSettingsRegisterDefaults(PikoDefaults());
+#ifdef PIKO_DEV
+        // Dev builds: settings for a device test, from Documents/piko-set.plist (applied once).
+        NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+        NSURL *set = [docs URLByAppendingPathComponent:@"piko-set.plist"];
+        NSDictionary *values = [NSDictionary dictionaryWithContentsOfURL:set];
+        [values enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { [PikoDefaults() setObject:v forKey:k]; }];
+        if (values) [NSFileManager.defaultManager removeItemAtURL:set error:nil];
+#endif
 #ifdef PIKO_SELFTEST
         // Before X sends anything and before the response hook exists: nothing else touches the core.
         // (The core keeps the first database it opens, so a test build keeps the seeded test one.)

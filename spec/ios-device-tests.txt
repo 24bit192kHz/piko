@@ -10,3 +10,6 @@ Allow ads from account button | pass 2026-12-10 (share sheet); profile menu entr
 COUNTRY_SHOW_FLAGS | seen 2026-12-10: flags after names on the home timeline (🇪🇸 🇦🇺 🇬🇧 🇺🇸, 🌏 for a region)
 Bring back twitter | seen 2026-12-10: blue bird icon and "Twitter" on the home screen, blue bird in the timeline header; permission alerts said "X" (fixed by twitter-names.py, not yet on device)
 Legacy share links | pass 2026-12-10: "Link kopieren" copies https://x.com/lucia_txt/status/2130668440704958660 (the author's name; Piko's pasteboard hook sees it)
+TIMELINE_HIDE_POST_INLINE_METRICS | pass 2026-12-10: on → timeline action buttons without counts; off → 1K / 2,4K back
+TIMELINE_HIDE_NAVBAR_BADGE | pass 2026-12-10: the "1" on the compose tab (TFNBadgeView in T1TabView) gone; badges outside the tab bar untouched
+TIMELINE_HIDE_POST_DETAILED_METRICS | pass 2026-12-10: a post's own page shows its action buttons without counts while the timeline (inline off) keeps them

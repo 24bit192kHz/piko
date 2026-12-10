@@ -38,6 +38,9 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"mute_muted_quotes": @[@(PikoSettingString), @""],
         @"mute_muted_words": @[@(PikoSettingString), @""],
         @"piko_debug": @[@(PikoSettingBool), @NO],
+        @"timeline_hide_navbar_badge": @[@(PikoSettingBool), @NO],
+        @"timeline_hide_post_detailed_metrics": @[@(PikoSettingBool), @NO],
+        @"timeline_hide_post_inline_metrics": @[@(PikoSettingBool), @NO],
         @"timeline_hide_promote_button": @[@(PikoSettingBool), @NO],
         @"voice_note_cut_button": @[@(PikoSettingBool), @YES],
         @"voice_note_cut_sent": @[@(PikoSettingBool), @YES],
@@ -93,7 +96,10 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
         @{@"section": @"Timeline", @"title": @"piko_title_timeline", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_community_notes", @"desc": @"", @"key": @"misc_hide_comm_notes"},
-            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_quick_promote", @"desc": @"piko_pref_hide_quick_promote_desc", @"key": @"timeline_hide_promote_button"}]},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_quick_promote", @"desc": @"piko_pref_hide_quick_promote_desc", @"key": @"timeline_hide_promote_button"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_badge_nav_bar", @"desc": @"piko_pref_hide_badge_nav_bar_desc", @"key": @"timeline_hide_navbar_badge"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_post_inline_metrics", @"desc": @"piko_pref_hide_post_inline_metrics_desc", @"key": @"timeline_hide_post_inline_metrics"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_post_detailed_metrics", @"desc": @"piko_pref_hide_post_detailed_metrics_desc", @"key": @"timeline_hide_post_detailed_metrics"}]},
         @{@"section": @"Export", @"title": @"piko_title_backup", @"rows": @[
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_import_settings", @"desc": @"piko_pref_app_restart_rec", @"key": @"import_pref"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_export_settings", @"desc": @"", @"key": @"export_pref"},
