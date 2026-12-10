@@ -74,6 +74,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"vid_native_downloader_show_copy_icon": @[@(PikoSettingBool), @YES],
         @"voice_note_cut_button": @[@(PikoSettingBool), @YES],
         @"voice_note_cut_sent": @[@(PikoSettingBool), @YES],
+        @"voice_note_denoise": @[@(PikoSettingBool), @YES],
         };
     });
     return all;
@@ -143,6 +144,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_advanced_search", @"desc": @"piko_pref_advanced_search_desc", @"key": @"advanced_search"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_sent", @"desc": @"piko_pref_voice_note_cut_sent_desc", @"key": @"voice_note_cut_sent"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_button", @"desc": @"piko_pref_voice_note_cut_button_desc", @"key": @"voice_note_cut_button"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_denoise", @"desc": @"piko_pref_voice_note_denoise_desc", @"key": @"voice_note_denoise"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_block_update_screen", @"desc": @"piko_pref_block_update_screen_desc", @"key": @"misc_block_update_screen"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_social_proof", @"desc": @"piko_pref_hide_social_proof_desc", @"key": @"misc_hide_social_proof"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_search_suggestion", @"desc": @"piko_pref_search_suggestion_desc", @"key": @"misc_hide_search_suggestions"}]},
@@ -170,7 +172,9 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
         @{@"section": @"Export", @"title": @"piko_title_backup", @"rows": @[
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_import_settings", @"desc": @"piko_pref_app_restart_rec", @"key": @"import_pref"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_export_settings", @"desc": @"", @"key": @"export_pref"},
-            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_reset_settings", @"desc": @"", @"key": @"reset_pref"}]},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_reset_settings", @"desc": @"", @"key": @"reset_pref"},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_import_login_token", @"desc": @"", @"key": @"import_login_token"},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_export_login_token", @"desc": @"", @"key": @"export_login_token"}]},
         @{@"section": @"About", @"title": @"piko_title_about", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_debug", @"desc": @"", @"key": @"piko_debug"}]},
     ];

@@ -302,6 +302,64 @@ pub extern "C" fn piko_voice_resample(pcm: *const f32, n: usize, from: u32, to: 
     })
 }
 
+/// `pcm` without its background noise (DeepFilterNet3, native/pikodf: the network Android runs), same rate
+/// and length (`piko_free_floats`). False when this build has no denoiser, on an error, or past `budget_ms`
+/// (0 = no limit). `info` (optional, `piko_free_string`) gets the timings or the error, for the log.
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_voice_denoise(
+    pcm: *const f32, n: usize, rate: u32, budget_ms: u32, out: *mut *mut f32, out_len: *mut usize, info: *mut *mut c_char,
+) -> bool {
+    if !info.is_null() {
+        unsafe { *info = std::ptr::null_mut() };
+    }
+    let say = move |s: String| {
+        if !info.is_null() {
+            unsafe { *info = CString::new(s).map(|c| c.into_raw()).unwrap_or(std::ptr::null_mut()) };
+        }
+    };
+    if pcm.is_null() || out.is_null() || out_len.is_null() || rate == 0 || n == 0 {
+        return false;
+    }
+    #[cfg(feature = "denoise")]
+    {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        let deadline = (budget_ms > 0).then(|| start + Duration::from_millis(budget_ms as u64));
+        let pcm = unsafe { std::slice::from_raw_parts(pcm, n) };
+        let run = || {
+            // one network per note: nothing stays in memory between notes (as on Android)
+            let dfn = pikodf::Dfn::new(pikodf::Backend::Soniqo);
+            let mut tm = pikodf::Timing::default();
+            pikodf::denoise_note(&dfn, pcm, rate as usize, deadline, &mut tm).map(|y| (y, tm))
+        };
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+            Ok(Ok((y, tm))) => {
+                say(format!(
+                    "{:.1} s in {} ms (resample {:.0}, load {:.0}, features {:.0}, network {:.0}, filter {:.0} ms)",
+                    n as f64 / rate as f64, start.elapsed().as_millis(), tm.resample * 1e3, tm.load * 1e3,
+                    tm.features * 1e3, tm.network * 1e3, tm.filter * 1e3
+                ));
+                give_vec(y, out, out_len);
+                true
+            }
+            Ok(Err(e)) => {
+                say(format!("failed after {} ms: {e:#}", start.elapsed().as_millis()));
+                false
+            }
+            Err(_) => {
+                say("panic".into());
+                false
+            }
+        }
+    }
+    #[cfg(not(feature = "denoise"))]
+    {
+        let _ = budget_ms;
+        say("no denoiser in this build".into());
+        false
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn piko_free_floats(p: *mut f32, len: usize) {
     if !p.is_null() {

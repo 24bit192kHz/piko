@@ -4,6 +4,7 @@
 //   reads it for the preview and the upload.
 // - Heard (VOICE_NOTE_CUT_BUTTON): a scissors button next to a note's time plays a copy without its
 //   pauses through X's own player; when idle the time reads "0:42 → 0:31". Tap again for the original.
+// - Both without their background noise too (VOICE_NOTE_DENOISE, DeepFilterNet3 in the core).
 #import <AVFoundation/AVFoundation.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <UIKit/UIKit.h>
@@ -108,12 +109,32 @@ static BOOL PVModel(void) {
     return ready;
 }
 
-typedef NS_ENUM(NSInteger, PVOutcome) { PVFailed, PVNoPauses, PVCut };
+typedef NS_ENUM(NSInteger, PVOutcome) { PVFailed, PVNoPauses, PVCut, PVCleaned };
 
-/// The note at `src` without its pauses, written to `dst`. As on Android, a note that would lose less
-/// than 0.3 s, or keep less than 0.6 s, is left as it is (PVNoPauses).
-static PVOutcome PVCutFile(NSURL *src, NSURL *dst, NSDictionary *settings, double *beforeOut, double *afterOut,
+/// Android's budget for a note being sent (VoiceNotes.onRecorded): X waits for it, so noise removal gets
+/// what is left of 8 s after the cut, less 1.5 s kept for the encoder.
+static const double kPVMaxTotal = 8.0, kPVEncodeReserve = 1.5;
+
+/// VOICE_NOTE_DENOISE: the note without its background noise (DeepFilterNet3 in the shared core, the
+/// network Android runs), or NULL (off, failed, or past `budgetMs`; 0 = no limit). Free with piko_free_floats.
+static float *PVDenoise(const PVPcm *pcm, uint32_t budgetMs, size_t *outLen) {
+    if (![PikoDefaults() boolForKey:@"voice_note_denoise"]) return NULL;
+    float *out = NULL;
+    char *info = NULL;
+    BOOL ok = piko_voice_denoise(pcm->samples, pcm->count, (uint32_t)pcm->rate, budgetMs, &out, outLen, &info);
+    PVLog(@"denoise: %s", info ?: (ok ? "done" : "failed"));
+    if (info) piko_free_string(info);
+    return ok ? out : NULL;
+}
+
+/// The note at `src` without its pauses (and its background noise), written to `dst`, as Android's
+/// VoiceNotes does it: the cut is planned on the original, then made from the denoised audio.
+/// - Heard: a note that would lose less than 0.3 s, or keep less than 0.6 s, is left as it is (PVNoPauses).
+/// - Sent: one that would keep under 0.6 s or 15% is music or noise and stays as recorded (PVNoPauses);
+///   one without pauses is still sent without its noise (PVCleaned).
+static PVOutcome PVCutFile(NSURL *src, NSURL *dst, NSDictionary *settings, BOOL sent, double *beforeOut, double *afterOut,
                            NSArray<NSArray<NSNumber *> *> **segmentsOut) {
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
     if (!PVModel()) return PVFailed;
     PVPcm pcm = {0};
     if (!PVDecode(src, &pcm)) return PVFailed;
@@ -128,14 +149,41 @@ static PVOutcome PVCutFile(NSURL *src, NSURL *dst, NSDictionary *settings, doubl
             double before = pcm.count / pcm.rate, after = cutLen / pcm.rate;
             if (beforeOut) *beforeOut = before;
             if (afterOut) *afterOut = after;
-            if (before - after < 0.3 || after < 0.6) {
+            BOOL pauses = before - after >= 0.3;
+            BOOL skip = sent ? (after < 0.6 || after < before * 0.15) : (!pauses || after < 0.6);
+            float *clean = NULL;
+            size_t cleanLen = 0;
+            if (!skip) {
+                if (sent) {
+                    double budget = (kPVMaxTotal - kPVEncodeReserve - (CFAbsoluteTimeGetCurrent() - start)) * 1000;
+                    if (budget > 200) clean = PVDenoise(&pcm, (uint32_t)budget, &cleanLen);
+                } else if (after >= before * 0.15) {
+                    clean = PVDenoise(&pcm, 0, &cleanLen);
+                }
+            }
+            if (skip || (sent && !pauses && !clean)) {
                 outcome = PVNoPauses;
-            } else if (PVEncode(cut, cutLen, pcm.rate, settings, dst)) {
-                outcome = PVCut;
-                if (segmentsOut) {
-                    NSMutableArray *a = [NSMutableArray array];
-                    for (size_t i = 0; i + 2 < segsLen; i += 3) [a addObject:@[@(segs[i]), @(segs[i + 1]), @(segs[i + 2])]];
-                    *segmentsOut = a;
+            } else {
+                if (clean) {
+                    // the same cut (or the whole note) made from the denoised audio
+                    double whole[2] = {0, cleanLen / pcm.rate};
+                    float *c2 = NULL;
+                    double *s2 = NULL;
+                    size_t c2Len = 0, s2Len = 0;
+                    if (piko_voice_splice(clean, cleanLen, (uint32_t)pcm.rate, pauses ? kept : whole, pauses ? keptLen : 2, &c2, &c2Len, &s2, &s2Len)) {
+                        piko_free_floats(cut, cutLen);
+                        piko_free_doubles(segs, segsLen);
+                        cut = c2, cutLen = c2Len, segs = s2, segsLen = s2Len;
+                    }
+                    piko_free_floats(clean, cleanLen);
+                }
+                if (PVEncode(cut, cutLen, pcm.rate, settings, dst)) {
+                    outcome = pauses ? PVCut : PVCleaned;
+                    if (segmentsOut) {
+                        NSMutableArray *a = [NSMutableArray array];
+                        for (size_t i = 0; i + 2 < segsLen; i += 3) [a addObject:@[@(segs[i]), @(segs[i + 1]), @(segs[i + 2])]];
+                        *segmentsOut = a;
+                    }
                 }
             }
             piko_free_floats(cut, cutLen);
@@ -143,6 +191,8 @@ static PVOutcome PVCutFile(NSURL *src, NSURL *dst, NSDictionary *settings, doubl
         }
         piko_free_doubles(kept, keptLen);
     }
+    PVLog(@"%@ %@: outcome %ld in %.0f ms", sent ? @"sent" : @"heard", src.lastPathComponent, (long)outcome,
+          (CFAbsoluteTimeGetCurrent() - start) * 1000);
     PVPcmFree(&pcm);
     return outcome;
 }
@@ -297,10 +347,12 @@ static void PVToggle(UIView *bubble) {
     [bubble setNeedsLayout];
     __weak UIView *weakBubble = bubble;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSURL *dst = [[PVCacheDir() URLByAppendingPathComponent:PVSignature(url) ?: NSUUID.UUID.UUIDString] URLByAppendingPathExtension:@"m4a"];
+        // a denoised copy is cached apart from a plain one (Android's "#dfn3")
+        NSString *name = [PVSignature(url) ?: NSUUID.UUID.UUIDString stringByAppendingString:[PikoDefaults() boolForKey:@"voice_note_denoise"] ? @"-dfn3" : @""];
+        NSURL *dst = [[PVCacheDir() URLByAppendingPathComponent:name] URLByAppendingPathExtension:@"m4a"];
         double before = 0, after = 0;
         NSArray *segments = nil;
-        PVOutcome o = PVCutFile(url, dst, nil, &before, &after, &segments);
+        PVOutcome o = PVCutFile(url, dst, nil, NO, &before, &after, &segments);
         PVLog(@"heard cut: %@ outcome %ld %.2fs -> %.2fs", url.lastPathComponent, (long)o, before, after);
         dispatch_async(dispatch_get_main_queue(), ^{
             p.before = before;
@@ -655,13 +707,13 @@ static void PVCutRecording(AVAudioRecorder *recorder) {
     @try {
         NSURL *tmp = [[url URLByDeletingPathExtension] URLByAppendingPathExtension:[@"piko." stringByAppendingString:url.pathExtension ?: @"m4a"]];
         double before = 0, after = 0;
-        PVOutcome o = PVCutFile(url, tmp, recorder.settings, &before, &after, NULL);
+        PVOutcome o = PVCutFile(url, tmp, recorder.settings, YES, &before, &after, NULL);
         PVLog(@"sent cut: outcome %ld %.2fs -> %.2fs", (long)o, before, after);
-        if (o == PVCut) {
+        if (o == PVCut || o == PVCleaned) {
             NSError *error = nil;
             if ([NSFileManager.defaultManager replaceItemAtURL:url withItemAtURL:tmp backupItemName:nil options:0 resultingItemURL:nil error:&error]) {
                 NSString *sig = PVSignature(url);
-                if (sig) [PikoDefaults() setObject:[NSString stringWithFormat:@"%f|%f", before, after] forKey:[@"voice_sent:" stringByAppendingString:sig]];
+                if (sig && o == PVCut) [PikoDefaults() setObject:[NSString stringWithFormat:@"%f|%f", before, after] forKey:[@"voice_sent:" stringByAppendingString:sig]];
             }
         }
         [NSFileManager.defaultManager removeItemAtURL:tmp error:nil];

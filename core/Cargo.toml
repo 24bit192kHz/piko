@@ -20,6 +20,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 regex = "1"
 unicode-normalization = "0.1"
 memchr = "2"
+# DeepFilterNet3 noise removal for voice notes (iOS: tract, pure Rust; Android runs the same crate as its own
+# library with ONNX Runtime). Needs native/pikodf/fetch.sh's model.
+pikodf = { path = "../native/pikodf", optional = true, default-features = false, features = ["tract"] }
 
 [profile.release]
 opt-level = 3
@@ -39,3 +42,5 @@ harness = false
 default = []
 # Android has no usable system SQLite for the NDK: bundle it there (build-rust.sh passes it).
 bundled-sqlite = ["rusqlite/bundled"]
+# iOS: voice note noise removal (piko_voice_denoise).
+denoise = ["dep:pikodf"]

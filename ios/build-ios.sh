@@ -42,8 +42,14 @@ mkdir -p "$OUT" "$CACHE"
 echo "== gen-platforms"
 python3 "$P/scripts/gen-platforms.py"
 
-echo "== cargo: the core for aarch64-apple-ios"
-(cd "$P/core" && IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios)
+echo "== cargo: the core for aarch64-apple-ios (with DeepFilterNet3 for voice notes)"
+# soniqo's DeepFilterNet3 graph (checked by SHA-256), compiled into the core as in Android's libpikodf.
+"$P/native/pikodf/fetch.sh" --model-only
+# tract's ARM kernels are assembled by cc-rs: Theos's clang and SDK stand in for xcrun.
+SDK="$(ls -d "$THEOS"/sdks/iPhoneOS*.sdk | head -1)"
+(cd "$P/core" && SDKROOT="$SDK" CC_aarch64_apple_ios="$THEOS/toolchain/linux/iphone/bin/clang" \
+  AR_aarch64_apple_ios="$THEOS/toolchain/linux/iphone/bin/ar" IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+  cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios --features denoise)
 
 BUNDLE="$IOS/Piko/layout/Library/Application Support/Piko.bundle"
 # Voice notes: the Silero VAD weights the Android app ships (one copy, in the Android resources).

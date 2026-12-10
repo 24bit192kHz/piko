@@ -6,7 +6,8 @@ description = "DeepFilterNet3 for Piko's voice notes: libDF DSP + ONNX Runtime (
 license = "GPL-3.0-only"
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+# rlib: the iOS core links it in; build-android.sh asks for the cdylib (libpikodf.so).
+crate-type = ["rlib"]
 
 [[bin]]
 name = "pikodf-bench"

@@ -1,6 +1,7 @@
 #import "PikoSettingsViewController.h"
 #import "PikoBridge.h"
 #import "PikoHiddenLog.h"
+#import "PikoLoginToken.h"
 #import "PikoBackup.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/message.h>
@@ -248,6 +249,10 @@ void PikoReaderClearCache(void);
         PikoReaderClearCache();
     } else if ([key isEqualToString:@"reset_pref"]) {
         [self confirmReset];
+    } else if ([key isEqualToString:@"import_login_token"]) {
+        PikoLoginTokenImport(self, [tableView cellForRowAtIndexPath:ip]);
+    } else if ([key isEqualToString:@"export_login_token"]) {
+        PikoLoginTokenExport(self, [tableView cellForRowAtIndexPath:ip]);
     }
 }
 

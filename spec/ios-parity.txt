@@ -49,7 +49,6 @@ AUTO_UPDATE                     ios: updates come from the SideStore/AltStore so
 UPDATE_CHECK_NOW                ios: updates come from the SideStore/AltStore source (ios/altsource.json)
 VOICE_POST                      ios: X for iOS records voice posts itself (the feature Android copies)
 VOICE_POST_BUTTON               ios: X for iOS has its own voice post button
-VOICE_NOTE_DENOISE              gap: voice note denoise
 # Timeline
 NOT_INTERESTED_CLEAR            ios: after Piko picks "This post isn't relevant", X for iOS's row never names the author, so there is no list of authors to forget; X's own Undo stays in the row
 MEDIA_CAROUSEL                  nfb:disable_media_carousel
@@ -86,8 +85,6 @@ DELETE_FONT                     ios: no font settings on iOS
 ADD_EMOJI_FONT                  ios: no font settings on iOS
 DELETE_EMOJI_FONT               ios: no font settings on iOS
 # Backup, logging, about
-IMPORT_LOGIN_TOKEN              gap: login token import
-EXPORT_LOGIN_TOKEN              gap: login token export
 LOG_RES                         android: response logging for debugging
 LOG_RES_OVRD                    android: response logging for debugging
 PATCH_INFO                      ios: the About section of the Piko screen

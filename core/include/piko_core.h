@@ -90,6 +90,10 @@ bool piko_voice_plan(const float *pcm, size_t n, uint32_t rate, double **kept, s
 bool piko_voice_splice(const float *audio, size_t n, uint32_t rate, const double *kept, size_t kept_len,
                        float **out, size_t *out_len, double **segments, size_t *segments_len);
 bool piko_voice_resample(const float *pcm, size_t n, uint32_t from, uint32_t to, float **out, size_t *out_len);
+/* Background noise removed (DeepFilterNet3, as Android), same rate and length; false without a denoiser, on
+ * an error or past budget_ms (0 = none). info (optional): timings or the error, free with piko_free_string. */
+bool piko_voice_denoise(const float *pcm, size_t n, uint32_t rate, uint32_t budget_ms, float **out, size_t *out_len,
+                        char **info);
 void piko_free_floats(float *p, size_t len);
 void piko_free_doubles(double *p, size_t len);
 
