@@ -33,7 +33,9 @@
     {"core": "countryAllowed",         "setting": "COUNTRY_ALLOWED"},
     {"core": "mutedWords",             "setting": "MUTE_MUTED_WORDS"},
     {"core": "hideCommNotes",          "setting": "MISC_HIDE_COMM_NOTES",            "gate": "hideCommunityNote"},
-    {"core": "hidePromoteButton",      "setting": "TIMELINE_HIDE_PROMOTE_BUTTON",    "gate": "hidePromoteButton"}
+    {"core": "hidePromoteButton",      "setting": "TIMELINE_HIDE_PROMOTE_BUTTON",    "gate": "hidePromoteButton"},
+    {"core": "hideCommBadge",          "setting": "TIMELINE_HIDE_COMM_BADGE",        "gate": "hideCommBadge"},
+    {"core": "hideHiddenReplies",      "setting": "TIMELINE_HIDE_HIDDEN_REPLIES",    "gate": "hideHiddenReplies"}
   ],
   "derived": {
     "countryBlockEnabled": "COUNTRY_BLOCK_ENABLED and a non-empty blocked list",

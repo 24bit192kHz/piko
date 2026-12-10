@@ -49,6 +49,8 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"native_share_menu_to_hide": @[@(PikoSettingString), @""],
         @"not_interested_button": @[@(PikoSettingBool), @YES],
         @"piko_debug": @[@(PikoSettingBool), @NO],
+        @"timeline_hide_community_badge": @[@(PikoSettingBool), @NO],
+        @"timeline_hide_hidden_replies": @[@(PikoSettingBool), @NO],
         @"timeline_hide_navbar_badge": @[@(PikoSettingBool), @NO],
         @"timeline_hide_post_detailed_metrics": @[@(PikoSettingBool), @NO],
         @"timeline_hide_post_inline_metrics": @[@(PikoSettingBool), @NO],
@@ -121,6 +123,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_community_notes", @"desc": @"", @"key": @"misc_hide_comm_notes"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_quick_promote", @"desc": @"piko_pref_hide_quick_promote_desc", @"key": @"timeline_hide_promote_button"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_hidden_replies", @"desc": @"", @"key": @"timeline_hide_hidden_replies"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_community_badge", @"desc": @"", @"key": @"timeline_hide_community_badge"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_badge_nav_bar", @"desc": @"piko_pref_hide_badge_nav_bar_desc", @"key": @"timeline_hide_navbar_badge"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_post_inline_metrics", @"desc": @"piko_pref_hide_post_inline_metrics_desc", @"key": @"timeline_hide_post_inline_metrics"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_post_detailed_metrics", @"desc": @"piko_pref_hide_post_detailed_metrics_desc", @"key": @"timeline_hide_post_detailed_metrics"}]},
@@ -160,5 +164,7 @@ NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults) {
     json[@"mutedWords"] = [defaults stringForKey:@"mute_muted_words"] ?: @"";
     json[@"hideCommNotes"] = @([defaults boolForKey:@"misc_hide_comm_notes"]);
     json[@"hidePromoteButton"] = @([defaults boolForKey:@"timeline_hide_promote_button"]);
+    json[@"hideCommBadge"] = @([defaults boolForKey:@"timeline_hide_community_badge"]);
+    json[@"hideHiddenReplies"] = @([defaults boolForKey:@"timeline_hide_hidden_replies"]);
     return json;
 }

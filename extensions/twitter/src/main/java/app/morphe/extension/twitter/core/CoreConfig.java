@@ -41,6 +41,8 @@ final class CoreConfig {
         str(json, "mutedWords", Settings.MUTE_MUTED_WORDS, true);
         bool(json, "hideCommNotes", Settings.MISC_HIDE_COMM_NOTES, SettingsStatus.hideCommunityNote);
         bool(json, "hidePromoteButton", Settings.TIMELINE_HIDE_PROMOTE_BUTTON, SettingsStatus.hidePromoteButton);
+        bool(json, "hideCommBadge", Settings.TIMELINE_HIDE_COMM_BADGE, SettingsStatus.hideCommBadge);
+        bool(json, "hideHiddenReplies", Settings.TIMELINE_HIDE_HIDDEN_REPLIES, SettingsStatus.hideHiddenReplies);
     }
 
     private static void bool(StringBuilder json, String core, BooleanSetting setting, boolean gate) {

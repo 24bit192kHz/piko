@@ -14,7 +14,8 @@ use crate::engine::{norm_handle, Engine};
 pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
     let hides = engine.verdicts.values().any(|h| *h);
     let flags = engine.config.show_flags && engine.db.is_some();
-    let posts = engine.config.hide_comm_notes || engine.config.hide_promote_button;
+    let c = &engine.config;
+    let posts = c.hide_comm_notes || c.hide_promote_button || c.hide_comm_badge || c.hide_hidden_replies;
     let tabs = !engine.config.explore_tabs_hidden.is_empty() && memchr::memmem::find(body, b"\"SegmentedTimelines\"").is_some();
     if !hides && !flags && !posts && !tabs {
         return None;
@@ -84,7 +85,33 @@ fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
     if c.hide_promote_button && m.remove("quick_promote_eligibility").is_some() {
         *ctx.changed = true;
     }
+    if c.hide_hidden_replies {
+        if let Some(v @ Value::Bool(true)) = m.get_mut("hasModeratedReplies") {
+            *v = Value::Bool(false);
+            *ctx.changed = true;
+        }
+    }
+    if c.hide_comm_badge {
+        for key in COMMUNITY_RELATIONSHIPS {
+            if let Some(Value::Object(r)) = m.get_mut(key) {
+                if let Some(role @ Value::String(_)) = r.get_mut("role") {
+                    if role.as_str() != Some("NonMember") {
+                        *role = Value::String("NonMember".into());
+                        *ctx.changed = true;
+                    }
+                }
+            }
+        }
+    }
 }
+
+/// Where a post carries its author's community role (X for Android's JSON mappers).
+const COMMUNITY_RELATIONSHIPS: [&str; 4] = [
+    "author_community_relationship",
+    "quoted_status_author_community_relationship",
+    "statuses_author_community_relationship",
+    "tweet_community_relationship",
+];
 
 /// Android's Customise.typeAheadResponse: the chosen sections of the search type-ahead
 /// (`/1.1/search/typeahead.json`) come back empty. `None` when nothing changes.
@@ -246,6 +273,17 @@ mod tests {
         let entries = &out["page_body"]["initial_timeline"]["timeline"]["timeline"]["instructions"][0]["entries"];
         assert_eq!(entries.as_array().unwrap().len(), 1);
         assert_eq!(entries[0]["entry_id"], "cursor-bottom-1");
+    }
+
+    #[test]
+    fn community_badge_and_hidden_replies() {
+        let body = br#"{"entries":[{"content":{"itemContent":{"hasModeratedReplies":true,"tweet_results":{"result":{"author_community_relationship":{"role":"Admin","community_results":{}}}}}}}]}"#;
+        let engine = Engine::new(Config::initial().overlay(br#"{"hideCommBadge":true,"hideHiddenReplies":true}"#), None);
+        let out: Value = serde_json::from_slice(&without_hidden(body, &engine).unwrap()).unwrap();
+        let item = &out["entries"][0]["content"]["itemContent"];
+        assert_eq!(item["hasModeratedReplies"], false);
+        assert_eq!(item["tweet_results"]["result"]["author_community_relationship"]["role"], "NonMember");
+        assert!(without_hidden(body, &Engine::new(Config::initial(), None)).is_none());
     }
 
     #[test]

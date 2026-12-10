@@ -57,6 +57,12 @@ pub struct Config {
     pub hide_comm_notes: bool,
     /// The "Promote" button left out of your posts (`quick_promote_eligibility`).
     pub hide_promote_button: bool,
+    /// Community role badges (Admin, Moderator…) left off posts: the relationship's role
+    /// becomes NonMember (Android: HideCommunityBadge on X's parsed relationship).
+    pub hide_comm_badge: bool,
+    /// The "hidden replies" entry of a post page left out (`hasModeratedReplies` false;
+    /// Android: HideHiddenRepliesPatch on X's parsed timeline item).
+    pub hide_hidden_replies: bool,
     /// Explore tabs left out, by X's tab id (for_you, trending, news, sports, entertainment, fun).
     /// Android hides them in X's parsed tab list (Customise.exploretabs), so only iOS sends it.
     pub explore_tabs_hidden: HashSet<String>,
@@ -99,6 +105,8 @@ impl Config {
             me: 0,
             hide_comm_notes: false,
             hide_promote_button: false,
+            hide_comm_badge: false,
+            hide_hidden_replies: false,
             explore_tabs_hidden: HashSet::new(),
             typeahead_hidden: HashSet::new(),
         }
@@ -208,6 +216,14 @@ impl Config {
                         }
                         b"hidePromoteButton" => {
                             c.hide_promote_button = w.member_bool().unwrap_or(c.hide_promote_button);
+                            true
+                        }
+                        b"hideCommBadge" => {
+                            c.hide_comm_badge = w.member_bool().unwrap_or(c.hide_comm_badge);
+                            true
+                        }
+                        b"hideHiddenReplies" => {
+                            c.hide_hidden_replies = w.member_bool().unwrap_or(c.hide_hidden_replies);
                             true
                         }
                         b"hideWithheld" => {

@@ -69,12 +69,10 @@ TIMELINE_UNSHORT_URL            nfb:block_link_tracking,strip_tracking_params
 MEDIA_HD_UPLOADS                nfb:upload_full_hd_videos
 TIMELINE_HIDE_IMMERSIVE_PLAYER  nfb:disable_immersive_scroll
 TIMELINE_HIDE_FORCE_TRANSLATE   nfb:disable_auto_translate
-TIMELINE_HIDE_HIDDEN_REPLIES    gap: "hidden replies" entry
 TIMELINE_ENABLE_VID_AUTO_ADVANCE gap: video auto-advance
 TIMELINE_ENABLE_VID_FORCE_HD    nfb:auto_highest_load
 TIMELINE_HIDE_NUDGE_BUTTON      gap: nudge button
 TIMELINE_SHOW_SENSITIVE_MEDIA   nfb:disable_sensitive_tweet_warnings
-TIMELINE_HIDE_COMM_BADGE        gap: community badge
 # Premium
 PREMIUM_UNDO_POSTS              nfb:undo_tweet_timeout
 PREMIUM_NAVBAR                  nfb:tab_bar_theming
