@@ -7,6 +7,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
     dispatch_once(&once, ^{
         all = @{
         @"ads_allowed_accounts": @[@(PikoSettingString), @""],
+        @"ads_allow_ads_button": @[@(PikoSettingBool), @YES],
         @"ads_hide_ad_label": @[@(PikoSettingBool), @YES],
         @"ads_hide_comm_to_join": @[@(PikoSettingBool), @YES],
         @"ads_hide_creators_to_sub": @[@(PikoSettingBool), @YES],
@@ -32,6 +33,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"hide_withheld": @[@(PikoSettingBool), @YES],
         @"misc_hide_comm_notes": @[@(PikoSettingBool), @NO],
         @"misc_hide_social_proof": @[@(PikoSettingBool), @NO],
+        @"mute_add_muted_word_menu": @[@(PikoSettingBool), @YES],
         @"mute_hide_replies_to_hidden": @[@(PikoSettingBool), @YES],
         @"mute_muted_quotes": @[@(PikoSettingString), @""],
         @"mute_muted_words": @[@(PikoSettingString), @""],
@@ -66,10 +68,12 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_country_show_flags", @"desc": @"piko_pref_country_show_flags_desc", @"key": @"country_show_flags"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_country_cloud_lookup", @"desc": @"piko_pref_country_cloud_lookup_desc", @"key": @"country_cloud_lookup"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_country_contribute", @"desc": @"piko_pref_country_contribute_desc", @"key": @"country_contribute"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_mute_add_muted_word_menu", @"desc": @"piko_pref_mute_add_muted_word_menu_desc", @"key": @"mute_add_muted_word_menu"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_mute_hide_replies_to_hidden", @"desc": @"piko_pref_mute_hide_replies_to_hidden_desc", @"key": @"mute_hide_replies_to_hidden"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_unfollowed_threads", @"desc": @"piko_pref_hide_unfollowed_threads_desc", @"key": @"hide_unfollowed_threads"},
             @{@"kind": @(PikoRowText), @"title": @"piko_pref_mute_muted_quotes", @"desc": @"piko_pref_mute_muted_quotes_desc", @"key": @"mute_muted_quotes"},
             @{@"kind": @(PikoRowText), @"title": @"piko_pref_mute_muted_words", @"desc": @"piko_pref_mute_muted_words_desc", @"key": @"mute_muted_words"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_allow_ads_button", @"desc": @"piko_pref_allow_ads_button_desc", @"key": @"ads_allow_ads_button"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_wtf_section", @"desc": @"", @"key": @"ads_hide_who_to_follow"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_cts_section", @"desc": @"", @"key": @"ads_hide_creators_to_sub"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_ctj_section", @"desc": @"", @"key": @"ads_hide_comm_to_join"},

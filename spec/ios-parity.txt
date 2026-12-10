@@ -25,12 +25,10 @@ BROWSE_OBJECT                   android: internal
 ADS_HIDE_PROMOTED_TRENDS        nfb:hide_promoted,hide_trends
 ADS_DEL_FROM_DB                 android: X Android's ad cache
 ADS_REMOVE_PREMIUM_UPSELL       nfb:hide_premium_offer
-ADS_ALLOW_ADS_BUTTON            gap: post menu entry that adds the author to ADS_ALLOWED_ACCOUNTS (the setting itself works)
 ADS_HIDDEN_POSTS_LOG            ios: the hidden-posts log's storage (PikoHiddenLog, same format)
 NOT_INTERESTED_BUTTON           gap: "Not interested" post menu entry
 NOT_INTERESTED_CLEAR            gap: goes with NOT_INTERESTED_BUTTON
 COUNTRY_X_LOOKUP                ios: X's own "based in" answers are learned from the responses X already loads (core "learned")
-MUTE_ADD_MUTED_WORD_MENU        gap: post menu entry that adds a muted word (MUTE_MUTED_WORDS works)
 MUTE_SELECTION_MENU             gap: text-selection "Mute" entry
 HIDE_GROK                       nfb:hide_grok_analyze,hide_grok_create,hide_grok_sidebar
 # Misc
