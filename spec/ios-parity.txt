@@ -66,7 +66,7 @@ TIMELINE_UNSHORT_URL            nfb:block_link_tracking,strip_tracking_params
 MEDIA_HD_UPLOADS                nfb:upload_full_hd_videos
 TIMELINE_HIDE_IMMERSIVE_PLAYER  nfb:disable_immersive_scroll
 TIMELINE_HIDE_FORCE_TRANSLATE   nfb:disable_auto_translate
-TIMELINE_ENABLE_VID_AUTO_ADVANCE gap: video auto-advance
+TIMELINE_ENABLE_VID_AUTO_ADVANCE ios: X for iOS's immersive player already moves on to the next video when one ends (seen 2026-12-10, m83)
 TIMELINE_ENABLE_VID_FORCE_HD    nfb:auto_highest_load
 TIMELINE_SHOW_SENSITIVE_MEDIA   nfb:disable_sensitive_tweet_warnings
 # Premium
