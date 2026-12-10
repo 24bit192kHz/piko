@@ -34,7 +34,23 @@ static UIViewController *PPTop(void) {
 /// A short note at the bottom of the screen, as Android's toast (system material, fades out).
 void PikoReaderOpen(UIViewController *from, long long statusID);
 
-void PikoToast(NSString *text) {
+/// Runs a toast's action button (a block kept on the button).
+@interface PPToastButton : UIButton
+@property (copy, nonatomic) void (^handler)(void);
+@end
+
+@implementation PPToastButton
+- (void)run {
+    void (^h)(void) = self.handler;
+    self.handler = nil;
+    UIView *pill = self.superview;
+    while (pill && ![pill isKindOfClass:UIVisualEffectView.class]) pill = pill.superview;
+    [pill removeFromSuperview];
+    if (h) h();
+}
+@end
+
+void PikoToastAction(NSString *text, NSString *action, void (^handler)(void)) {
     PikoMenuLog([@"toast: " stringByAppendingString:text ?: @""]);
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *host = PPTop().view.window;
@@ -46,23 +62,51 @@ void PikoToast(NSString *text) {
         UILabel *label = [UILabel new];
         label.text = text;
         label.numberOfLines = 2;
-        label.textAlignment = NSTextAlignmentCenter;
+        label.textAlignment = action.length ? NSTextAlignmentNatural : NSTextAlignmentCenter;
         label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
         label.textColor = UIColor.labelColor;
+        // An action (Undo) sits at the end in the app's tint, as in X's own toasts.
+        PPToastButton *button = nil;
+        CGFloat buttonW = 0;
+        if (action.length && handler) {
+            button = [PPToastButton buttonWithType:UIButtonTypeSystem];
+            [button setTitle:action forState:UIControlStateNormal];
+            button.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+            button.handler = handler;
+            [button addTarget:button action:@selector(run) forControlEvents:UIControlEventTouchUpInside];
+            [button sizeToFit];
+            buttonW = button.bounds.size.width + 12;
+        }
         CGFloat maxW = host.bounds.size.width - 64;
-        CGSize size = [label sizeThatFits:CGSizeMake(maxW - 32, CGFLOAT_MAX)];
-        CGFloat w = MIN(maxW, size.width + 32), h = size.height + 20;
+        CGSize size = [label sizeThatFits:CGSizeMake(maxW - 32 - buttonW, CGFLOAT_MAX)];
+        CGFloat w = MIN(maxW, size.width + 32 + buttonW), h = MAX(size.height, button.bounds.size.height) + 20;
         pill.frame = CGRectMake((host.bounds.size.width - w) / 2, host.bounds.size.height - host.safeAreaInsets.bottom - 90 - h, w, h);
-        label.frame = CGRectMake(16, 10, w - 32, size.height);
+        label.frame = CGRectMake(16, (h - size.height) / 2, w - 32 - buttonW, size.height);
         [pill.contentView addSubview:label];
+        if (button) {
+            button.frame = CGRectMake(w - 16 - button.bounds.size.width, (h - button.bounds.size.height) / 2,
+                                      button.bounds.size.width, button.bounds.size.height);
+            [pill.contentView addSubview:button];
+        }
         pill.alpha = 0;
         pill.accessibilityLabel = text;
         [host addSubview:pill];
+        if (button) {
+            CGRect r = [button convertRect:button.bounds toView:host];
+            PikoMenuLog([NSString stringWithFormat:@"toast action at %.0f,%.0f", CGRectGetMidX(r), CGRectGetMidY(r)]);
+        }
         UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, text);
-        [UIView animateWithDuration:0.2 animations:^{ pill.alpha = 1; } completion:^(BOOL done) {
-            [UIView animateWithDuration:0.3 delay:2.0 options:0 animations:^{ pill.alpha = 0; } completion:^(BOOL d) { [pill removeFromSuperview]; }];
-        }];
+        // The fade starts only after the wait: a delayed alpha animation sets alpha 0 at once, and a view
+        // with alpha 0 takes no touches, so the action could never be tapped.
+        [UIView animateWithDuration:0.2 animations:^{ pill.alpha = 1; }];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((button ? 4.0 : 2.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [UIView animateWithDuration:0.3 animations:^{ pill.alpha = 0; } completion:^(BOOL d) { [pill removeFromSuperview]; }];
+        });
     });
+}
+
+void PikoToast(NSString *text) {
+    PikoToastAction(text, nil, nil);
 }
 
 static NSArray<NSString *> *PPList(NSString *key) {

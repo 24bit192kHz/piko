@@ -21,3 +21,5 @@ FOUNDATION_EXPORT void PikoMenuLog(NSString *line);
 
 /// A short note at the bottom of the screen, as Android's toast.
 FOUNDATION_EXPORT void PikoToast(NSString *text);
+/// A toast with an action at its end (Undo), shown a little longer.
+FOUNDATION_EXPORT void PikoToastAction(NSString *text, NSString *action, void (^handler)(void));

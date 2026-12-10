@@ -137,8 +137,81 @@ pub fn norm(s: &str) -> String {
     b
 }
 
+
+/// Android's `MutedWords.clean`: a selection as a muted word, on one line without list separators,
+/// without punctuation around it, at most 100 characters.
+pub fn clean_selection(s: &str) -> String {
+    let mut t = String::with_capacity(s.len());
+    let mut gap = false;
+    for c in s.chars() {
+        if c == ',' || c == '،' || c.is_whitespace() {
+            gap = true;
+            continue;
+        }
+        if gap && !t.is_empty() {
+            t.push(' ');
+        }
+        gap = false;
+        t.push(c);
+    }
+    let t = t.trim_start_matches(|c| !keep(c)).trim_end_matches(|c| !keep(c));
+    if t.chars().count() > 100 {
+        t.chars().take(100).collect::<String>().trim().to_string()
+    } else {
+        t.to_string()
+    }
+}
+
+/// What `clean` keeps at a word's ends: letters, digits, '#', '@', '$', and symbols such as emoji
+/// (Java's OTHER_SYMBOL, here by the blocks that hold them).
+fn keep(c: char) -> bool {
+    let u = c as u32;
+    is_letter_or_digit(c)
+        || matches!(c, '#' | '@' | '$')
+        || (0x2190..=0x2BFF).contains(&u)
+        || (0x1F000..=0x1FAFF).contains(&u)
+        || u == 0x00A9
+        || u == 0x00AE
+}
+
+/// The words of the setting's value, in order (Android's `wordList`).
+fn word_list(raw: &str) -> Vec<&str> {
+    raw.split([',', '،', '\n']).map(str::trim).filter(|w| !w.is_empty()).collect()
+}
+
+/// The setting's value with `word` added (", "-joined as Android writes it), or `None` when an equal
+/// word (after `norm`) is there already.
+pub fn add_word(raw: &str, word: &str) -> Option<String> {
+    let n = norm(word);
+    let mut list = word_list(raw);
+    if n.is_empty() || list.iter().any(|w| norm(w) == n) {
+        return None;
+    }
+    list.push(word.trim());
+    Some(list.join(", "))
+}
+
+/// The setting's value without `word` (Undo).
+pub fn remove_word(raw: &str, word: &str) -> String {
+    let n = norm(word);
+    word_list(raw).into_iter().filter(|w| norm(w) != n).collect::<Vec<_>>().join(", ")
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn selection_becomes_a_word() {
+        use super::{add_word, clean_selection, remove_word};
+        assert_eq!(clean_selection("  “too,\nhii!” "), "too hii");
+        assert_eq!(clean_selection("(#moots)"), "#moots");
+        assert_eq!(clean_selection("...😀!"), "😀");
+        assert_eq!(clean_selection("?!"), "");
+        assert_eq!(add_word("a, b", "Too").as_deref(), Some("a, b, Too"));
+        assert_eq!(add_word("a, too", "TOO"), None);
+        assert_eq!(add_word("", "x").as_deref(), Some("x"));
+        assert_eq!(remove_word("a, Too، b", "too"), "a, b");
+    }
+
     use super::*;
 
     #[test]

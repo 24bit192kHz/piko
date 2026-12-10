@@ -357,3 +357,26 @@ pub extern "C" fn piko_reader_script(text_only: bool, hide_quoted: bool, no_grok
 pub extern "C" fn piko_advanced_search_query(fields: *const c_char) -> *mut c_char {
     api::guard(std::ptr::null_mut(), || give(Some(crate::search::query(unsafe { str_arg(fields) }.unwrap_or("")))))
 }
+
+/// "Mute" in the text selection menu (core/src/muted.rs): the selection as a muted word ("" when
+/// nothing is left of it).
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_mute_clean(selection: *const c_char) -> *mut c_char {
+    api::guard(std::ptr::null_mut(), || give(Some(crate::muted::clean_selection(unsafe { str_arg(selection) }.unwrap_or("")))))
+}
+
+/// The muted words setting with `word` added, or NULL when it is there already.
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_mute_add(list: *const c_char, word: *const c_char) -> *mut c_char {
+    api::guard(std::ptr::null_mut(), || {
+        give(crate::muted::add_word(unsafe { str_arg(list) }.unwrap_or(""), unsafe { str_arg(word) }.unwrap_or("")))
+    })
+}
+
+/// The muted words setting without `word`.
+#[unsafe(no_mangle)]
+pub extern "C" fn piko_mute_remove(list: *const c_char, word: *const c_char) -> *mut c_char {
+    api::guard(std::ptr::null_mut(), || {
+        give(Some(crate::muted::remove_word(unsafe { str_arg(list) }.unwrap_or(""), unsafe { str_arg(word) }.unwrap_or(""))))
+    })
+}

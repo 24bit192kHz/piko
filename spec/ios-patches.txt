@@ -40,3 +40,4 @@ Steady vertical video size | android: X for Android's video resize glitch
 Support external downloader | android: hands links to another Android app
 Voice note speed and seeking | piko: speed pill (1×–2×, saved) under the time in each voice note, PikoVoice.x; seeking: X for iOS drags the waveform itself
 Show deleted quotes | piko: the core gives a post whose quoted post X left out a tombstone quote with "This Tweet has been deleted." (core/src/rewrite.rs), drawn by X's own quote box; gap: the page of a deleted post
+Mute selected text | piko: "Mute" in a post's text selection menu (PikoMuteSelection.x): the cleaned word goes on Piko's muted words and the post id on the muted ids (core/src/muted.rs), the post page closes, the timelines already loaded drop what the core now hides, and a toast offers Undo; X's own muted words are left alone (Android also adds the word there)

@@ -105,6 +105,13 @@ char *piko_reader_script(bool text_only, bool hide_quoted, bool no_grok);
  * filled in. Free with piko_free_string. */
 char *piko_advanced_search_query(const char *fields);
 
+/* "Mute" in the text selection menu (core/src/muted.rs): the selection as a muted word ("" when
+ * nothing is left), the muted words setting with a word added (NULL when it is there already) or
+ * removed. Free with piko_free_string. */
+char *piko_mute_clean(const char *selection);
+char *piko_mute_add(const char *list, const char *word);
+char *piko_mute_remove(const char *list, const char *word);
+
 #ifdef __cplusplus
 }
 #endif
