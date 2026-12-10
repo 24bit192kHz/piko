@@ -20,7 +20,7 @@ NSUserDefaults *PikoDefaults(void) {
 
 #pragma mark - Strings
 
-static NSBundle *PikoBundle(void) {
+NSBundle *PikoBundle(void) {
     static NSBundle *bundle;
     static dispatch_once_t once;
     dispatch_once(&once, ^{

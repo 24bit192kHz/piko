@@ -56,10 +56,8 @@ RESET_FLAGS                     android: X Android feature switches
 ADVANCED_SEARCH                 gap: advanced search screen
 AUTO_UPDATE                     ios: updates come from the SideStore/AltStore source (ios/altsource.json)
 UPDATE_CHECK_NOW                ios: updates come from the SideStore/AltStore source (ios/altsource.json)
-VOICE_POST                      gap: voice posts
-VOICE_POST_BUTTON               gap: voice posts
-VOICE_NOTE_CUT_SENT             gap: voice note trimming
-VOICE_NOTE_CUT_BUTTON           gap: voice note trimming
+VOICE_POST                      ios: X for iOS records voice posts itself (the feature Android copies)
+VOICE_POST_BUTTON               ios: X for iOS has its own voice post button
 VOICE_NOTE_DENOISE              gap: voice note denoise
 # Timeline
 MEDIA_CAROUSEL                  nfb:disable_media_carousel

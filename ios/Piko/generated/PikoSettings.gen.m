@@ -37,6 +37,8 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"mute_muted_words": @[@(PikoSettingString), @""],
         @"piko_debug": @[@(PikoSettingBool), @NO],
         @"timeline_hide_promote_button": @[@(PikoSettingBool), @NO],
+        @"voice_note_cut_button": @[@(PikoSettingBool), @YES],
+        @"voice_note_cut_sent": @[@(PikoSettingBool), @YES],
         };
     });
     return all;
@@ -81,6 +83,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_posts_for_you", @"desc": @"", @"key": @"ads_hide_explore_posts_for_you"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_hidden_posts_log", @"desc": @"piko_pref_hidden_posts_log_desc", @"key": @"ads_show_hidden_posts_log"}]},
         @{@"section": @"Misc", @"title": @"piko_title_misc", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_sent", @"desc": @"piko_pref_voice_note_cut_sent_desc", @"key": @"voice_note_cut_sent"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_button", @"desc": @"piko_pref_voice_note_cut_button_desc", @"key": @"voice_note_cut_button"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_social_proof", @"desc": @"piko_pref_hide_social_proof_desc", @"key": @"misc_hide_social_proof"}]},
         @{@"section": @"Timeline", @"title": @"piko_title_timeline", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},

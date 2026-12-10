@@ -46,6 +46,8 @@ echo "== cargo: the core for aarch64-apple-ios"
 (cd "$P/core" && IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios)
 
 BUNDLE="$IOS/Piko/layout/Library/Application Support/Piko.bundle"
+# Voice notes: the Silero VAD weights the Android app ships (one copy, in the Android resources).
+cp "$P/patches/src/main/resources/twitter/voice/silero_vad_v6.bin" "$BUNDLE/"
 rm -rf "$BUNDLE/selftest"
 if [ "$selftest" = 1 ]; then
   echo "== selftest: the Android core's answers for the captured responses"

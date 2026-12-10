@@ -1,0 +1,470 @@
+// X Chat voice notes without the pauses, as the Android app does it (VoiceNotes.java), with the cut
+// itself in the shared core (core/src/voice.rs, the same code Android runs):
+// - Sent (VOICE_NOTE_CUT_SENT): when X's recorder stops, the pauses are cut from its file before X
+//   reads it for the preview and the upload.
+// - Heard (VOICE_NOTE_CUT_BUTTON): a scissors button next to a note's time plays a copy without its
+//   pauses through X's own player; when idle the time reads "0:42 → 0:31". Tap again for the original.
+#import <AVFoundation/AVFoundation.h>
+#import <CommonCrypto/CommonDigest.h>
+#import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+#import "PikoBridge.h"
+#import "piko_core.h"
+
+#ifdef PIKO_DEV
+/// Dev builds: what the voice hooks did, in Documents/piko-voice.log.
+static void PVLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
+static void PVLog(NSString *format, ...) {
+    va_list ap;
+    va_start(ap, format);
+    NSString *line = [[NSString alloc] initWithFormat:format arguments:ap];
+    va_end(ap);
+    NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    NSString *path = [docs URLByAppendingPathComponent:@"piko-voice.log"].path;
+    @synchronized (NSFileManager.class) {
+        if (![NSFileManager.defaultManager fileExistsAtPath:path]) [NSData.data writeToFile:path atomically:NO];
+        NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
+        [h seekToEndOfFile];
+        [h writeData:[[NSString stringWithFormat:@"%@ %@\n", NSDate.date, line] dataUsingEncoding:NSUTF8StringEncoding]];
+        [h closeFile];
+    }
+}
+#else
+#define PVLog(...) do { } while (0)
+#endif
+
+#pragma mark - Audio in and out
+
+typedef struct {
+    float *samples;
+    size_t count;
+    double rate;
+} PVPcm;
+
+static void PVPcmFree(PVPcm *p) {
+    free(p->samples);
+    p->samples = NULL;
+    p->count = 0;
+}
+
+/// The file as mono float samples at its own rate (channels averaged).
+static BOOL PVDecode(NSURL *url, PVPcm *out) {
+    NSError *error = nil;
+    AVAudioFile *file = [[AVAudioFile alloc] initForReading:url commonFormat:AVAudioPCMFormatFloat32 interleaved:NO error:&error];
+    if (!file || file.length <= 0) return NO;
+    AVAudioFormat *format = file.processingFormat;
+    AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:(AVAudioFrameCount)file.length];
+    if (!buffer || ![file readIntoBuffer:buffer error:&error]) return NO;
+    AVAudioFrameCount n = buffer.frameLength;
+    NSUInteger channels = format.channelCount;
+    float *mono = malloc(sizeof(float) * MAX(n, 1));
+    if (!mono) return NO;
+    for (AVAudioFrameCount i = 0; i < n; i++) {
+        float s = 0;
+        for (NSUInteger c = 0; c < channels; c++) s += buffer.floatChannelData[c][i];
+        mono[i] = channels > 1 ? s / channels : s;
+    }
+    out->samples = mono;
+    out->count = n;
+    out->rate = format.sampleRate;
+    return YES;
+}
+
+/// Mono samples to an AAC file (the container from the extension), as X's recorder writes them.
+static BOOL PVEncode(const float *samples, size_t count, double rate, NSDictionary *recorderSettings, NSURL *url) {
+    NSMutableDictionary *settings = [NSMutableDictionary dictionary];
+    settings[AVFormatIDKey] = recorderSettings[AVFormatIDKey] ?: @(kAudioFormatMPEG4AAC);
+    settings[AVSampleRateKey] = @(rate);
+    settings[AVNumberOfChannelsKey] = @1;
+    if (recorderSettings[AVEncoderBitRateKey]) settings[AVEncoderBitRateKey] = recorderSettings[AVEncoderBitRateKey];
+    if (recorderSettings[AVEncoderAudioQualityKey]) settings[AVEncoderAudioQualityKey] = recorderSettings[AVEncoderAudioQualityKey];
+    NSError *error = nil;
+    [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+    AVAudioFile *file = [[AVAudioFile alloc] initForWriting:url settings:settings commonFormat:AVAudioPCMFormatFloat32 interleaved:NO error:&error];
+    if (!file) return NO;
+    AVAudioFormat *format = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:rate channels:1 interleaved:NO];
+    const size_t chunk = 1 << 15;
+    for (size_t at = 0; at < count; at += chunk) {
+        AVAudioFrameCount n = (AVAudioFrameCount)MIN(chunk, count - at);
+        AVAudioPCMBuffer *buffer = [[AVAudioPCMBuffer alloc] initWithPCMFormat:format frameCapacity:n];
+        buffer.frameLength = n;
+        memcpy(buffer.floatChannelData[0], samples + at, sizeof(float) * n);
+        if (![file writeFromBuffer:buffer error:&error]) return NO;
+    }
+    return YES;
+}
+
+#pragma mark - The cut (core/src/voice.rs)
+
+static BOOL PVModel(void) {
+    static BOOL ready;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *path = [PikoBundle() pathForResource:@"silero_vad_v6" ofType:@"bin"];
+        NSData *weights = path ? [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil] : nil;
+        ready = weights && piko_voice_load(weights.bytes, weights.length);
+    });
+    return ready;
+}
+
+typedef NS_ENUM(NSInteger, PVOutcome) { PVFailed, PVNoPauses, PVCut };
+
+/// The note at `src` without its pauses, written to `dst`. As on Android, a note that would lose less
+/// than 0.3 s, or keep less than 0.6 s, is left as it is (PVNoPauses).
+static PVOutcome PVCutFile(NSURL *src, NSURL *dst, NSDictionary *settings, double *beforeOut, double *afterOut,
+                           NSArray<NSArray<NSNumber *> *> **segmentsOut) {
+    if (!PVModel()) return PVFailed;
+    PVPcm pcm = {0};
+    if (!PVDecode(src, &pcm)) return PVFailed;
+    double *kept = NULL;
+    size_t keptLen = 0;
+    PVOutcome outcome = PVFailed;
+    if (piko_voice_plan(pcm.samples, pcm.count, (uint32_t)pcm.rate, &kept, &keptLen)) {
+        float *cut = NULL;
+        double *segs = NULL;
+        size_t cutLen = 0, segsLen = 0;
+        if (piko_voice_splice(pcm.samples, pcm.count, (uint32_t)pcm.rate, kept, keptLen, &cut, &cutLen, &segs, &segsLen)) {
+            double before = pcm.count / pcm.rate, after = cutLen / pcm.rate;
+            if (beforeOut) *beforeOut = before;
+            if (afterOut) *afterOut = after;
+            if (before - after < 0.3 || after < 0.6) {
+                outcome = PVNoPauses;
+            } else if (PVEncode(cut, cutLen, pcm.rate, settings, dst)) {
+                outcome = PVCut;
+                if (segmentsOut) {
+                    NSMutableArray *a = [NSMutableArray array];
+                    for (size_t i = 0; i + 2 < segsLen; i += 3) [a addObject:@[@(segs[i]), @(segs[i + 1]), @(segs[i + 2])]];
+                    *segmentsOut = a;
+                }
+            }
+            piko_free_floats(cut, cutLen);
+            piko_free_doubles(segs, segsLen);
+        }
+        piko_free_doubles(kept, keptLen);
+    }
+    PVPcmFree(&pcm);
+    return outcome;
+}
+
+/// A note's signature: SHA-1 of its first 32 KB (Android's VoiceNotes.signature).
+static NSString *PVSignature(NSURL *url) {
+    NSFileHandle *h = [NSFileHandle fileHandleForReadingFromURL:url error:nil];
+    NSData *head = [h readDataOfLength:32 * 1024];
+    [h closeFile];
+    if (head.length == 0) return nil;
+    unsigned char d[CC_SHA1_DIGEST_LENGTH];
+    CC_SHA1(head.bytes, (CC_LONG)head.length, d);
+    NSMutableString *s = [NSMutableString string];
+    for (int i = 0; i < CC_SHA1_DIGEST_LENGTH; i++) [s appendFormat:@"%02x", d[i]];
+    return s;
+}
+
+#pragma mark - Time labels
+
+/// X's own "0:42": whole seconds, rounded.
+static NSString *PVClock(double seconds) {
+    long s = lround(MAX(0, seconds));
+    return [NSString stringWithFormat:@"%ld:%02ld", s / 60, s % 60];
+}
+
+/// "0:42 → 0:31", or right to left (Arabic) "٠:٣١ ← ٠:٤٢" read from the right.
+static NSString *PVBeforeAfter(double before, double after) {
+    BOOL rtl = [NSLocale characterDirectionForLanguage:NSLocale.preferredLanguages.firstObject ?: @"en"] == NSLocaleLanguageDirectionRightToLeft;
+    return rtl ? [NSString stringWithFormat:@"‏%@‏ ← ‏%@", PVClock(before), PVClock(after)]
+               : [NSString stringWithFormat:@"‎%@ → %@", PVClock(before), PVClock(after)];
+}
+
+#pragma mark - Notes heard without pauses
+
+typedef NS_ENUM(NSInteger, PVState) { PVProcessing, PVReady, PVNone, PVError, PVSent };
+
+@interface PVEntry : NSObject
+@property (nonatomic) PVState state;
+@property (nonatomic) BOOL on;
+@property (nonatomic) double before, after;
+@property (nonatomic, strong) NSURL *cut;
+@property (nonatomic, copy) NSArray<NSArray<NSNumber *> *> *segments;
+@end
+
+@implementation PVEntry
+@end
+
+static NSMutableDictionary<NSString *, PVEntry *> *PVEntries(void) {
+    static NSMutableDictionary *d;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ d = [NSMutableDictionary dictionary]; });
+    return d;
+}
+
+/// The pause-free copy to play instead of a note (X's player asks for the note's file).
+static NSURL *PVSubstitute(NSURL *url) {
+    if (!url.isFileURL) return url;
+    PVEntry *e;
+    @synchronized (PVEntries()) {
+        e = PVEntries()[url.path];
+    }
+    if (e) PVLog(@"player opens %@ (pause-free %d)", url.lastPathComponent, e.on && e.state == PVReady);
+    return e && e.on && e.state == PVReady && e.cut ? e.cut : url;
+}
+
+static NSURL *PVCacheDir(void) {
+    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+    NSURL *dir = [caches URLByAppendingPathComponent:@"piko_voicecut" isDirectory:YES];
+    [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    return dir;
+}
+
+static void *PVIvar(id obj, const char *name) {
+    Ivar iv = obj ? class_getInstanceVariable(object_getClass(obj), name) : NULL;
+    return iv ? (char *)(__bridge void *)obj + ivar_getOffset(iv) : NULL;
+}
+
+static id PVObjectIvar(id obj, const char *name) {
+    void **p = PVIvar(obj, name);
+    return p && *p ? (__bridge id)*p : nil;
+}
+
+/// The bubble's local file (Swift `URL?`: one NSURL reference on iOS 15–16).
+static NSURL *PVBubbleURL(UIView *view) {
+    id url = PVObjectIvar(view, "currentFileURL");
+    return [url isKindOfClass:NSURL.class] && [url isFileURL] ? url : nil;
+}
+
+static BOOL PVBubblePlaying(UIView *view) {
+    BOOL *p = PVIvar(view, "isPlaying");
+    return p ? *p : NO;
+}
+
+static const void *kPVButton = &kPVButton, *kPVLabelOf = &kPVLabelOf;
+
+static void PVDecorate(UIView *bubble);
+
+/// Presses the bubble's own play button, so X plays (now the copy, or the original) as for a tap.
+static void PVPressPlay(UIView *bubble) {
+    id button = PVObjectIvar(bubble, "$__lazy_storage_$_playPauseButton");
+    if ([button isKindOfClass:UIControl.class]) [(UIControl *)button sendActionsForControlEvents:UIControlEventTouchUpInside];
+}
+
+static void PVToggle(UIView *bubble) {
+    NSURL *url = PVBubbleURL(bubble);
+    if (!url) return;
+    PVEntry *e;
+    @synchronized (PVEntries()) {
+        e = PVEntries()[url.path];
+    }
+    if (e.state == PVProcessing) return;
+    if (e.state == PVReady) {
+        BOOL playing = PVBubblePlaying(bubble);
+        if (playing) PVPressPlay(bubble);  // stop the one playing; the next press opens the other file
+        e.on = !e.on;
+        PVDecorate(bubble);
+        PVPressPlay(bubble);
+        return;
+    }
+    PVEntry *p = [PVEntry new];
+    p.state = PVProcessing;
+    @synchronized (PVEntries()) {
+        PVEntries()[url.path] = p;
+    }
+    PVDecorate(bubble);
+    __weak UIView *weakBubble = bubble;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSURL *dst = [[PVCacheDir() URLByAppendingPathComponent:PVSignature(url) ?: NSUUID.UUID.UUIDString] URLByAppendingPathExtension:@"m4a"];
+        double before = 0, after = 0;
+        NSArray *segments = nil;
+        PVOutcome o = PVCutFile(url, dst, nil, &before, &after, &segments);
+        PVLog(@"heard cut: %@ outcome %ld %.2fs -> %.2fs", url.lastPathComponent, (long)o, before, after);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            p.before = before;
+            p.after = after;
+            if (o == PVCut) {
+                p.cut = dst;
+                p.segments = segments;
+                p.on = YES;
+                p.state = PVReady;
+            } else {
+                p.state = o == PVNoPauses ? PVNone : PVError;
+            }
+            UIView *b = weakBubble;
+            if (!b) return;
+            PVDecorate(b);
+            if (p.state == PVReady) {
+                if (PVBubblePlaying(b)) PVPressPlay(b);
+                PVPressPlay(b);
+            }
+        });
+    });
+}
+
+/// The time label as Android shows it: "before → after" while a pause-free copy (or a note you sent
+/// without pauses) is idle, X's own countdown while it plays.
+static NSString *PVLabelText(UIView *bubble, NSString *original) {
+    NSURL *url = PVBubbleURL(bubble);
+    if (!url || !original) return original;
+    PVEntry *e;
+    @synchronized (PVEntries()) {
+        e = PVEntries()[url.path];
+    }
+    if (!e) {
+        NSString *sig = PVSignature(url);
+        NSString *v = sig ? [PikoDefaults() stringForKey:[@"voice_sent:" stringByAppendingString:sig]] : nil;
+        NSArray *parts = [v componentsSeparatedByString:@"|"];
+        if (parts.count == 2) {
+            e = [PVEntry new];
+            e.state = PVSent;
+            e.before = [parts[0] doubleValue];
+            e.after = [parts[1] doubleValue];
+            @synchronized (PVEntries()) {
+                PVEntries()[url.path] = e;
+            }
+        }
+    }
+    if (!e || PVBubblePlaying(bubble)) return original;
+    if ((e.state == PVReady && e.on) || e.state == PVSent) return PVBeforeAfter(e.before, e.after);
+    return original;
+}
+
+@interface UILabel (PikoVoice)
+- (void)piko_voiceSetText:(NSString *)text;
+@end
+
+static void PVDecorate(UIView *bubble) {
+    UILabel *label = PVObjectIvar(bubble, "durationLabel");
+    if (![label isKindOfClass:UILabel.class]) return;
+    objc_setAssociatedObject(label, kPVLabelOf, bubble, OBJC_ASSOCIATION_ASSIGN);
+    BOOL enabled = [PikoDefaults() boolForKey:@"voice_note_cut_button"];
+    UIButton *button = objc_getAssociatedObject(bubble, kPVButton);
+    if (!enabled || !PVBubbleURL(bubble)) {
+        button.hidden = YES;
+        return;
+    }
+    if (!button) {
+        button = [UIButton buttonWithType:UIButtonTypeSystem];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold];
+        [button setImage:[UIImage systemImageNamed:@"scissors" withConfiguration:cfg] forState:UIControlStateNormal];
+        button.accessibilityLabel = @"Play without pauses";
+        [button addTarget:bubble action:@selector(piko_voiceToggle) forControlEvents:UIControlEventTouchUpInside];
+        [bubble addSubview:button];
+        objc_setAssociatedObject(bubble, kPVButton, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    button.hidden = NO;
+    NSURL *url = PVBubbleURL(bubble);
+    PVEntry *e;
+    @synchronized (PVEntries()) {
+        e = PVEntries()[url.path];
+    }
+    BOOL on = e.state == PVReady && e.on, busy = e.state == PVProcessing;
+    button.tintColor = label.textColor;
+    button.alpha = on ? 1.0 : (busy ? 0.35 : 0.6);
+    button.enabled = e.state != PVNone;
+    // Right after the time, vertically centred on it (44 pt tap target).
+    [label sizeToFit];
+    CGRect f = label.frame;
+    BOOL rtl = bubble.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat w = 22;
+    button.frame = CGRectMake(rtl ? CGRectGetMinX(f) - w - 2 : CGRectGetMaxX(f) + 2, CGRectGetMidY(f) - w / 2, w, w);
+    [label piko_voiceSetText:label.text];
+}
+
+#pragma mark - Hooks
+
+@interface PVBubble : UIView
+@end
+
+%group VoiceHeard
+%hook PVBubble
+- (void)layoutSubviews {
+    %orig;
+    @try {
+        PVDecorate(self);
+    } @catch (__unused NSException *e) {
+    }
+}
+
+%new
+- (void)piko_voiceToggle {
+    PVToggle(self);
+}
+%end
+
+%hook UILabel
+- (void)setText:(NSString *)text {
+    UIView *bubble = objc_getAssociatedObject(self, kPVLabelOf);
+    if (bubble && [PikoDefaults() boolForKey:@"voice_note_cut_button"]) {
+        NSString *original = objc_getAssociatedObject(self, @selector(piko_voiceSetText:));
+        if (text && ![text containsString:@"→"] && ![text containsString:@"←"]) {
+            objc_setAssociatedObject(self, @selector(piko_voiceSetText:), text, OBJC_ASSOCIATION_COPY_NONATOMIC);
+            original = text;
+        }
+        %orig(PVLabelText(bubble, original ?: text));
+        return;
+    }
+    %orig;
+}
+
+%new
+- (void)piko_voiceSetText:(NSString *)text {
+    NSString *original = objc_getAssociatedObject(self, @selector(piko_voiceSetText:)) ?: text;
+    [self setText:original];
+}
+%end
+
+// X's player opens the note's file: the pause-free copy instead while it is on.
+%hook AVURLAsset
+- (instancetype)initWithURL:(NSURL *)url options:(NSDictionary *)options {
+    return %orig(PVSubstitute(url), options);
+}
+%end
+
+%hook AVPlayerItem
+- (instancetype)initWithURL:(NSURL *)url {
+    return %orig(PVSubstitute(url));
+}
+%end
+%end
+
+// Sent: X's recorder (ChatMessageComposer.DeviceAudioRecorder) stops; the file is cut before X reads it.
+%group VoiceSent
+%hook AVAudioRecorder
+- (void)stop {
+    BOOL ours = [NSStringFromClass([self.delegate class]) containsString:@"DeviceAudioRecorder"];
+    NSURL *url = self.url;
+    NSDictionary *settings = self.settings;
+    %orig;
+    PVLog(@"recorder stop: delegate %@ url %@", NSStringFromClass([self.delegate class]), url.lastPathComponent);
+    if (!ours || !url) return;
+#ifdef PIKO_DEV
+    // Emulators have no microphone: a dev build records Documents/piko-voice-test.m4a when it is there.
+    NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    NSURL *test = [docs URLByAppendingPathComponent:@"piko-voice-test.m4a"];
+    if ([NSFileManager.defaultManager fileExistsAtPath:test.path]) {
+        [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+        [NSFileManager.defaultManager copyItemAtURL:test toURL:url error:nil];
+        PVLog(@"dev: recording replaced by piko-voice-test.m4a");
+    }
+#endif
+    if (![PikoDefaults() boolForKey:@"voice_note_cut_sent"]) return;
+    @try {
+        NSURL *tmp = [[url URLByDeletingPathExtension] URLByAppendingPathExtension:[@"piko." stringByAppendingString:url.pathExtension ?: @"m4a"]];
+        double before = 0, after = 0;
+        PVOutcome o = PVCutFile(url, tmp, settings, &before, &after, NULL);
+        PVLog(@"sent cut: outcome %ld %.2fs -> %.2fs", (long)o, before, after);
+        if (o == PVCut) {
+            NSError *error = nil;
+            if ([NSFileManager.defaultManager replaceItemAtURL:url withItemAtURL:tmp backupItemName:nil options:0 resultingItemURL:nil error:&error]) {
+                NSString *sig = PVSignature(url);
+                if (sig) [PikoDefaults() setObject:[NSString stringWithFormat:@"%f|%f", before, after] forKey:[@"voice_sent:" stringByAppendingString:sig]];
+            }
+        }
+        [NSFileManager.defaultManager removeItemAtURL:tmp error:nil];
+    } @catch (__unused NSException *e) {
+    }
+}
+%end
+%end
+
+%ctor {
+    Class bubble = objc_getClass("_TtC6ChatUI26MessageAttachmentAudioView");
+    if (bubble) %init(VoiceHeard, PVBubble = bubble);
+    %init(VoiceSent);
+}
