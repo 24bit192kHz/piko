@@ -111,6 +111,35 @@ static PikoPost *PMPostFromStatus(id status) {
     return p.statusID ? p : nil;
 }
 
+/// The post of the last share sheet, for the link X makes afterwards (copy, share via).
+static PikoPost *gPMSharedPost;
+static CFAbsoluteTime gPMSharedAt;
+
+/// Legacy share links (Android Urls.hookShareSheetLink): a link to the shared post names its
+/// author, https://<host>/<author>/status/<id>, whatever X put there (X's links read /i/status
+/// or another name). Only the shared post's own link changes; the host is left to the sharing
+/// domain setting.
+static NSString *PMLegacyText(NSString *s) {
+    PikoPost *post = gPMSharedPost;
+    if (!s.length || !post.handle.length || CFAbsoluteTimeGetCurrent() - gPMSharedAt > 600) return nil;
+    NSString *pattern = [NSString stringWithFormat:@"(https?://[^/\\s]+/)[^/\\s]+(/status/%lld)(?![0-9])", post.statusID];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
+    NSString *out = [re stringByReplacingMatchesInString:s options:0 range:NSMakeRange(0, s.length)
+                                            withTemplate:[NSString stringWithFormat:@"$1%@$2", [NSRegularExpression escapedTemplateForString:post.handle]]];
+    if ([out isEqualToString:s]) return nil;
+    PMLog(@"share link %@ -> %@", s, out);
+    return out;
+}
+
+static id PMLegacyObject(id item) {
+    if ([item isKindOfClass:NSString.class]) return PMLegacyText(item) ?: item;
+    if ([item isKindOfClass:NSURL.class]) {
+        NSString *t = PMLegacyText([item absoluteString]);
+        return t ? ([NSURL URLWithString:t] ?: item) : item;
+    }
+    return item;
+}
+
 /// Piko's entries as items of X's share sheet strip.
 static NSArray *PMSheetItems(id status, id account) {
     PikoPost *post = nil;
@@ -164,6 +193,10 @@ static NSArray *PMWithPiko(NSArray *items) {
 + (id)buildShareSheetWithCustomActions:(NSArray *)custom inAppActions:(id)inApp offPlatformActions:(id)off account:(id)account link:(id)link shareable:(id)shareable status:(id)status previewProvider:(id)provider actionItems:(id)items useAlternateBackgroundColor:(BOOL)alt didDismissBlock:(id)block {
     NSArray *extra = gPMBuilding ? nil : PMSheetItems(status, account);
     if (extra.count) custom = [custom isKindOfClass:NSArray.class] ? [custom arrayByAddingObjectsFromArray:extra] : extra;
+    if (!gPMBuilding) {
+        gPMSharedPost = PMPostFromStatus(status);
+        gPMSharedAt = CFAbsoluteTimeGetCurrent();
+    }
     gPMBuilding++;
     id sheet = %orig(custom, inApp, off, account, link, shareable, status, provider, items, alt, block);
     gPMBuilding--;
@@ -173,10 +206,26 @@ static NSArray *PMWithPiko(NSArray *items) {
 + (id)buildShareSheetWithCustomActions:(NSArray *)custom inAppActions:(id)inApp offPlatformActions:(id)off account:(id)account link:(id)link shareable:(id)shareable status:(id)status useAlternateBackgroundColor:(BOOL)alt didDismissBlock:(id)block {
     NSArray *extra = gPMBuilding ? nil : PMSheetItems(status, account);
     if (extra.count) custom = [custom isKindOfClass:NSArray.class] ? [custom arrayByAddingObjectsFromArray:extra] : extra;
+    if (!gPMBuilding) {
+        gPMSharedPost = PMPostFromStatus(status);
+        gPMSharedAt = CFAbsoluteTimeGetCurrent();
+    }
     gPMBuilding++;
     id sheet = %orig(custom, inApp, off, account, link, shareable, status, alt, block);
     gPMBuilding--;
     return sheet;
+}
+%end
+
+
+%hook UIActivityViewController
+- (instancetype)initWithActivityItems:(NSArray *)items applicationActivities:(NSArray *)activities {
+    if (gPMSharedPost && [items isKindOfClass:NSArray.class]) {
+        NSMutableArray *out = [NSMutableArray array];
+        for (id i in items) [out addObject:PMLegacyObject(i)];
+        items = out;
+    }
+    return %orig(items, activities);
 }
 %end
 
@@ -191,6 +240,72 @@ static NSArray *PMWithPiko(NSArray *items) {
 %end
 %end
 
+%group Pasteboard
+// Copy link and Share via: the link as it leaves the app.
+%hook PMPasteboard
+- (void)setString:(NSString *)string {
+    PMLog(@"pasteboard string %@", string);
+    %orig(PMLegacyObject(string));
+}
+
+- (void)setURL:(NSURL *)url {
+    %orig(PMLegacyObject(url));
+}
+
+- (void)setValue:(id)value forPasteboardType:(NSString *)type {
+    PMLog(@"pasteboard value %@ type %@", value, type);
+    %orig(PMLegacyObject(value), type);
+}
+
+- (void)setItems:(NSArray<NSDictionary *> *)items options:(NSDictionary *)options {
+    PMLog(@"pasteboard items+options %@", items);
+    if (gPMSharedPost && [items isKindOfClass:NSArray.class]) {
+        NSMutableArray *out = [NSMutableArray array];
+        for (NSDictionary *d in items) {
+            if (![d isKindOfClass:NSDictionary.class]) { [out addObject:d]; continue; }
+            NSMutableDictionary *m = [NSMutableDictionary dictionary];
+            [d enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { m[k] = PMLegacyObject(v); }];
+            [out addObject:m];
+        }
+        items = out;
+    }
+    %orig(items, options);
+}
+
+- (void)setObjects:(NSArray *)objects {
+    PMLog(@"pasteboard objects %@", objects);
+    NSMutableArray *out = [NSMutableArray array];
+    for (id o in objects) [out addObject:PMLegacyObject(o)];
+    %orig(out);
+}
+
+- (void)setItemProviders:(NSArray *)providers {
+    PMLog(@"pasteboard providers %@", providers);
+    %orig;
+}
+
+- (void)setItems:(NSArray<NSDictionary *> *)items {
+    PMLog(@"pasteboard items %@", items);
+    if (gPMSharedPost && [items isKindOfClass:NSArray.class]) {
+        NSMutableArray *out = [NSMutableArray array];
+        for (NSDictionary *d in items) {
+            if (![d isKindOfClass:NSDictionary.class]) { [out addObject:d]; continue; }
+            NSMutableDictionary *m = [NSMutableDictionary dictionary];
+            [d enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { m[k] = PMLegacyObject(v); }];
+            [out addObject:m];
+        }
+        items = out;
+    }
+    %orig(items);
+}
+%end
+%end
+
+@interface PMPasteboard : UIPasteboard
+@end
+
 %ctor {
     if (objc_getClass("T1ShareMenuActionItemProvider") && objc_getClass("TFNAnimatableButton") && objc_getClass("T1ShareSheetBuilder")) %init(PostMenu);
+    // The general pasteboard is a private subclass that overrides the setters: hook its own class.
+    %init(Pasteboard, PMPasteboard = object_getClass(UIPasteboard.generalPasteboard));
 }

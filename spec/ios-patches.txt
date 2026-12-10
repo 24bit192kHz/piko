@@ -26,7 +26,7 @@ Fix legacy search | android: X for Android's old search UI
 Handle custom twitter links | gap: fxtwitter/vxtwitter links open in the app (NeoFreeBird's Safari extension to be checked)
 Hide Community Notes | piko: on the Piko screen
 Hook feature flag | android: X for Android's feature switches
-Legacy share links | gap: username in share links
+Legacy share links | piko: X for iOS already names the author in post links; PikoMenu.x puts the author in any other link to the shared post (copy link, share via)
 Native downloader | nfb:download_videos,download_highest_quality
 Native reader mode | gap: reader mode
 Native translator | gap: translator
