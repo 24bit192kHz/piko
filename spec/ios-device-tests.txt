@@ -7,5 +7,5 @@ ADS_ALLOW_ADS_BUTTON | pass 2026-12-10: "Allow ads from account" tile in X's sha
 MUTE_ADD_MUTED_WORD_MENU | pass 2026-12-10: "Add muted word" tile opens X's own muted word composer for the account (as Android opens X's composer)
 MUTE_MUTED_QUOTES | pass 2026-12-10: "Mute quotes of this post" tile adds/removes the post id (the quoted post's id on a quote: 2130490846416113932 for a quote of it), toasts "Quotes of this post will be hidden / shown again"
 Allow ads from account button | pass 2026-12-10 (share sheet); profile menu entry still missing
-COUNTRY_FLAGS | seen 2026-12-10: flags after names on the home timeline (🇪🇸 🇦🇺 🇬🇧 🇺🇸, 🌏 for a region)
+COUNTRY_SHOW_FLAGS | seen 2026-12-10: flags after names on the home timeline (🇪🇸 🇦🇺 🇬🇧 🇺🇸, 🌏 for a region)
 Bring back twitter | seen 2026-12-10: blue bird icon and "Twitter" on the home screen, blue bird in the timeline header; permission alerts said "X" (fixed by twitter-names.py, not yet on device)

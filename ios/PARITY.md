@@ -162,7 +162,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `HIDE_WITHHELD` | Hide withheld accounts | piko: on the Piko screen |  |
 | `MEDIA_CAROUSEL_SMALL` | Arrange 2 to 4 items the same way | gap: small media carousel |  |
 | `NOT_INTERESTED_BUTTON` | "Not interested" button | gap: "Not interested" post menu entry |  |
-| `COUNTRY_SHOW_FLAGS` | Show country flags | piko: on the Piko screen |  |
+| `COUNTRY_SHOW_FLAGS` | Show country flags | piko: on the Piko screen | seen 2026-12-10: flags after names on the home timeline (🇪🇸 🇦🇺 🇬🇧 🇺🇸, 🌏 for a region) |
 | `COUNTRY_CLOUD_LOOKUP` | Look up countries in X-Posed's shared cache | piko: on the Piko screen |  |
 | `COUNTRY_X_LOOKUP` | Ask X about unknown accounts | ios: X's own "based in" answers are learned from the responses X already loads (core "learned") |  |
 | `COUNTRY_CONTRIBUTE` | Share X's answers with the cache | piko: on the Piko screen |  |
