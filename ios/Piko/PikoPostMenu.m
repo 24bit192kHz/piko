@@ -83,8 +83,99 @@ static BOOL PPToggle(NSString *key, NSString *value) {
     return added;
 }
 
+/// "Native share menu items to hide" (a multi-select: an array, or Android's comma-joined string).
 static BOOL PPHidden(NSString *key) {
+    id v = [PikoDefaults() objectForKey:@"native_share_menu_to_hide"];
+    if ([v isKindOfClass:NSArray.class]) return [v containsObject:key];
     return [PPList(@"native_share_menu_to_hide") containsObject:key];
+}
+
+/// X for iOS's own text: <bundle> in the app, or <Framework>.framework/<bundle>.
+static NSString *PPX(NSString *where, NSString *key) {
+    NSArray *p = [where componentsSeparatedByString:@"/"];
+    NSBundle *in = NSBundle.mainBundle;
+    if (p.count == 2) in = [NSBundle bundleWithPath:[NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:p.firstObject]];
+    NSBundle *b = [NSBundle bundleWithPath:[in pathForResource:p.lastObject ofType:@"bundle"]];
+    NSString *t = [b localizedStringForKey:key value:nil table:nil];
+    return t.length && ![t isEqualToString:key] ? t : nil;
+}
+
+// MARK: - Native translator (Android: nativeFeatures/translator, same providers and requests)
+
+static NSString *PPQuery(NSString *s) {
+    NSMutableCharacterSet *ok = [NSCharacterSet.alphanumericCharacterSet mutableCopy];
+    [ok addCharactersInString:@"-._~"];
+    return [s stringByAddingPercentEncodingWithAllowedCharacters:ok];
+}
+
+/// One translation: done(text, provider name, source language code or nil) or done(nil, nil, nil) on failure.
+static void PPTranslate(PikoPost *post, NSString *to, NSInteger provider, void (^done)(NSString *, NSString *, NSString *)) {
+    NSString *url, *name;
+    if (provider == 2) {
+        url = [NSString stringWithFormat:@"https://api.fxtwitter.com/piko/status/%lld/%@", post.statusID, PPQuery(to)];
+        name = @"FxTwitter";
+    } else if (provider == 1) {
+        url = [NSString stringWithFormat:@"https://ftapi.pythonanywhere.com/translate?dl=%@&text=%@", PPQuery(to), PPQuery(post.text)];
+        name = PikoString(@"piko_native_translator_google_v2");
+    } else {
+        url = [NSString stringWithFormat:@"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=%@&dj=1&dt=t&dt=bd&source=popup5&q=%@",
+               PPQuery(to), PPQuery(post.text)];
+        name = PikoString(@"piko_native_translator_google");
+    }
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url] cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:15];
+    if (provider != 2) {
+        [req setValue:@"Mozilla/5.0 (X11; Ubuntu; Linux i686; rv:56.0) Gecko/20100101 Firefox/56.0" forHTTPHeaderField:@"User-Agent"];
+        [req setValue:@"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" forHTTPHeaderField:@"Accept"];
+    }
+    [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        NSString *text = nil, *source = nil, *by = name;
+        id json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        if ([json isKindOfClass:NSDictionary.class]) {
+            if (provider == 2) {
+                id t = json[@"tweet"];
+                id tr = [t isKindOfClass:NSDictionary.class] ? t[@"translation"] : nil;
+                if ([tr isKindOfClass:NSDictionary.class]) {
+                    text = [tr[@"text"] isKindOfClass:NSString.class] ? tr[@"text"] : nil;
+                    if ([tr[@"provider"] isKindOfClass:NSString.class]) by = tr[@"provider"];
+                    if ([tr[@"source_lang"] isKindOfClass:NSString.class]) source = tr[@"source_lang"];
+                }
+            } else if (provider == 1) {
+                text = [json[@"destination-text"] isKindOfClass:NSString.class] ? json[@"destination-text"] : nil;
+            } else {
+                NSMutableString *all = [NSMutableString string];
+                id sentences = json[@"sentences"];
+                if ([sentences isKindOfClass:NSArray.class])
+                    for (id one in sentences)
+                        if ([one isKindOfClass:NSDictionary.class] && [one[@"trans"] isKindOfClass:NSString.class]) [all appendString:one[@"trans"]];
+                text = all.length ? all : nil;
+                if ([json[@"src"] isKindOfClass:NSString.class]) source = json[@"src"];
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ text ? done(text, by, source) : done(nil, nil, nil); });
+    }] resume];
+}
+
+static void PPShowTranslation(PikoPost *post) {
+    NSString *to = [PikoDefaults() stringForKey:@"native_translator_language"] ?: @"en";
+    NSInteger provider = [[PikoDefaults() stringForKey:@"native_translator_providers"] integerValue];
+    PPTranslate(post, to, provider, ^(NSString *text, NSString *by, NSString *source) {
+        if (!text) {
+            PikoToast(PPX(@"T1Strings_T1Strings", @"TRANSLATION_FETCH_FAILED") ?: @"Translation failed");
+            return;
+        }
+        NSString *lang = source.length ? [NSLocale.currentLocale localizedStringForLanguageCode:source] : nil;
+        NSString *title = lang.length
+            ? [[(PPX(@"T1Strings_T1Strings", @"TRANSLATED_BUTTON_TITLE_FORMAT") ?: @"Translated from %1$@ by %2$@")
+                  stringByReplacingOccurrencesOfString:@"%1$@" withString:lang] stringByReplacingOccurrencesOfString:@"%2$@" withString:by]
+            : [(PPX(@"T1Strings_T1Strings", @"TRANSLATED_NO_ORIGINAL_LANGUAGE_BUTTON_TITLE_FORMAT") ?: @"Translated by %1$@")
+                  stringByReplacingOccurrencesOfString:@"%1$@" withString:by];
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:text preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:PPX(@"T1Strings_T1Strings", @"COPY_TWEET_TEXT_ACCESSIBILITY_LABEL") ?: @"Copy text" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x) {
+            UIPasteboard.generalPasteboard.string = text;
+        }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [PPTop() presentViewController:a animated:YES completion:nil];
+    });
 }
 
 /// A round tile as X's share strip draws its own actions (light circle, dark glyph), in both
@@ -111,11 +202,15 @@ static UIImage *PPTile(NSString *symbol) {
     return [asset imageWithTraitCollection:UITraitCollection.currentTraitCollection] ?: image;
 }
 
-static id PPItem(NSString *key, NSString *symbol, void (^action)(void)) {
-    TFNActionItem *item = [objc_getClass("TFNActionItem") actionItemWithTitle:PikoString(key) imageName:nil action:action];
+static id PPItemTitled(NSString *title, NSString *key, NSString *symbol, void (^action)(void)) {
+    TFNActionItem *item = [objc_getClass("TFNActionItem") actionItemWithTitle:title imageName:nil action:action];
     item.image = PPTile(symbol);
     item.identifier = [@"piko." stringByAppendingString:key];
     return item;
+}
+
+static id PPItem(NSString *key, NSString *symbol, void (^action)(void)) {
+    return PPItemTitled(PikoString(key), key, symbol, action);
 }
 
 NSArray *PikoPostMenuItems(PikoPost *post) {
@@ -138,6 +233,12 @@ NSArray *PikoPostMenuItems(PikoPost *post) {
             UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
             [PPTop() presentViewController:nav animated:YES completion:nil];
         })];
+    }
+    if ([d boolForKey:@"native_translator"] && post.text.length && !PPHidden(@"piko_title_native_translator")) {
+        PikoPost *p = post;
+        NSString *title = PPX(@"XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings", @"TRANSLATION_BUTTON_TITLE")
+                          ?: PikoString(@"piko_title_native_translator");
+        [items addObject:PPItemTitled(title, @"piko_title_native_translator", @"character.bubble", ^{ PPShowTranslation(p); })];
     }
     {
         long long target = post.quotedID ?: post.statusID;

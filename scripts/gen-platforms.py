@@ -73,7 +73,9 @@ def parse_settings():
     return out
 
 
-ROW = r'helper\.(\w+?)(?:Preference|Pref)\(\s*(?:str\("([^"]+)"\)|"[^"]*")\s*,\s*(?:str\("([^"]+)"\)|"[^"]*")\s*,\s*Settings\.(\w+)'
+# The description may also be a call (the translator's language row shows Pref.translatorLanguage()):
+# no text of its own on iOS, where the row shows the chosen value.
+ROW = r'helper\.(\w+?)(?:Preference|Pref)\(\s*(?:str\("([^"]+)"\)|"[^"]*")\s*,\s*(?:str\("([^"]+)"\)|"[^"]*"|[\w.]+\(\))\s*,\s*Settings\.(\w+)'
 
 
 def parse_screen():
@@ -261,14 +263,16 @@ FOUNDATION_EXPORT NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults);
     options = parse_options()
     for method, title, rows in sections:
         shown = [r for r in rows if r[3] in supported and r[0] in kinds
-                 and (r[0] != "multiSelectList" or r[3] in options)]
+                 and (r[0] not in ("multiSelectList", "list") or r[3] in options)]
         if not shown or not title:
             continue
         rr = []
         for kind, t, d, setting, _gate in shown:
             key = settings[setting][1]
             extra = ""
-            if kind == "multiSelectList":
+            if kind in ("multiSelectList", "list") and options[setting] == [("*", "=locales")]:
+                extra = ', @"options": @"locales"'
+            elif kind in ("multiSelectList", "list"):
                 extra = ', @"options": @[' + ", ".join(f"@[{objc_str(v)}, {objc_str(l)}]" for v, l in options[setting]) + "]"
             rr.append(f'@{{@"kind": @({kinds[kind]}), @"title": {objc_str(t or "")}, @"desc": {objc_str(d or "")}, @"key": {objc_str(key)}{extra}}}')
         layout.append(f'        @{{@"section": {objc_str(method)}, @"title": {objc_str(title)}, @"rows": @[\n            ' + ",\n            ".join(rr) + "]},")

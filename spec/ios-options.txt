@@ -2,7 +2,8 @@
 #   <SETTING> <Android value> <label>
 # where <label> is a Piko string key, or x:<bundle>/<KEY> for X for iOS's own text for the same
 # thing (read from its <bundle>.bundle at run time, so it is in the app's language).
-# A multi-select row is on the iOS screen only with at least one choice here.
+# A multi-select or single-choice list row is on the iOS screen only with at least one choice here.
+# "<SETTING> * =locales": the device's languages (language code → its name), as Android lists Locale's.
 # Not on iOS: label_chat (X for iOS's chat list is SwiftUI inside the sheet, filled after it opens),
 # the downloader/translator/reader-mode/share-as-image/debug entries (not entries of X for iOS's sheet).
 NATIVE_SHARE_MENU_ITEMS_TO_HIDE copy_tweet_link x:T1Strings_T1Strings/COPY_LINK_ACTION_LABEL
@@ -63,3 +64,7 @@ CUSTOM_SEARCH_TYPE_AHEAD topics x:T1Strings_T1Strings/TOPICS_LABEL
 CUSTOM_SEARCH_TYPE_AHEAD events piko_pref_search_type_ahead_events
 CUSTOM_SEARCH_TYPE_AHEAD lists x:T1Strings_T1Strings/TAB_LISTS_LABEL
 CUSTOM_SEARCH_TYPE_AHEAD ordered_section piko_pref_search_type_ahead_ordered_section
+NATIVE_TRANSLATOR_PROVIDERS 0 piko_native_translator_google
+NATIVE_TRANSLATOR_PROVIDERS 1 piko_native_translator_google_v2
+NATIVE_TRANSLATOR_PROVIDERS 2 piko_native_translator_fxtwitter
+NATIVE_TRANSLATOR_LANG * =locales

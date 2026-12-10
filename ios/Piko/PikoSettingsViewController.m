@@ -39,22 +39,57 @@ static NSArray<NSString *> *PikoChosen(NSString *key) {
     return @[];
 }
 
-/// Android's MultiSelectListPref: every choice with a checkmark.
+/// A list row's choices: [value, label] pairs, or "locales" for the device's languages (code → name
+/// in the app's language, sorted by name), as Android lists Locale.getAvailableLocales().
+static NSArray<NSArray<NSString *> *> *PikoRowOptions(NSDictionary *row) {
+    id o = row[@"options"];
+    if (![o isEqual:@"locales"]) return o;
+    static NSArray *locales;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary];
+        for (NSString *ident in NSLocale.availableLocaleIdentifiers) {
+            NSString *code = [NSLocale componentsFromLocaleIdentifier:ident][NSLocaleLanguageCode];
+            NSString *name = code ? [NSLocale.currentLocale localizedStringForLanguageCode:code] : nil;
+            if (name.length && !names[code]) names[code] = name;
+        }
+        NSArray *codes = [names keysSortedByValueUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+        NSMutableArray *pairs = [NSMutableArray array];
+        for (NSString *c in codes) [pairs addObject:@[c, [@"=" stringByAppendingString:names[c]]]];
+        locales = pairs;
+    });
+    return locales;
+}
+
+/// Android's MultiSelectListPref (every choice with a checkmark) and ListPref (one choice).
 @interface PikoMultiSelectViewController : UITableViewController
 @end
 
 @implementation PikoMultiSelectViewController {
     NSString *_key;
     NSArray<NSArray<NSString *> *> *_options;
+    BOOL _single;
 }
 
 - (instancetype)initWithRow:(NSDictionary *)row {
     if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) {
         _key = row[@"key"];
-        _options = row[@"options"];
+        _options = PikoRowOptions(row);
+        _single = [row[@"kind"] integerValue] == PikoRowList;
         self.title = PikoString(row[@"title"]);
     }
     return self;
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (!_single) return;
+    NSString *v = [PikoDefaults() stringForKey:_key];
+    for (NSUInteger i = 0; i < _options.count; i++)
+        if ([_options[i][0] isEqualToString:v]) {
+            [self.tableView scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:i inSection:0] atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+            break;
+        }
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -65,12 +100,19 @@ static NSArray<NSString *> *PikoChosen(NSString *key) {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.textLabel.text = PikoOptionLabel(_options[ip.row][1]);
     cell.textLabel.numberOfLines = 0;
-    cell.accessoryType = [PikoChosen(_key) containsObject:_options[ip.row][0]] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    BOOL on = _single ? [_options[ip.row][0] isEqualToString:[PikoDefaults() stringForKey:_key]]
+                      : [PikoChosen(_key) containsObject:_options[ip.row][0]];
+    cell.accessoryType = on ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     return cell;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)ip {
     [tableView deselectRowAtIndexPath:ip animated:YES];
+    if (_single) {
+        [PikoDefaults() setObject:_options[ip.row][0] forKey:_key];
+        [self.navigationController popViewControllerAnimated:YES];
+        return;
+    }
     NSMutableArray *chosen = [PikoChosen(_key) mutableCopy];
     NSString *v = _options[ip.row][0];
     if ([chosen containsObject:v]) [chosen removeObject:v];
@@ -149,6 +191,16 @@ static NSArray<NSString *> *PikoChosen(NSString *key) {
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             break;
         }
+        case PikoRowList: {
+            NSString *v = [PikoDefaults() stringForKey:key];
+            for (NSArray *o in PikoRowOptions(row))
+                if ([o[0] isEqualToString:v]) {
+                    NSString *name = PikoOptionLabel(o[1]);
+                    desc = desc.length ? [NSString stringWithFormat:@"%@\n\n%@", desc, name] : name;
+                }
+            cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+            break;
+        }
         default:
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     }
@@ -182,7 +234,7 @@ static NSArray<NSString *> *PikoChosen(NSString *key) {
             [tableView reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
         }]];
         [self presentViewController:a animated:YES completion:nil];
-    } else if (kind == PikoRowMulti) {
+    } else if (kind == PikoRowMulti || kind == PikoRowList) {
         [self.navigationController pushViewController:[[PikoMultiSelectViewController alloc] initWithRow:row] animated:YES];
     } else if ([key isEqualToString:@"ads_show_hidden_posts_log"]) {
         [self showHiddenPostsLog];

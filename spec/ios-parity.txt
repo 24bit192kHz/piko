@@ -81,9 +81,6 @@ CUSTOM_POST_FONT_SIZE           ios: iOS Dynamic Type (no font settings on iOS)
 MORE_INFO_ON_PROFILE            nfb:show_account_location,copy_profile_info
 CHANGE_APP_ICON                 ios: NeoFreeBird's App Icon page
 # Native features
-NATIVE_TRANSLATOR               gap: translator
-NATIVE_TRANSLATOR_PROVIDERS     gap: translator
-NATIVE_TRANSLATOR_LANG          gap: translator
 NATIVE_READER_MODE              gap: reader mode
 NATIVE_READER_MODE_TEXT_ONLY_MODE gap: reader mode
 NATIVE_READER_MODE_HIDE_QUOTED_POST gap: reader mode

@@ -48,6 +48,9 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"mute_muted_words": @[@(PikoSettingString), @""],
         @"native_share_menu": @[@(PikoSettingBool), @YES],
         @"native_share_menu_to_hide": @[@(PikoSettingString), @""],
+        @"native_translator": @[@(PikoSettingBool), @YES],
+        @"native_translator_language": @[@(PikoSettingString), @"en"],
+        @"native_translator_providers": @[@(PikoSettingString), @"0"],
         @"not_interested_button": @[@(PikoSettingBool), @YES],
         @"piko_debug": @[@(PikoSettingBool), @NO],
         @"premium_enable_force_pip": @[@(PikoSettingBool), @NO],
@@ -110,6 +113,10 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_trends", @"desc": @"piko_pref_hide_explore_trends_desc", @"key": @"ads_hide_explore_trends"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_explore_posts_for_you", @"desc": @"", @"key": @"ads_hide_explore_posts_for_you"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_hidden_posts_log", @"desc": @"piko_pref_hidden_posts_log_desc", @"key": @"ads_show_hidden_posts_log"}]},
+        @{@"section": @"Native", @"title": @"piko_title_native_translator", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_native_translator_toggle", @"desc": @"", @"key": @"native_translator"},
+            @{@"kind": @(PikoRowList), @"title": @"piko_native_translator_provider", @"desc": @"", @"key": @"native_translator_providers", @"options": @[@[@"0", @"piko_native_translator_google"], @[@"1", @"piko_native_translator_google_v2"], @[@"2", @"piko_native_translator_fxtwitter"]]},
+            @{@"kind": @(PikoRowList), @"title": @"piko_native_translator_to_lang", @"desc": @"", @"key": @"native_translator_language", @"options": @"locales"}]},
         @{@"section": @"Native", @"title": @"piko_title_native_share_menu", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_native_share_menu_toggle", @"desc": @"", @"key": @"native_share_menu"},
             @{@"kind": @(PikoRowMulti), @"title": @"piko_native_share_menu_items_to_hide", @"desc": @"", @"key": @"native_share_menu_to_hide", @"options": @[@[@"copy_tweet_link", @"x:T1Strings_T1Strings/COPY_LINK_ACTION_LABEL"], @[@"share_tweet_sheet_title", @"x:TwitterTweetAnatomy_TwitterTweetAnatomyStrings/SHARE_VIA_ACTION"], @[@"piko_share_image_instagram_stories", @"piko_share_image_instagram_stories"]]}]},
