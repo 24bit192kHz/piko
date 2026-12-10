@@ -38,3 +38,4 @@ NATIVE_READER_MODE_TEXT_ONLY_MODE | partial 2026-12-10: switch on (m86) and the 
 NATIVE_READER_MODE_HIDE_QUOTED_POST | partial 2026-12-10: switch shown on by default; the options script runs; no thread with a quote tried
 NATIVE_READER_MODE_NO_GROK | partial 2026-12-10: switch shown on by default (m89); the options script runs
 RESET_READER_MODE_CACHE | pass 2026-12-10 (m88): "Delete reader mode's cache" toasts "Cache deleted successfully"
+DELETED_QUOTES | pass 2026-12-10 (m91, with a temporary dev change that dropped every quote's result): @6munzz's quote post shows X's grey quote box with "This Tweet has been deleted."; a real deleted quote not met yet

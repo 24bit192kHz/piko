@@ -17,12 +17,13 @@ pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
     let c = &engine.config;
     let posts = c.hide_comm_notes || c.hide_promote_button || c.hide_comm_badge || c.hide_hidden_replies;
     let tabs = !engine.config.explore_tabs_hidden.is_empty() && memchr::memmem::find(body, b"\"SegmentedTimelines\"").is_some();
-    if !hides && !flags && !posts && !tabs {
+    let quotes = c.deleted_quotes && memchr::memmem::find(body, b"\"quoted_status_id_str\"").is_some();
+    if !hides && !flags && !posts && !tabs && !quotes {
         return None;
     }
     let mut v: Value = serde_json::from_slice(body).ok()?;
     let mut changed = false;
-    let mut ctx = Ctx { engine, changed: &mut changed, flags, countries: countries::Countries::new() };
+    let mut ctx = Ctx { engine, changed: &mut changed, flags, countries: countries::Countries::new(), in_quote: 0 };
     walk(&mut v, &mut ctx);
     if !changed {
         return None;
@@ -35,6 +36,8 @@ struct Ctx<'a> {
     changed: &'a mut bool,
     flags: bool,
     countries: countries::Countries,
+    /// Inside a quoted post: X sends only the id of the post a quoted post quotes in turn.
+    in_quote: u32,
 }
 
 const LISTS: [&str; 4] = ["entries", "moduleItems", "module_items", "items"];
@@ -56,8 +59,11 @@ fn walk(v: &mut Value, ctx: &mut Ctx) {
                 flag_user(m, ctx);
             }
             post_fields(m, ctx);
-            for (_, child) in m.iter_mut() {
+            for (key, child) in m.iter_mut() {
+                let quote = QUOTES.contains(&key.as_str());
+                ctx.in_quote += quote as u32;
                 walk(child, ctx);
+                ctx.in_quote -= quote as u32;
             }
         }
         Value::Array(a) => {
@@ -91,6 +97,18 @@ fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
             *ctx.changed = true;
         }
     }
+    if c.deleted_quotes && ctx.in_quote == 0 {
+        if let Some(id) = missing_quote(m) {
+            // Android's DeletedQuotes: X leaves a deleted quoted post out, apart from its id in the post that
+            // quotes it. Given the tombstone X sends for a quoted post it cannot show, the app draws its own
+            // quote box with Twitter's old line in it.
+            m.insert("quoted_tweet_results".into(), serde_json::json!({"rest_id": id, "result": {
+                "__typename": "TweetTombstone",
+                "tombstone": {"__typename": "TextTombstone", "text": {"rtl": false, "text": c.deleted_quote_text, "entities": []}}
+            }}));
+            *ctx.changed = true;
+        }
+    }
     if c.hide_comm_badge {
         for key in COMMUNITY_RELATIONSHIPS {
             if let Some(Value::Object(r)) = m.get_mut(key) {
@@ -103,6 +121,24 @@ fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
             }
         }
     }
+}
+
+/// Where a post carries its quoted post: X for iOS's `quoted_tweet_results` (a quoted post's own quote
+/// comes as a stub there, or as `nested_quoted_tweet_results`), and the web's `quoted_status_result`.
+const QUOTES: [&str; 3] = ["quoted_tweet_results", "nested_quoted_tweet_results", "quoted_status_result"];
+
+/// The id of the quoted post a post (in X's GraphQL form, its fields under "legacy") names but X left
+/// out: no quoted post, or one without a result.
+fn missing_quote(m: &Map<String, Value>) -> Option<String> {
+    if !m.contains_key("rest_id") {
+        return None;
+    }
+    let id = match m.get("legacy").and_then(|l| l.get("quoted_status_id_str")) {
+        Some(Value::String(id)) if !id.is_empty() => id.clone(),
+        _ => return None,
+    };
+    let has = |key: &str| matches!(m.get(key).and_then(|q| q.get("result")), Some(Value::Object(_)));
+    (!has("quoted_tweet_results") && !has("quoted_status_result")).then_some(id)
 }
 
 /// Where a post carries its author's community role (X for Android's JSON mappers).
@@ -284,6 +320,31 @@ mod tests {
         assert_eq!(item["hasModeratedReplies"], false);
         assert_eq!(item["tweet_results"]["result"]["author_community_relationship"]["role"], "NonMember");
         assert!(without_hidden(body, &Engine::new(Config::initial(), None)).is_none());
+    }
+
+    #[test]
+    fn deleted_quote_gets_the_old_line() {
+        let e = Engine::new(Config::initial().overlay(br#"{"deletedQuotes":true,"deletedQuoteText":"Gone."}"#), None);
+        // X for iOS's shape: a quoted post's own quote is a stub, or comes as nested_quoted_tweet_results.
+        let body = br#"{"entries":[{"content":{"tweet_results":{"result":{"__typename":"Tweet","rest_id":"1",
+            "legacy":{"full_text":"a","quoted_status_id_str":"2"}}}}},
+            {"content":{"tweet_results":{"result":{"__typename":"Tweet","rest_id":"3","legacy":{"quoted_status_id_str":"4"},
+            "quoted_tweet_results":{"rest_id":"4","result":{"__typename":"Tweet","rest_id":"4","legacy":{"quoted_status_id_str":"5"},
+              "quoted_tweet_results":{"rest_id":"5"}}}}}}},
+            {"content":{"tweet_results":{"result":{"__typename":"Tweet","rest_id":"6","legacy":{"quoted_status_id_str":"7"},
+            "quoted_tweet_results":{"rest_id":"7"}}}}}]}"#;
+        let out: Value = serde_json::from_slice(&without_hidden(body, &e).unwrap()).unwrap();
+        let first = &out["entries"][0]["content"]["tweet_results"]["result"];
+        assert_eq!(first["quoted_tweet_results"]["rest_id"], "2");
+        assert_eq!(first["quoted_tweet_results"]["result"]["__typename"], "TweetTombstone");
+        assert_eq!(first["quoted_tweet_results"]["result"]["tombstone"]["text"]["text"], "Gone.");
+        let quoted = &out["entries"][1]["content"]["tweet_results"]["result"]["quoted_tweet_results"]["result"];
+        assert_eq!(quoted["rest_id"], "4");
+        assert!(quoted["quoted_tweet_results"].get("result").is_none());
+        let third = &out["entries"][2]["content"]["tweet_results"]["result"];
+        assert_eq!(third["quoted_tweet_results"]["result"]["__typename"], "TweetTombstone");
+        let off = Engine::new(Config::initial().overlay(br#"{"deletedQuotes":false}"#), None);
+        assert!(without_hidden(body, &off).is_none());
     }
 
     #[test]

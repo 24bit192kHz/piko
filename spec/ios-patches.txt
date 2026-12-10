@@ -39,3 +39,4 @@ Show poll results | nfb:show_poll_results
 Steady vertical video size | android: X for Android's video resize glitch
 Support external downloader | android: hands links to another Android app
 Voice note speed and seeking | piko: speed pill (1×–2×, saved) under the time in each voice note, PikoVoice.x; seeking: X for iOS drags the waveform itself
+Show deleted quotes | piko: the core gives a post whose quoted post X left out a tombstone quote with "This Tweet has been deleted." (core/src/rewrite.rs), drawn by X's own quote box; gap: the page of a deleted post

@@ -36,6 +36,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"customisation_search_tabs": @[@(PikoSettingString), @[@"0", @"1", @"13", @"2", @"3", @"5", @"7"]],
         @"customisation_search_type_ahead": @[@(PikoSettingString), @""],
         @"customisation_sidebar_tabs": @[@(PikoSettingString), @[@"Premium", @"Grok", @"Money", @"XLite", @"Jobs"]],
+        @"deleted_quotes": @[@(PikoSettingBool), @YES],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
         @"misc_block_update_screen": @[@(PikoSettingBool), @YES],
@@ -147,6 +148,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_notificationtabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_notification_tabs", @"options": @[@[@"all", @"x:T1Strings_T1Strings/USER_PROFILE_ALL_TAB_LABEL"], @[@"mentions", @"x:T1Strings_T1Strings/MENTIONS_LABEL"], @[@"verified", @"x:T1Strings_T1Strings/FOLLOWERS_VERIFIED_TABLE_CELL"], @[@"priority", @"x:T1Strings_T1Strings/PRIORITY_LABEL"]]},
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_search_type_ahead", @"desc": @"", @"key": @"customisation_search_type_ahead", @"options": @[@[@"users", @"piko_pref_search_type_ahead_users"], @[@"topics", @"x:T1Strings_T1Strings/TOPICS_LABEL"], @[@"events", @"piko_pref_search_type_ahead_events"], @[@"lists", @"x:T1Strings_T1Strings/TAB_LISTS_LABEL"], @[@"ordered_section", @"piko_pref_search_type_ahead_ordered_section"]]}]},
         @{@"section": @"Timeline", @"title": @"piko_title_timeline", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_deleted_quotes", @"desc": @"piko_pref_deleted_quotes_desc", @"key": @"deleted_quotes"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_disable_auto_timeline_scroll", @"desc": @"", @"key": @"timeline_disable_auto_scroll"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_show_post_source", @"desc": @"piko_pref_show_post_source_desc", @"key": @"timeline_show_source_label"},
@@ -196,5 +198,6 @@ NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults) {
     json[@"hidePromoteButton"] = @([defaults boolForKey:@"timeline_hide_promote_button"]);
     json[@"hideCommBadge"] = @([defaults boolForKey:@"timeline_hide_community_badge"]);
     json[@"hideHiddenReplies"] = @([defaults boolForKey:@"timeline_hide_hidden_replies"]);
+    json[@"deletedQuotes"] = @([defaults boolForKey:@"deleted_quotes"]);
     return json;
 }

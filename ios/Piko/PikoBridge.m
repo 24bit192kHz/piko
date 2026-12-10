@@ -253,6 +253,7 @@ void PikoSyncConfig(void) {
     id ahead = [d objectForKey:@"customisation_search_type_ahead"];
     json[@"typeaheadHidden"] = [ahead isKindOfClass:NSArray.class] ? [ahead componentsJoinedByString:@","]
                              : [ahead isKindOfClass:NSString.class] ? ahead : @"";
+    json[@"deletedQuoteText"] = PikoString(@"piko_deleted_quote");
     long long me = PikoMe();
     haveMe = me > 0;
     json[@"me"] = @(me);

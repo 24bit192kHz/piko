@@ -69,6 +69,9 @@ pub struct Config {
     /// Search type-ahead sections left out (users, topics, events, lists, ordered_section).
     /// Android empties them in X's parsed response (Customise.typeAheadResponse); only iOS sends it.
     pub typeahead_hidden: HashSet<String>,
+    /// DELETED_QUOTES: a post whose quoted post X left out gets a quote box with this line.
+    pub deleted_quotes: bool,
+    pub deleted_quote_text: String,
 }
 
 impl Config {
@@ -109,6 +112,8 @@ impl Config {
             hide_hidden_replies: false,
             explore_tabs_hidden: HashSet::new(),
             typeahead_hidden: HashSet::new(),
+            deleted_quotes: false,
+            deleted_quote_text: "This Tweet has been deleted.".into(),
         }
     }
 
@@ -220,6 +225,19 @@ impl Config {
                         }
                         b"hideCommBadge" => {
                             c.hide_comm_badge = w.member_bool().unwrap_or(c.hide_comm_badge);
+                            true
+                        }
+                        b"deletedQuotes" => {
+                            c.deleted_quotes = w.member_bool().unwrap_or(c.deleted_quotes);
+                            true
+                        }
+                        b"deletedQuoteText" => {
+                            if let Some(t) = w.member_str() {
+                                let t = t.to_str_lossy();
+                                if !t.is_empty() {
+                                    c.deleted_quote_text = t;
+                                }
+                            }
                             true
                         }
                         b"hideHiddenReplies" => {

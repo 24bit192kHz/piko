@@ -878,7 +878,8 @@ fn tweet_from_container(w: &mut Walker) -> Option<TweetView> {
     found
 }
 
-/// `tweet_results` / `quoted_status_result` / `retweeted_status_result`:
+/// `tweet_results` / `quoted_status_result` / `retweeted_status_result` (X for iOS:
+/// `quoted_tweet_results`, `retweeted_status_results`):
 /// `{"result": <tweet or visibility wrapper>}`.
 fn tweet_from_results(w: &mut Walker) -> Option<TweetView> {
     let mut found = None;
@@ -926,11 +927,11 @@ fn extract_tweet(w: &mut Walker) -> Option<TweetView> {
             tv.text = note_tweet_text(w);
             Some(Value::Null)
         }
-        b"quoted_status_result" => {
+        b"quoted_status_result" | b"quoted_tweet_results" => {
             tv.quoted = tweet_from_results(w).map(Box::new);
             Some(Value::Null)
         }
-        b"retweeted_status_result" => {
+        b"retweeted_status_result" | b"retweeted_status_results" => {
             tv.reposted = tweet_from_results(w).map(Box::new);
             Some(Value::Null)
         }
@@ -1104,7 +1105,7 @@ fn legacy_fields(
             }
             Some(Value::Null)
         }
-        b"retweeted_status_result" => {
+        b"retweeted_status_result" | b"retweeted_status_results" => {
             reposted = tweet_from_results(w);
             Some(Value::Null)
         }
@@ -1192,6 +1193,18 @@ mod tests {
         assert!(fx.logs.iter().any(|l| l.reason == "Paid partnership"));
         assert!(fx.logs.iter().any(|l| l.reason == "Quoted paid partnership"));
         // The quote bookkeeping: 400 quotes 401.
+        assert_eq!(engine.quoted_of(400), Some(401));
+    }
+
+    #[test]
+    fn ios_quote_key_counts_too() {
+        // X for iOS names the quote `quoted_tweet_results` ({"rest_id", "result"}).
+        let ios = HOME.replace("\"quoted_status_result\":{\"result\"", "\"quoted_tweet_results\":{\"rest_id\":\"401\",\"result\"");
+        assert!(ios.contains("quoted_tweet_results"));
+        let mut engine = engine_with(Config::initial());
+        let fx = engine.pre_parse(ios.as_bytes());
+        assert!(*engine.verdicts.get("tweet-400").unwrap());
+        assert!(fx.logs.iter().any(|l| l.reason == "Quoted paid partnership"));
         assert_eq!(engine.quoted_of(400), Some(401));
     }
 
