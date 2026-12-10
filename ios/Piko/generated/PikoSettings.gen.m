@@ -29,6 +29,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"country_cloud_lookup": @[@(PikoSettingBool), @YES],
         @"country_contribute": @[@(PikoSettingBool), @YES],
         @"country_show_flags": @[@(PikoSettingBool), @YES],
+        @"customisation_inlinebar_tabs": @[@(PikoSettingString), @""],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
         @"misc_hide_comm_notes": @[@(PikoSettingBool), @NO],
@@ -100,6 +101,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_sent", @"desc": @"piko_pref_voice_note_cut_sent_desc", @"key": @"voice_note_cut_sent"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_button", @"desc": @"piko_pref_voice_note_cut_button_desc", @"key": @"voice_note_cut_button"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_social_proof", @"desc": @"piko_pref_hide_social_proof_desc", @"key": @"misc_hide_social_proof"}]},
+        @{@"section": @"Customise", @"title": @"piko_title_customisation", @"rows": @[
+            @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_inlinetabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_inlinebar_tabs", @"options": @[@[@"Reply", @"x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_REPLY"], @[@"Retweet", @"x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_RETWEET"], @[@"Favorite", @"x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_LIKE"], @[@"ViewCount", @"x:T1Strings_T1Strings/VIEW_COUNT_INFO_TITLE"], @[@"AddRemoveBookmarks", @"x:T1Strings_T1Strings/KEYBOARD_SHORTCUT_BOOKMARK"], @[@"TwitterShare", @"x:T1Strings_T1Strings/SHARE_ACTION_LABEL"]]}]},
         @{@"section": @"Timeline", @"title": @"piko_title_timeline", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_community_notes", @"desc": @"", @"key": @"misc_hide_comm_notes"},

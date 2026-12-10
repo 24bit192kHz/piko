@@ -1,3 +1,6 @@
+// A post's action bar in the timeline, as on Android:
+// CUSTOM_INLINE_TABS (customisation_inlinebar_tabs): the buttons to hide, by X for Android's names
+// (Customise.inlineBar), mapped to X for iOS's button classes.
 // NOT_INTERESTED_BUTTON: a "Not interested" button in the action bar of posts X offers that feedback
 // for, as on Android (DislikeButton.java). X for iOS has the button itself
 // (TTAStatusInlineFeedbackOptionsButton) but keeps it hidden. One tap runs X's "Not interested in
@@ -60,6 +63,28 @@ static id PNIDontLike(id viewModel) {
     return nil;
 }
 
+/// CUSTOM_INLINE_TABS: X for Android's action names (piko_array_inlinetabs_val) → X for iOS's buttons.
+static NSArray *PNIHiddenButtons(void) {
+    id v = [PikoDefaults() objectForKey:@"customisation_inlinebar_tabs"];
+    NSArray *names = [v isKindOfClass:NSArray.class] ? v
+                   : [v isKindOfClass:NSString.class] && [v length] ? [v componentsSeparatedByString:@","] : nil;
+    if (!names.count) return nil;
+    static NSDictionary *map;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        map = @{@"Reply": @"TTAStatusInlineReplyButton", @"Retweet": @"TTAStatusInlineRetweetButton",
+                @"Favorite": @"TTAStatusInlineFavoriteButton", @"ViewCount": @"TTAStatusInlineAnalyticsButton",
+                @"AddRemoveBookmarks": @"TTAStatusInlineBookmarkButton", @"TwitterShare": @"TTAStatusInlineShareButton"};
+    });
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *n in names) {
+        NSString *cls = map[[n stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]];
+        Class c = cls ? objc_getClass(cls.UTF8String) : nil;
+        if (c) [out addObject:c];
+    }
+    return out;
+}
+
 static BOOL PNIIsFeedbackCell(UITableViewCell *c) {
     return [NSStringFromClass(c.class) rangeOfString:@"FeedbackTableCellView"].location != NSNotFound;
 }
@@ -120,13 +145,19 @@ static void PNIPickReason(int tries) {
 %end
 
 %hook TTAStatusInlineActionsView
-// The timeline's action bar (displayType 0) gets X's hidden feedback button on posts with "Not interested".
+// The timeline's action bar (displayType 0): X's hidden feedback button on posts with "Not interested",
+// then the buttons the user hides.
 + (NSArray *)_t1_inlineActionViewClassesForViewModel:(id)viewModel options:(unsigned long long)options displayType:(long long)displayType account:(id)account {
     NSArray *classes = %orig;
+    if (displayType != 0 || ![classes containsObject:objc_getClass("TTAStatusInlineReplyButton")]) return classes;
     Class feedback = objc_getClass("TTAStatusInlineFeedbackOptionsButton");
-    if (PNIOn() && feedback && displayType == 0 && ![classes containsObject:feedback] &&
-        [classes containsObject:objc_getClass("TTAStatusInlineReplyButton")] && PNIDontLike(viewModel)) {
+    if (PNIOn() && feedback && ![classes containsObject:feedback] && PNIDontLike(viewModel))
         classes = [classes arrayByAddingObject:feedback];
+    NSArray *hidden = PNIHiddenButtons();
+    if (hidden.count) {
+        NSMutableArray *kept = [classes mutableCopy];
+        [kept removeObjectsInArray:hidden];
+        classes = kept;
     }
     return classes;
 }
