@@ -9,6 +9,7 @@
 
 static double gPPStart;  // seconds, wall clock, process start
 static NSMutableString *gPPLog;
+static BOOL gPPWritten;
 
 static double PPNow(void) {
     return NSDate.date.timeIntervalSince1970;
@@ -25,6 +26,7 @@ static double PPProcessStart(void) {
 static void PPWrite(NSString *line) {
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     NSString *path = [docs stringByAppendingPathComponent:@"piko-probe.log"];
+    gPPWritten = YES;
     NSString *text = [line stringByAppendingString:@"\n"];
     NSFileHandle *f = [NSFileHandle fileHandleForWritingAtPath:path];
     if (!f) {
@@ -167,5 +169,12 @@ __attribute__((constructor)) static void PPInit(void) {
         [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         CFRunLoopObserverRef obs = CFRunLoopObserverCreate(NULL, kCFRunLoopAfterWaiting | kCFRunLoopBeforeWaiting, true, 0, PPRunLoop, NULL);
         CFRunLoopAddObserver(CFRunLoopGetMain(), obs, kCFRunLoopCommonModes);
+    }];
+    // Short runs (bench-fast.sh) quit the app before posts or the timeout: what was measured is written then.
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil
+                                                usingBlock:^(__unused NSNotification *n) {
+        if (gPPWritten) return;
+        PPMark(@"background");
+        PPWrite(gPPLog);
     }];
 }

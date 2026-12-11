@@ -77,3 +77,19 @@ Up to the first frame nothing measurable changed: what is left before it is NeoF
 (`_logosLocalInit`, ~110 ms: CydiaSubstrate and the ObjC runtime), zxPluginsInject (the sideload app-group fix,
 ~140 ms) and X's own work under NeoFreeBird's pass-through hooks. Official X (which can't sign in on the emulator)
 reaches its first frame ~0.5 s sooner; from there on, Home's posts come 0.56 s sooner than with Piko 1.0.1.
+
+### 2026-12-11: official X vs Piko 1.0.3-dev, back to back (`bench-fast.sh`, n=6 each)
+
+Cold launches from the App Library, first launch after install left out, ms from process start (mean):
+
+| mark | official X (probe only, no NeoFreeBird) | Piko (NeoFreeBird + Piko) |
+|---|---|---|
+| injected dylibs loaded | 724 | 957 |
+| didFinishLaunching | 1747 | 2215 |
+| first frame | 2525 | 2964 (+0.44 s) |
+| didFinishLaunching → first frame | 778 | 749 |
+
+After this round (system fonts without loading Chirp, the 27 MB denoiser split into a lazily loaded
+PikoDenoise.dylib, Piko.dylib 2.3 MB) the whole remaining gap sits before didFinishLaunching: loading and
+initialising NeoFreeBird's dylibs (BHTwitter, CydiaSubstrate, zxPluginsInject) and its ~200 hooks. From X's launch to
+its first frame Piko is as fast as the official app. NeoFreeBird is used unmodified, so this part is not Piko's to cut.
