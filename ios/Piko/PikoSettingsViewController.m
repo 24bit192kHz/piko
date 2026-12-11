@@ -4,6 +4,7 @@
 #import "PikoHiddenLog.h"
 #import "PikoLoginToken.h"
 #import "PikoBackup.h"
+#import "PikoCountryPickerViewController.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <Photos/Photos.h>
 #import <objc/message.h>
@@ -415,6 +416,8 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
         [self.navigationController pushViewController:[[PikoSettingsViewController alloc] initWithCategory:row[@"category"]] animated:YES];
     } else if (row[@"nfbEntry"]) {
         if (!PikoNFBIsToggle(row[@"nfbEntry"])) [_nfb perform:row[@"nfbEntry"] page:row[@"nfbPage"]];
+    } else if ([key isEqualToString:@"country_blocked"]) {
+        [self.navigationController pushViewController:[[PikoCountryPickerViewController alloc] initWithRow:row] animated:YES];
     } else if (kind == PikoRowText) {
         UIAlertController *a = [UIAlertController alertControllerWithTitle:PikoOptionLabel(row[@"title"])
                                                                    message:[row[@"desc"] length] ? PikoString(row[@"desc"]) : nil
