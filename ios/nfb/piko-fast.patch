@@ -1,7 +1,7 @@
-From 7271578e7f1b948043c5dd5bb6a3ea85b382ff30 Mon Sep 17 00:00:00 2001
-From: piko <piko@users.noreply.github.com>
-Date: Fri, 11 Dec 2026 20:06:07 +0300
-Subject: [PATCH 1/4] Piko: release build on Linux, FFmpeg loaded on first use,
+From 81a6c0f5253a285426720c651873856a4023ec1e Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:57:08 +0300
+Subject: [PATCH 1/8] Piko: release build on Linux, FFmpeg loaded on first use,
  faster launch hooks
 
 - build-fast.sh: BHTwitter as a release build (-Os, stripped) with Theos on Linux
@@ -298,10 +298,10 @@ index 9b50d41..4d96178 100644
 2.56.1
 
 
-From fe05706785323f7fb65ef576ccc0227c34a77eae Mon Sep 17 00:00:00 2001
-From: piko <piko@users.noreply.github.com>
-Date: Fri, 11 Dec 2026 20:12:15 +0300
-Subject: [PATCH 2/4] build-fast.sh: own xcrun stand-in, OpenSSL pinned to
+From 8560d90ec5a69f8cab9e9c3125503db5d72333e6 Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:57:08 +0300
+Subject: [PATCH 2/8] build-fast.sh: own xcrun stand-in, OpenSSL pinned to
  openssl-3.6.5
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -348,10 +348,10 @@ index f2e67ec..6d2e820 100755
 2.56.1
 
 
-From 512f7ce45d0bc8e8a15a45e6c7c60de89b3191bb Mon Sep 17 00:00:00 2001
-From: piko <piko@users.noreply.github.com>
-Date: Fri, 11 Dec 2026 21:07:24 +0300
-Subject: [PATCH 3/4] Piko: own MSHookMessageEx, shared header globals, safer
+From 598c03edbf4fe32012cfbc2360e10502638a54a7 Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:57:08 +0300
+Subject: [PATCH 3/8] Piko: own MSHookMessageEx, shared header globals, safer
  FFmpeg loading
 
 - BHTHook.m: MSHookMessageEx on the ObjC runtime; with -ignore_auto_link CydiaSubstrate (ElleKit) is not linked
@@ -1073,10 +1073,10 @@ index 2ae11ba..59446fa 100644
 2.56.1
 
 
-From 8898a73ad7881052b9c73ac5fba32c10aae339a3 Mon Sep 17 00:00:00 2001
-From: 24bit192khz <24bit192khz@proton.me>
-Date: Fri, 11 Dec 2026 21:47:24 +0300
-Subject: [PATCH 4/4] Harden raw Swift buffer reads, pin the FFmpeg archive
+From 85943cff55e95598b760753fab4d033487e1b5cf Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:57:08 +0300
+Subject: [PATCH 4/8] Harden raw Swift buffer reads, pin the FFmpeg archive
 
 RemovePromotedImmersiveCards keeps the coordinator alive while its array
 buffer is edited and stops on a nil or bridged buffer (was a crash on an
@@ -1200,6 +1200,293 @@ index 6290445..1113d5c 100644
      uint8_t displayModeTag = state[8];
  
      BOOL visible =
+-- 
+2.56.1
+
+
+From 35526084ad1f169702c957d2594e23a6dd456d64 Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:57:08 +0300
+Subject: [PATCH 5/8] build-fast.sh: pin OpenSSL to the tag's commit, not the
+ tag object
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build-fast.sh | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/build-fast.sh b/build-fast.sh
+index c4035a7..73403cb 100755
+--- a/build-fast.sh
++++ b/build-fast.sh
+@@ -5,7 +5,7 @@ set -e
+ cd "$(dirname "$0")"
+ export THEOS="${THEOS:-$HOME/theos}" PATH="$PWD/.bin:$PATH" BUILD_DIR="$PWD/.ffbuild"
+ SDK="$THEOS/sdks/iPhoneOS26.5.sdk"
+-OPENSSL_TAG=openssl-3.6.5 OPENSSL_COMMIT=f93be98fe7c796e92fc999dd1a21a5212d4e4f8e
++OPENSSL_TAG=openssl-3.6.5 OPENSSL_COMMIT=c8bd5a57108599ac650bbae77fcabe3109dab2e8  # the commit of the tag (f93be98 is the tag object)
+ # xcrun stand-in (OpenSSL's ios64-xcrun target and the FFmpeg script call it): Theos's toolchain and SDK.
+ mkdir -p .bin
+ cat > .bin/xcrun <<'XC'
+-- 
+2.56.1
+
+
+From 5ff57552c5ec7987641424da69e5cf7ebdab9f90 Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:57:08 +0300
+Subject: [PATCH 6/8] build-fast.sh: create Theos's build session file for
+ named targets
+
+Theos makes .theos/build_session only as a prerequisite of `make all`; a
+fresh tree building BHTwitter and BHTFFmpeg by name failed without it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build-fast.sh | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/build-fast.sh b/build-fast.sh
+index 73403cb..403f537 100755
+--- a/build-fast.sh
++++ b/build-fast.sh
+@@ -36,5 +36,9 @@ fi
+ # Theos's clang 17 can't use the 26.5 SDK's module maps: plain headers, UIUtilities from SubFrameworks, and the
+ # frameworks modules would have auto-linked.
+ F="-fno-modules -F$SDK/System/Library/SubFrameworks"
+-make FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless -j"$(nproc)" ADDITIONAL_OBJCFLAGS="$F" ADDITIONAL_CFLAGS="$F" BHTwitter BHTFFmpeg
++# Theos makes .theos/build_session only for `make all`; named targets need it to exist already.
++mkdir -p .theos && touch .theos/build_session
++for t in BHTwitter BHTFFmpeg; do
++  make FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless -j"$(nproc)" ADDITIONAL_OBJCFLAGS="$F" ADDITIONAL_CFLAGS="$F" "$t"
++done
+ ls -la .theos/obj/BHTwitter.dylib .theos/obj/BHTFFmpeg.dylib
+-- 
+2.56.1
+
+
+From a27ab4f87df61c1d7595cbde1a0366ec5d37c343 Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:57:08 +0300
+Subject: [PATCH 7/8] Confirmations without FLEX, Debug mode loads FLEX itself,
+ small fixes
+
+FLEX is only loaded in Debug mode in a Piko IPA, so ShowConfirmation's
+FLEXAlert was Nil: the like/follow/post confirmation never showed and the
+action never ran. It is a plain UIAlertController now. The Debug mode
+switch loads libbhFLEX-lazy.dylib before asking for FLEXManager. The
+hooking function never replaces a superclass's method, the terminology
+prewarm restores its thread flag after an exception, and BHTFFmpegClass
+reads its flag under the lock (review findings).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/Core/BHTFFmpeg.m                          |  3 +-
+ src/Core/BHTHook.m                            | 10 +++--
+ src/Hooks/Branding/Branding.m                 | 10 +++--
+ src/Hooks/Confirmations/Confirmations.m       | 37 +++++++++++--------
+ .../Pages/DebugSettingsViewController.m       | 16 +++++++-
+ 5 files changed, 52 insertions(+), 24 deletions(-)
+
+diff --git a/src/Core/BHTFFmpeg.m b/src/Core/BHTFFmpeg.m
+index e99c78e..1034965 100644
+--- a/src/Core/BHTFFmpeg.m
++++ b/src/Core/BHTFFmpeg.m
+@@ -31,6 +31,7 @@ Class BHTFFmpegClass(NSString* name) {
+             NSLog(@"[NFB] BHTFFmpeg.dylib not loaded from %@: %s", dir, error ?: "unknown error");
+         }
+     }
++    BOOL ok = loaded;
+     [lock unlock];
+-    return loaded ? NSClassFromString(name) : Nil;
++    return ok ? NSClassFromString(name) : Nil;
+ }
+diff --git a/src/Core/BHTHook.m b/src/Core/BHTHook.m
+index e227bec..2ae644a 100644
+--- a/src/Core/BHTHook.m
++++ b/src/Core/BHTHook.m
+@@ -4,14 +4,18 @@
+ // make, with substrate's semantics. A method the class only inherits is added to it, its own one is replaced; the
+ // original is stored before the hook goes live.
+ __attribute__((visibility("hidden"))) void MSHookMessageEx(Class cls, SEL sel, IMP imp, IMP* result) {
+-    Method method = cls ? class_getInstanceMethod(cls, sel) : NULL;
++    Method method = cls && sel && imp ? class_getInstanceMethod(cls, sel) : NULL;
+     if (!method) {
+         if (result) *result = NULL;
+         return;
+     }
+     if (result) *result = method_getImplementation(method);
+     if (!class_addMethod(cls, sel, imp, method_getTypeEncoding(method))) {
+-        IMP old = method_setImplementation(method, imp);
+-        if (result) *result = old;
++        // The class has its own method (it had it, or another thread just added it): replace that one, never the
++        // superclass's method found above.
++        Method own = class_getInstanceMethod(cls, sel);
++        if (!own) return;
++        IMP old = method_setImplementation(own, imp);
++        if (result && old != *result) *result = old;
+     }
+ }
+diff --git a/src/Hooks/Branding/Branding.m b/src/Hooks/Branding/Branding.m
+index 03505c2..eec371a 100644
+--- a/src/Hooks/Branding/Branding.m
++++ b/src/Hooks/Branding/Branding.m
+@@ -125,9 +125,13 @@ NSAttributedString* RestoreTwitterAttributed(NSAttributedString* input) {
+ void BHTPrewarmTerminology(void) {
+     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+         if (![BHTSettings boolForKey:@"restore_twitter_names"]) return;
++        BOOL was = handlingTerminologyLocalization;
+         handlingTerminologyLocalization = YES;
+-        RenameKeyOverrides();
+-        RenameEdits(@"");
+-        handlingTerminologyLocalization = NO;
++        @try {
++            RenameKeyOverrides();
++            RenameEdits(@"");
++        } @finally {
++            handlingTerminologyLocalization = was;  // a pooled thread must not keep the flag after an exception
++        }
+     });
+ }
+diff --git a/src/Hooks/Confirmations/Confirmations.m b/src/Hooks/Confirmations/Confirmations.m
+index ea61da7..8a927d5 100644
+--- a/src/Hooks/Confirmations/Confirmations.m
++++ b/src/Hooks/Confirmations/Confirmations.m
+@@ -30,21 +30,26 @@ void PlayCustomSendSound(void) {
+ // Set while a block confirmation alert is expected, so the alert can be
+ // answered without being shown (Fast block/mute, below).
+ 
++// A plain UIAlertController: FLEX (whose FLEXAlert this used) is only loaded in Debug mode, and without it the
++// alert never showed and the like/follow/post never happened.
+ void ShowConfirmation(void (^confirmed)(void)) {
+-    [(Class)objc_getClass("FLEXAlert")
+-        makeAlert:^(FLEXAlert* make) {
+-            make.message([[BHTBundle sharedBundle]
+-                localizedStringForKey:@"CONFIRM_ALERT_MESSAGE"]);
+-
+-            make.button([[BHTBundle sharedBundle]
+-                            localizedStringForKey:@"YES_ACTION_LABEL"])
+-                .handler(^(NSArray<NSString*>* strings) {
+-                    confirmed();
+-                });
+-
+-            make.button([[BHTBundle sharedBundle]
+-                            localizedStringForKey:@"NO_ACTION_LABEL"])
+-                .cancelStyle();
+-        }
+-         showFrom:topMostController()];
++    UIViewController* presenter = topMostController();
++    if (!presenter) {
++        if (confirmed) confirmed();
++        return;
++    }
++    BHTBundle* bundle = [BHTBundle sharedBundle];
++    UIAlertController* alert = [UIAlertController
++        alertControllerWithTitle:nil
++                         message:[bundle localizedStringForKey:@"CONFIRM_ALERT_MESSAGE"]
++                  preferredStyle:UIAlertControllerStyleAlert];
++    [alert addAction:[UIAlertAction actionWithTitle:[bundle localizedStringForKey:@"YES_ACTION_LABEL"]
++                                              style:UIAlertActionStyleDefault
++                                            handler:^(__unused UIAlertAction* action) {
++                                                if (confirmed) confirmed();
++                                            }]];
++    [alert addAction:[UIAlertAction actionWithTitle:[bundle localizedStringForKey:@"NO_ACTION_LABEL"]
++                                              style:UIAlertActionStyleCancel
++                                            handler:nil]];
++    [presenter presentViewController:alert animated:YES completion:nil];
+ }
+diff --git a/src/Settings/Pages/DebugSettingsViewController.m b/src/Settings/Pages/DebugSettingsViewController.m
+index 7da1e15..2c15518 100644
+--- a/src/Settings/Pages/DebugSettingsViewController.m
++++ b/src/Settings/Pages/DebugSettingsViewController.m
+@@ -7,6 +7,20 @@
+ 
+ #import "Settings/Pages/DebugSettingsViewController.h"
+ #import "Headers/TWHeaders.h"
++#import <dlfcn.h>
++
++// A Piko IPA ships FLEX as Frameworks/libbhFLEX-lazy.dylib, loaded only in Debug mode: load it here before it is
++// asked for, rather than relying on the settings-change notification having done it already.
++static Class FLEXManagerClass(void) {
++    Class cls = objc_getClass("FLEXManager");
++    if (!cls) {
++        NSString* path = [NSBundle.mainBundle.privateFrameworksPath
++            stringByAppendingPathComponent:@"libbhFLEX-lazy.dylib"];
++        if ([NSFileManager.defaultManager fileExistsAtPath:path]) dlopen(path.fileSystemRepresentation, RTLD_NOW);
++        cls = objc_getClass("FLEXManager");
++    }
++    return cls;
++}
+ 
+ @implementation DebugSettingsViewController
+ 
+@@ -19,7 +33,7 @@
+     NSString* key = objc_getAssociatedObject(sender, @"prefKey");
+     if ([key isEqualToString:@"flex_twitter"]) {
+         if (sender.isOn) {
+-            [[objc_getClass("FLEXManager") sharedManager] showExplorer];
++            [[FLEXManagerClass() sharedManager] showExplorer];
+         } else {
+             [[objc_getClass("FLEXManager") sharedManager] hideExplorer];
+         }
+-- 
+2.56.1
+
+
+From f3a4a7da0c1cadbb06631b035155d532c1a38cd9 Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:57:08 +0300
+Subject: [PATCH 8/8] Yes/No labels of the confirmation alert in de, id, sv and
+ uk
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../BHT/BHTwitter.bundle/de.lproj/Localizable.strings           | 2 ++
+ .../BHT/BHTwitter.bundle/id.lproj/Localizable.strings           | 2 ++
+ .../BHT/BHTwitter.bundle/sv.lproj/Localizable.strings           | 2 ++
+ .../BHT/BHTwitter.bundle/uk.lproj/Localizable.strings           | 2 ++
+ 4 files changed, 8 insertions(+)
+
+diff --git a/layout/Library/Application Support/BHT/BHTwitter.bundle/de.lproj/Localizable.strings b/layout/Library/Application Support/BHT/BHTwitter.bundle/de.lproj/Localizable.strings
+index bcd291c..eb93098 100644
+--- a/layout/Library/Application Support/BHT/BHTwitter.bundle/de.lproj/Localizable.strings	
++++ b/layout/Library/Application Support/BHT/BHTwitter.bundle/de.lproj/Localizable.strings	
+@@ -230,3 +230,5 @@
+ "LEGACY_LOGIN_RATE_LIMITED_TITLE" = "Likely rate limited (243)";
+ "LEGACY_LOGIN_RATE_LIMITED_MESSAGE" = "Too many attempts. Wait a while or switch network/VPN, then try again.\n\nDetails:\n%@";
+ "LEGACY_LOGIN_UNKNOWN_ERROR" = "Unknown error";
++"YES_ACTION_LABEL" = "Ja";
++"NO_ACTION_LABEL" = "Nein";
+diff --git a/layout/Library/Application Support/BHT/BHTwitter.bundle/id.lproj/Localizable.strings b/layout/Library/Application Support/BHT/BHTwitter.bundle/id.lproj/Localizable.strings
+index 721a098..dbd702e 100644
+--- a/layout/Library/Application Support/BHT/BHTwitter.bundle/id.lproj/Localizable.strings	
++++ b/layout/Library/Application Support/BHT/BHTwitter.bundle/id.lproj/Localizable.strings	
+@@ -230,3 +230,5 @@
+ "LEGACY_LOGIN_RATE_LIMITED_TITLE" = "Likely rate limited (243)";
+ "LEGACY_LOGIN_RATE_LIMITED_MESSAGE" = "Too many attempts. Wait a while or switch network/VPN, then try again.\n\nDetails:\n%@";
+ "LEGACY_LOGIN_UNKNOWN_ERROR" = "Unknown error";
++"YES_ACTION_LABEL" = "Ya";
++"NO_ACTION_LABEL" = "Tidak";
+diff --git a/layout/Library/Application Support/BHT/BHTwitter.bundle/sv.lproj/Localizable.strings b/layout/Library/Application Support/BHT/BHTwitter.bundle/sv.lproj/Localizable.strings
+index 12e4d3e..6743075 100644
+--- a/layout/Library/Application Support/BHT/BHTwitter.bundle/sv.lproj/Localizable.strings	
++++ b/layout/Library/Application Support/BHT/BHTwitter.bundle/sv.lproj/Localizable.strings	
+@@ -230,3 +230,5 @@
+ "LEGACY_LOGIN_RATE_LIMITED_TITLE" = "Likely rate limited (243)";
+ "LEGACY_LOGIN_RATE_LIMITED_MESSAGE" = "Too many attempts. Wait a while or switch network/VPN, then try again.\n\nDetails:\n%@";
+ "LEGACY_LOGIN_UNKNOWN_ERROR" = "Unknown error";
++"YES_ACTION_LABEL" = "Ja";
++"NO_ACTION_LABEL" = "Nej";
+diff --git a/layout/Library/Application Support/BHT/BHTwitter.bundle/uk.lproj/Localizable.strings b/layout/Library/Application Support/BHT/BHTwitter.bundle/uk.lproj/Localizable.strings
+index 9831875..8308b04 100644
+--- a/layout/Library/Application Support/BHT/BHTwitter.bundle/uk.lproj/Localizable.strings	
++++ b/layout/Library/Application Support/BHT/BHTwitter.bundle/uk.lproj/Localizable.strings	
+@@ -283,3 +283,5 @@
+ "LEGACY_LOGIN_RATE_LIMITED_MESSAGE" = "Too many attempts. Wait a while or switch network/VPN, then try again.\n\nDetails:\n%@";
+ "LEGACY_LOGIN_UNKNOWN_ERROR" = "Unknown error";
+ "HIDE_VERIFIED_TWEETS" = "Приховує твіти від верифікованих користувачів із Вашої стрічки та відповідей, окрім випадків, коли автор відповів їм, або Ви читаєте цього користувача.";
++"YES_ACTION_LABEL" = "Так";
++"NO_ACTION_LABEL" = "Ні";
 -- 
 2.56.1
 

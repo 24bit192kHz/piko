@@ -11,9 +11,10 @@
 # core as an iOS static library → the Piko tweak (Theos, rootless .deb) → the
 # sideload .ipa (cyan) → the SideStore/AltStore source (ios/altsource.json).
 #
-# NeoFreeBird is never modified or rebuilt: its official release (deb + the
-# sideload-only pieces from its sideloaded IPA) is downloaded once per version.
-# Updating it = changing NFB_VERSION / NFB_X below.
+# NeoFreeBird is built from its pinned release tag with ios/nfb/piko-fast.patch (a release
+# build instead of its debug one, FFmpeg loaded on first use, no CydiaSubstrate); the
+# sideload-only pieces still come from its official IPA, and Piko does the sideload fix
+# itself (zxPluginsInject is dropped). Updating it = changing NFB_VERSION / NFB_X below.
 #
 # Env: THEOS (default ~/theos), cyan on PATH, the aarch64-apple-ios Rust target.
 set -euo pipefail
@@ -74,7 +75,7 @@ DENOISE_DYLIB="$IOS/PikoDenoise/.theos/obj/PikoDenoise.dylib"
 echo "== theos: Piko.deb"
 (cd "$IOS/Piko" && rm -rf .theos packages && make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless PIKO_SELFTEST="$selftest" PIKO_DEV= PIKO_PROBE= -j8 >/dev/null)
 # A release never carries the dev login or probes (an ambient PIKO_DEV must not leak in).
-if strings -n 6 "$IOS/Piko/.theos/obj/Piko.dylib" | grep -q -E "dev login|devlogin|piko-probe"; then
+if strings -n 6 "$IOS/Piko/.theos/obj/Piko.dylib" | grep -E "dev login|devlogin|piko-probe" >/dev/null; then  # not grep -q: under pipefail its early exit can SIGPIPE strings and hide a match
   echo "Piko.dylib has dev code in it: refusing to package" >&2; exit 1
 fi
 PIKO_DEB="$(ls "$IOS"/Piko/packages/*.deb | head -1)"
@@ -162,6 +163,7 @@ if [ "$(cat "$FAST/.piko-patch" 2>/dev/null)" != "$patch_sum" ] || [ ! -f "$FAST
   # Back to the pinned commit (ignored build outputs, FFmpeg's included, stay), then the patch.
   git -C "$FAST" am --abort >/dev/null 2>&1 || true
   git -C "$FAST" reset -q --hard "$(pin git-tag)"
+  git -C "$FAST" clean -q -fd src/  # files an older patch added must not be compiled in
   git -C "$FAST" -c user.name=piko -c user.email=piko@users.noreply.github.com am -q "$IOS/nfb/piko-fast.patch"
   # At most 24 threads: nproc (also inside FFmpeg's script) follows the CPU affinity.
   (cd "$FAST" && taskset -c "0-$(( $(nproc) > 24 ? 23 : $(nproc) - 1 ))" ./build-fast.sh)
@@ -170,12 +172,23 @@ fi
 
 echo "== NeoFreeBird release build in; FLEX only in Debug mode (PikoLazyFlex.m), the denoiser only for voice notes (PikoVoice.x); no CydiaSubstrate, no zxPluginsInject"
 tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp" "$BUNDLE/selftest"' EXIT  # a failed check must not leave the unpacked app behind (keeps the selftest cleanup above)
 unzip -q "$ipa" -d "$tmp"
 fw="$tmp/Payload/Twitter.app/Frameworks"
 [ -f "$fw/BHTwitter.dylib" ] || { echo "no BHTwitter.dylib in the IPA" >&2; exit 1; }
 cp "$FAST/.theos/obj/BHTwitter.dylib" "$FAST/.theos/obj/BHTFFmpeg.dylib" "$fw/"
 [ -f "$fw/libbhFLEX.dylib" ] && mv "$fw/libbhFLEX.dylib" "$fw/libbhFLEX-lazy.dylib"
 cp "$DENOISE_DYLIB" "$fw/PikoDenoise.dylib"
+# BHTwitter.bundle comes from the NeoFreeBird release IPA, which has more translations than the fork's sources but
+# fills the rest with English: the fork's translations go in where the shipped file lacks the key or only has English
+# (e.g. the confirmation alert's Yes/No), never over a shipped translation.
+nfbs="$FAST/layout/Library/Application Support/BHT/BHTwitter.bundle"
+for l in "$nfbs"/*.lproj; do
+  t="$tmp/Payload/Twitter.app/BHTwitter.bundle/$(basename "$l")/Localizable.strings"
+  if [ -f "$t" ] && [ -f "$l/Localizable.strings" ] && [ "$(basename "$l")" != en.lproj ]; then
+    python3 -I "$IOS/merge-strings.py" "$t" "$l/Localizable.strings" "$nfbs/en.lproj/Localizable.strings"
+  fi
+done
 # BHTwitter and Piko hook through their own MSHookMessageEx (BHTHook.m, PikoHook.m) and Piko carries the sideload
 # fix (PikoSideload.x): CydiaSubstrate (ElleKit) and zxPluginsInject are not loaded at all, and X's binary loses
 # their load commands and FLEX's (loaded lazily under another name).
@@ -183,9 +196,16 @@ rm -rf "$fw/CydiaSubstrate.framework" "$fw/zxPluginsInject.dylib"
 app="$tmp/Payload/Twitter.app"
 exe="$(python3 -I -c 'import plistlib,sys;print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleExecutable"])' "$app/Info.plist")"
 python3 -I "$IOS/drop-load.py" "$app/$exe" zxPluginsInject.dylib libbhFLEX.dylib CydiaSubstrate
-for d in "$fw"/*.dylib "$app/$exe"; do
-  if llvm-otool -L "$d" | grep -q CydiaSubstrate; then echo "$(basename "$d") still links CydiaSubstrate" >&2; exit 1; fi
-done
+# Every Mach-O the app carries: none may load CydiaSubstrate, zxPluginsInject or FLEX under its eager name.
+# (grep reads all of otool's output, not grep -q: see the dev-code check above.)
+while IFS= read -r -d '' d; do
+  file -b "$d" | grep 'Mach-O' >/dev/null || continue
+  # load commands only (otool -L also prints a dylib's own install name: libbhFLEX-lazy's is still @rpath/libbhFLEX.dylib)
+  if llvm-otool -l "$d" | awk '/cmd LC_(LOAD|LOAD_WEAK|REEXPORT|LOAD_UPWARD|LAZY_LOAD)_DYLIB$/ {l = 1; next} l && $1 == "name" {print $2; l = 0}' |
+      grep -E 'CydiaSubstrate|zxPluginsInject|/libbhFLEX\.dylib' >/dev/null; then
+    echo "${d#$app/} still loads CydiaSubstrate, zxPluginsInject or libbhFLEX.dylib" >&2; exit 1
+  fi
+done < <(find "$app" -type f \( -name '*.dylib' -o -perm -u+x \) -print0)
 rm -f "$ipa"
 (cd "$tmp" && zip -qry "$ipa" Payload)
 rm -rf "$tmp"
