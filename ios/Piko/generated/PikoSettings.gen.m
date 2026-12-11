@@ -43,6 +43,8 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"deleted_quotes": @[@(PikoSettingBool), @YES],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
+        @"media_carousel": @[@(PikoSettingBool), @YES],
+        @"media_carousel_small": @[@(PikoSettingBool), @YES],
         @"misc_block_update_screen": @[@(PikoSettingBool), @YES],
         @"misc_hide_comm_notes": @[@(PikoSettingBool), @NO],
         @"misc_hide_recommended_users": @[@(PikoSettingBool), @YES],
@@ -172,6 +174,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_search_type_ahead", @"desc": @"", @"key": @"customisation_search_type_ahead", @"options": @[@[@"users", @"piko_pref_search_type_ahead_users"], @[@"topics", @"x:T1Strings_T1Strings/TOPICS_LABEL"], @[@"events", @"piko_pref_search_type_ahead_events"], @[@"lists", @"x:T1Strings_T1Strings/TAB_LISTS_LABEL"], @[@"ordered_section", @"piko_pref_search_type_ahead_ordered_section"]]},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_customisation_more_info_on_profile", @"desc": @"piko_pref_customisation_more_info_on_profile_desc", @"key": @"more_info_on_profile"}]},
         @{@"section": @"Timeline", @"title": @"piko_title_timeline", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_media_carousel", @"desc": @"piko_pref_media_carousel_desc", @"key": @"media_carousel"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_media_carousel_small", @"desc": @"piko_pref_media_carousel_small_desc", @"key": @"media_carousel_small"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_deleted_quotes", @"desc": @"piko_pref_deleted_quotes_desc", @"key": @"deleted_quotes"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_disable_auto_timeline_scroll", @"desc": @"", @"key": @"timeline_disable_auto_scroll"},
