@@ -26,13 +26,15 @@ sign() { # sign in.apk out.apk
 echo "== gen-platforms"
 python3 "$P/scripts/gen-platforms.py"
 
-# 1. The Rust core (libpiko_core.so, arm64-v8a; the same ABI the phone build keeps).
-echo "== cargo: building the core for arm64-v8a"
-(cd "$P/core" && cargo ndk -t arm64-v8a -P 26 -o "$P/core/out" build --release --features bundled-sqlite)
-SO="$P/core/out/arm64-v8a/libpiko_core.so"
-[ -f "$SO" ] || { echo "cargo did not produce $SO"; exit 1; }
-install -D "$SO" "$P/patches/src/main/resources/twitter/native/lib/arm64-v8a/libpiko_core.so"
-echo "   $(du -h "$SO" | cut -f1) $SO"
+# 1. The Rust core (libpiko_core.so) for the ABIs X ships native code for.
+for ABI in arm64-v8a armeabi-v7a; do
+  echo "== cargo: building the core for $ABI"
+  (cd "$P/core" && cargo ndk -t $ABI -P 26 -o "$P/core/out" build --release --features bundled-sqlite)
+  SO="$P/core/out/$ABI/libpiko_core.so"
+  [ -f "$SO" ] || { echo "cargo did not produce $SO"; exit 1; }
+  install -D "$SO" "$P/patches/src/main/resources/twitter/native/lib/$ABI/libpiko_core.so"
+  echo "   $(du -h "$SO" | cut -f1) $SO"
+done
 
 # 2. The patch bundle (the .so rides along as a patch resource).
 echo "== gradle: building the patch bundle"

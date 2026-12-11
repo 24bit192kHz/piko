@@ -49,7 +49,7 @@ import app.morphe.extension.twitter.settings.SettingsStatus;
  */
 @SuppressWarnings("unused")
 public final class Updates {
-    private static final String REPO = "24bit192kHz/piko";
+    private static final String REPO = "24bit192kHz/piko-android";
     private static final String APK_PREFIX = "X-12.19.1-piko-plus-";
     /** At every start of the app, else at most this often while it keeps running. */
     private static final long CHECK_EVERY_MS = 60 * 60 * 1000L;
@@ -65,7 +65,7 @@ public final class Updates {
 
     /** This build's release (bumped with every release; the release kit checks it against the tag). */
     static String current() {
-        return "3.11.1-plus.15";
+        return "3.11.1-plus.16";
     }
 
     private static boolean enabled() {

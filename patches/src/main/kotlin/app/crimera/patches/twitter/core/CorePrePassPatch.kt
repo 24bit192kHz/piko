@@ -27,25 +27,32 @@ private object InputStreamFingerprint : Fingerprint(
     },
 )
 
-/** The Rust core's native library, written to the APK like the app's own libs. */
-private const val CORE_LIB = "lib/arm64-v8a/libpiko_core.so"
+/** The ABIs the Rust core is built for (X ships native code for these two). */
+private val CORE_ABIS = listOf("arm64-v8a", "armeabi-v7a")
 
 /**
- * Puts the compiled Rust core (`libpiko_core.so`) into the patched APK. The
- * .so is built from `core/` (see the repo's build script) and travels in the
- * patch bundle under `twitter/native/`.
+ * Puts the compiled Rust core (`libpiko_core.so`) into the patched APK, for each ABI it is built for,
+ * next to the app's own libs. The .so files are built from `core/` (see the repo's build script) and
+ * travel in the patch bundle under `twitter/native/`. Without one the app takes the Java path.
  */
 val coreResourcePatch =
     resourcePatch {
         execute {
-            val input = inputStreamFromBundledResource("twitter/native", CORE_LIB)
-                ?: throw PatchException(
-                    "$CORE_LIB is not in the patch bundle resources. Build the Rust core first " +
+            var written = 0
+            for (abi in CORE_ABIS) {
+                val lib = "lib/$abi/libpiko_core.so"
+                val input = inputStreamFromBundledResource("twitter/native", lib) ?: continue
+                val target = get(lib, copy = false)
+                target.parentFile?.mkdirs()
+                input.use { i -> target.outputStream().use { i.copyTo(it) } }
+                written++
+            }
+            if (written == 0) {
+                throw PatchException(
+                    "libpiko_core.so is not in the patch bundle resources. Build the Rust core first " +
                         "(core/ → libpiko_core.so), see core/README.md.",
                 )
-            val target = get(CORE_LIB, copy = false)
-            target.parentFile?.mkdirs()
-            input.use { input -> target.outputStream().use { input.copyTo(it) } }
+            }
         }
     }
 
