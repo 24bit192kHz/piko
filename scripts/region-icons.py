@@ -2,10 +2,13 @@
 """The Android app's region icons (vector drawables piko_region_*) as PNGs for the iOS app
 (Piko.bundle/regions/<kind>@2x.png, @3x.png), so both draw the same tag for a region."""
 import re, subprocess, tempfile
+import os
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
+# In piko-ios this script is reached through the piko-android submodule; PIKO_IOS_ROOT names the iOS tree.
+IOS_ROOT = Path(os.environ.get("PIKO_IOS_ROOT") or ROOT)
 SRC = ROOT / "patches/src/main/resources/twitter/country/drawable"
-OUT = ROOT / "ios/Piko/layout/Library/Application Support/Piko.bundle/regions"
+OUT = IOS_ROOT / "ios/Piko/layout/Library/Application Support/Piko.bundle/regions"
 OUT.mkdir(parents=True, exist_ok=True)
 A = "{http://schemas.android.com/apk/res/android}"
 import xml.etree.ElementTree as ET

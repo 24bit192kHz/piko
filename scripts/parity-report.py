@@ -10,13 +10,15 @@
 --check fails when a patch has no iOS answer.
 """
 import importlib.util
+import os
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+IOS_ROOT = Path(os.environ.get("PIKO_IOS_ROOT") or ROOT)
 PATCHES = ROOT / "patches/src/main/kotlin/app/crimera/patches/twitter"
-OUT = ROOT / "ios/PARITY.md"
+OUT = IOS_ROOT / "ios/PARITY.md"
 
 spec = importlib.util.spec_from_file_location("gen", ROOT / "scripts/gen-platforms.py")
 gen = importlib.util.module_from_spec(spec)

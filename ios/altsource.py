@@ -12,8 +12,10 @@ import json
 import os
 from pathlib import Path
 
-REPO = os.environ.get("PIKO_REPO", "24bit192kHz/piko")
-SOURCE_URL = f"https://raw.githubusercontent.com/{REPO}/plus/ios/altsource.json"
+REPO = os.environ.get("PIKO_REPO", "24bit192kHz/piko-ios")
+# The source and its icon are served by the download page (24bit192kHz/piko-plus, GitHub Pages).
+SITE = os.environ.get("PIKO_SITE", "https://24bit192khz.github.io/piko-plus")
+SOURCE_URL = f"{SITE}/altsource.json"
 
 
 def main():
@@ -47,6 +49,7 @@ def main():
             "name": "Piko",
             "identifier": "app.piko.ios.source",
             "sourceURL": SOURCE_URL,
+            "website": SITE,
             "apps": [{
                 "name": "Piko",
                 "bundleIdentifier": "com.atebits.Tweetie2",
@@ -54,7 +57,7 @@ def main():
                 "subtitle": "X with Piko's filters and NeoFreeBird",
                 "localizedDescription": "The rules of Piko for Android (ads, countries, muted words, "
                                         "unfollowed threads, withheld accounts) on iOS, next to NeoFreeBird.",
-                "iconURL": f"https://raw.githubusercontent.com/{REPO}/plus/ios/icon.png",
+                "iconURL": f"{SITE}/icon.png",
                 "versions": [],
                 "appPermissions": {"entitlements": [], "privacy": {}},
             }],
