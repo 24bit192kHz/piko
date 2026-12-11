@@ -24,7 +24,6 @@ ADS_HIDE_PROMOTED_TRENDS        nfb:hide_promoted,hide_trends
 ADS_DEL_FROM_DB                 android: X Android's ad cache
 ADS_REMOVE_PREMIUM_UPSELL       nfb:hide_premium_offer
 ADS_HIDDEN_POSTS_LOG            ios: the hidden-posts log's storage (PikoHiddenLog, same format)
-COUNTRY_X_LOOKUP                ios: X's own "based in" answers are learned from the responses X already loads (core "learned")
 HIDE_GROK                       nfb:hide_grok_analyze,hide_grok_create,hide_grok_sidebar
 # Misc
 CUSTOM_SHARING_DOMAIN           nfb:sharing_domain

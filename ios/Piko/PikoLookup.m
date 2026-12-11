@@ -1,7 +1,10 @@
 #import "PikoLookup.h"
+#import <objc/runtime.h>
+#import <objc/message.h>
 #import <stdatomic.h>
 #import "PikoBridge.h"
 #import "piko_core.h"
+#import "PikoMenu.h"
 #ifdef PIKO_DEV
 #import "PikoDevLogin.h"
 #endif
@@ -59,6 +62,7 @@ static NSTimeInterval cloudPausedUntil, cloudWindowStart;
 static NSUInteger cloudWindowCount;
 
 static void FlushCloud(void);
+static void QueueX(NSString *handle);
 
 static void ScheduleCloud(double delay) {
     if (cloudScheduled || cloudQueue.count == 0) return;
@@ -86,7 +90,11 @@ static void FlushCloud(void) {
         [handles addObject:cloudQueue.firstObject];
         [cloudQueue removeObjectAtIndex:0];
     }
-    if (!handles.count || ![PikoDefaults() boolForKey:@"country_cloud_lookup"]) return;
+    if (!handles.count) return;
+    if (![PikoDefaults() boolForKey:@"country_cloud_lookup"]) {
+        for (NSString *h in handles) QueueX(h);
+        return;
+    }
 
     NSMutableArray *encoded = [NSMutableArray array];
     for (NSString *h in handles) {
@@ -106,6 +114,7 @@ static void FlushCloud(void) {
                 return;
             }
             NSDictionary *results = [json[@"results"] isKindOfClass:NSDictionary.class] ? json[@"results"] : nil;
+            NSMutableArray<NSString *> *unknown = [NSMutableArray array];
             BOOL changed = NO;
             for (NSString *h in handles) {
                 NSDictionary *e = results[h];
@@ -120,22 +129,200 @@ static void FlushCloud(void) {
 #ifdef PIKO_DEV
                 PikoDevStorePut(h, country, accurate);
 #endif
+                if (!country) [unknown addObject:h];
             }
             if (changed) PikoCountriesChanged();
+            for (NSString *h in unknown) QueueX(h);
             ScheduleCloud(kDelay);
         });
     }] resume];
 }
 
+static NSTimeInterval lastSeenAt;
+
 void PikoLookupRequest(NSString *handle) {
     if (!handle.length) return;
     dispatch_async(Queue(), ^{
+        lastSeenAt = NSDate.timeIntervalSinceReferenceDate;
         if (!cloudQueue) cloudQueue = [NSMutableOrderedSet orderedSet];
-        if (![PikoDefaults() boolForKey:@"country_cloud_lookup"]) return;
-        if (!piko_store_needs(handle.UTF8String, PIKO_SOURCE_CLOUD, NowMs())) return;
-        [cloudQueue addObject:handle];
-        ScheduleCloud(kFastDelay);
+        if ([PikoDefaults() boolForKey:@"country_cloud_lookup"] && piko_store_needs(handle.UTF8String, PIKO_SOURCE_CLOUD, NowMs())) {
+            [cloudQueue addObject:handle];
+            ScheduleCloud(kFastDelay);
+        } else {
+            QueueX(handle);
+        }
     });
+}
+
+#pragma mark - X (COUNTRY_X_LOOKUP)
+
+// As Android's CountryLookup: a handle the shared cache doesn't know is asked of X (AboutProfileByScreenNameQuery,
+// the query behind "About this account"), through X's own request signing for the signed-in account. X allows 50
+// of these per 15 minutes per account; this spends 30, 1.5 s apart, newest handle first, only while posts are being
+// seen, and stops until the window ends on any failure. An error answer is asked again in an hour, not in 30 days.
+static NSString *const kXAboutURL = @"https://api.twitter.com/graphql/HIynt5JR8LxNmexRTYFn0w/AboutProfileByScreenNameQuery";
+static const NSTimeInterval kXWindow = 15 * 60, kXGap = 1.5, kXActive = 2 * 60;
+static const NSUInteger kXPerWindow = 30, kXQueueCap = 300;
+static const int64_t kXRetryMs = 30LL * 86400000LL;
+
+static NSMutableOrderedSet<NSString *> *xQueue;
+static BOOL xScheduled;
+static NSTimeInterval xWindowStart, xPausedUntil, lastXLookup;
+static NSUInteger xWindowCount;
+
+// X's signer and the account it last signed for (captured from X's own requests).
+static __weak id gXAuthenticator;
+static NSString *gXAccountID;
+
+static void RunX(void);
+
+static void ScheduleX(void) {
+    if (xScheduled || xQueue.count == 0) return;
+    NSTimeInterval now = NSDate.timeIntervalSinceReferenceDate;
+    if (now - xWindowStart >= kXWindow) {
+        xWindowStart = now;
+        xWindowCount = 0;
+    }
+    NSTimeInterval due = MAX(lastXLookup + kXGap, xPausedUntil);
+    if (xWindowCount >= kXPerWindow) due = MAX(due, xWindowStart + kXWindow);
+    xScheduled = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(0, due - now) * NSEC_PER_SEC)), Queue(), ^{ RunX(); });
+}
+
+static void QueueX(NSString *handle) {
+    if (![PikoDefaults() boolForKey:@"country_x_lookup"]) return;
+    if (!piko_store_needs(handle.UTF8String, PIKO_SOURCE_X, NowMs())) {
+#ifdef PIKO_DEV
+        PikoMenuLog([@"x lookup: not needed for " stringByAppendingString:handle]);
+#endif
+        return;
+    }
+    if (!xQueue) xQueue = [NSMutableOrderedSet orderedSet];
+    [xQueue removeObject:handle];
+    [xQueue addObject:handle]; // newest last: asked first
+    while (xQueue.count > kXQueueCap) [xQueue removeObjectAtIndex:0];
+    ScheduleX();
+}
+
+/// The answer's about_profile: @[country or NSNull, accurate], or nil for an error answer.
+static NSArray *XAbout(NSDictionary *json) {
+    NSDictionary *data = [json[@"data"] isKindOfClass:NSDictionary.class] ? json[@"data"] : nil;
+    if (!data) return nil;
+    id user = data[@"user_result_by_screen_name"];
+    NSDictionary *result = [user isKindOfClass:NSDictionary.class] && [user[@"result"] isKindOfClass:NSDictionary.class] ? user[@"result"] : nil;
+    NSDictionary *about = [result[@"about_profile"] isKindOfClass:NSDictionary.class] ? result[@"about_profile"] : nil;
+    NSString *country = [about[@"account_based_in"] isKindOfClass:NSString.class] && [about[@"account_based_in"] length] ? about[@"account_based_in"] : nil;
+    id acc = about[@"location_accurate"];
+    BOOL accurate = ![acc isKindOfClass:NSNumber.class] || [acc boolValue];
+    return @[ country ?: (id)NSNull.null, @(accurate) ];
+}
+
+static void RunX(void) {
+    xScheduled = NO;
+    NSTimeInterval now = NSDate.timeIntervalSinceReferenceDate;
+    if (![PikoDefaults() boolForKey:@"country_x_lookup"]) {
+        [xQueue removeAllObjects];
+        return;
+    }
+    // Only while the app is being used; resumes when posts are seen again.
+    if (now - lastSeenAt > kXActive || xQueue.count == 0) return;
+    id auth = gXAuthenticator;
+    NSString *account = gXAccountID;
+    if (!auth || !account.length) {  // X hasn't signed a request yet
+        xPausedUntil = now + 5;
+        ScheduleX();
+        return;
+    }
+    if (now - xWindowStart >= kXWindow) {
+        xWindowStart = now;
+        xWindowCount = 0;
+    }
+    if (xWindowCount >= kXPerWindow || now < xPausedUntil) {
+        ScheduleX();
+        return;
+    }
+    NSString *handle = xQueue.lastObject;
+    [xQueue removeObject:handle];
+    if (!piko_store_needs(handle.UTF8String, PIKO_SOURCE_X, NowMs())) {
+        ScheduleX();
+        return;
+    }
+    xWindowCount++;
+    lastXLookup = now;
+    piko_store_mark_asked(handle.UTF8String, PIKO_SOURCE_X, NowMs());
+
+    NSData *vars = [NSJSONSerialization dataWithJSONObject:@{@"screen_name": handle} options:0 error:nil];
+    NSString *variables = [[NSString alloc] initWithData:vars encoding:NSUTF8StringEncoding];
+    NSURLComponents *c = [NSURLComponents componentsWithString:kXAboutURL];
+    c.queryItems = @[ [NSURLQueryItem queryItemWithName:@"variables" value:variables] ];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:c.URL];
+    req.HTTPMethod = @"GET";
+    [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+
+    void (^fail)(NSString *) = ^(NSString *why) {
+        dispatch_async(Queue(), ^{
+#ifdef PIKO_DEV
+            PikoMenuLog([NSString stringWithFormat:@"x lookup: %@ failed (%@)", handle, why]);
+#endif
+            xPausedUntil = xWindowStart + kXWindow;
+            ScheduleX();
+        });
+    };
+    SEL sign = @selector(signRequest:parameters:accountID:authContext:completion:);
+    if (![auth respondsToSelector:sign]) return fail(@"no signer");
+    void (^signed_)(NSString *, NSError *) = ^(NSString *authorization, NSError *error) {
+        if (!authorization.length || error) return fail(@"signing");
+        [req setValue:authorization forHTTPHeaderField:@"Authorization"];
+        [[Session() dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+            dispatch_async(Queue(), ^{
+                NSInteger code = [resp isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
+                if (err || code == 429 || code == 401 || code == 403 || code >= 500 || code == 0) {
+                    fail([NSString stringWithFormat:@"HTTP %ld", (long)code]);
+                    return;
+                }
+                NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+                NSArray *about = [json isKindOfClass:NSDictionary.class] ? XAbout(json) : nil;
+                if (!about) {
+                    // An error answer: ask X again in an hour, not in 30 days.
+                    piko_store_mark_asked(handle.UTF8String, PIKO_SOURCE_X, NowMs() - kXRetryMs + 3600000LL);
+#ifdef PIKO_DEV
+                    PikoMenuLog([NSString stringWithFormat:@"x lookup: %@ error answer HTTP %ld", handle, (long)code]);
+#endif
+                } else {
+                    NSString *country = about[0] == NSNull.null ? nil : about[0];
+                    BOOL accurate = [about[1] boolValue];
+                    if (piko_store_put(handle.UTF8String, country.UTF8String, accurate, PIKO_SOURCE_X)) PikoCountriesChanged();
+#ifdef PIKO_DEV
+                    PikoMenuLog([NSString stringWithFormat:@"x lookup: %@ -> %@%@", handle, country ?: @"(none)", accurate ? @"" : @" (inaccurate)"]);
+                    PikoDevStorePut(handle, country, accurate);
+#endif
+                    if (country) PikoLookupContribute(handle, country, accurate);
+                }
+                ScheduleX();
+            });
+        }] resume];
+    };
+    @try {
+        ((void (*)(id, SEL, id, id, id, id, id))objc_msgSend)(auth, sign, req, @{@"variables": variables}, account, nil, signed_);
+    } @catch (__unused id e) {
+        fail(@"signer threw");
+    }
+}
+
+// X's signer: remembered whenever X signs one of its own requests for an account.
+static void (*XSignOrig)(id, SEL, id, id, id, id, id);
+static void XSign(id self, SEL _cmd, id request, id params, id accountID, id authContext, id completion) {
+    if ([accountID isKindOfClass:NSString.class] && [accountID length]) {
+        gXAuthenticator = self;
+        gXAccountID = [accountID copy];
+    }
+    XSignOrig(self, _cmd, request, params, accountID, authContext, completion);
+}
+
+__attribute__((constructor)) static void XSignInit(void) {
+    Class c = objc_getClass("TFSTwitterAPIAuthenticator");
+    Method m = c ? class_getInstanceMethod(c, @selector(signRequest:parameters:accountID:authContext:completion:)) : NULL;
+    if (m && strcmp(method_getTypeEncoding(m), "v56@0:8@16@24@32@40@?48") == 0) XSignOrig = (void *)method_setImplementation(m, (IMP)XSign);
 }
 
 #pragma mark - Contributions

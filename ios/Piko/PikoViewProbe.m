@@ -5,6 +5,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <dlfcn.h>
+#import "PikoMenu.h"
 
 static void PVPDump(UIView *v, int depth, NSMutableString *out) {
     if (depth > 30 || out.length > 400000) return;
@@ -188,6 +189,51 @@ __attribute__((constructor)) static void PVPInit(void) {
             for (unsigned i = 0; i < n; i++) [out appendFormat:@"  prop %s %s\n", property_getName(ps[i]), property_getAttributes(ps[i])];
             free(ps);
         }
+        // X's request and OAuth classes (COUNTRY_X_LOOKUP).
+        for (NSString *name in @[ @"TFSAPIRequest", @"TFSAPIRequestOperation", @"TFSAuthOAuth1RequestAuthorizer", @"TFSTwitterAPIAuthenticator",
+                                  @"TFSAuthAccountOAuth1Credential", @"T1APIRequestHeaderProvider", @"TFSTwitterAPICommand", @"TFSTwitterAPIAuthorizationStateUpdateCommand" ]) {
+            Class cls = NSClassFromString(name);
+            [out appendFormat:@"=== apiclass %@ : %@\n", name, cls ? NSStringFromClass(class_getSuperclass(cls)) : @"(none)"];
+            if (!cls) continue;
+            unsigned n = 0;
+            Method *ms = class_copyMethodList(cls, &n);
+            for (unsigned i = 0; i < n; i++) [out appendFormat:@"  - %@ %s\n", NSStringFromSelector(method_getName(ms[i])), method_getTypeEncoding(ms[i])];
+            free(ms);
+            Method *cms = class_copyMethodList(object_getClass(cls), &n);
+            for (unsigned i = 0; i < n; i++) [out appendFormat:@"  + %@ %s\n", NSStringFromSelector(method_getName(cms[i])), method_getTypeEncoding(cms[i])];
+            free(cms);
+            objc_property_t *ps = class_copyPropertyList(cls, &n);
+            for (unsigned i = 0; i < n; i++) [out appendFormat:@"  prop %s %s\n", property_getName(ps[i]), property_getAttributes(ps[i])];
+            free(ps);
+        }
+        {
+            Dl_info info;
+            if (dladdr((__bridge void *)NSClassFromString(@"TFSAPIRequest"), &info) && info.dli_fname) {
+                unsigned cn = 0;
+                const char **all = objc_copyClassNamesForImage(info.dli_fname, &cn);
+                for (unsigned k = 0; k < cn; k++) {
+                    NSString *name = @(all[k]);
+                    if ([name containsString:@"APICommand"] || [name containsString:@"RequestOperation"] || [name containsString:@"GraphQL"] ||
+                        [name containsString:@"APIClient"] || [name containsString:@"RequestController"])
+                        [out appendFormat:@"apiname %@ : %@\n", name, NSStringFromClass(class_getSuperclass(NSClassFromString(name)))];
+                }
+                free(all);
+            }
+        }
+        for (NSString *name in @[ @"TFNTwitterAccount", @"TFSTwitterAccount" ]) {
+            Class cls = NSClassFromString(name);
+            [out appendFormat:@"=== account %@\n", name];
+            for (Class c = cls; c && c != NSObject.class; c = class_getSuperclass(c)) {
+                unsigned n = 0;
+                Method *ms = class_copyMethodList(c, &n);
+                for (unsigned i = 0; i < n; i++) {
+                    NSString *l = NSStringFromSelector(method_getName(ms[i])).lowercaseString;
+                    if ([l containsString:@"request"] || [l containsString:@"credential"] || [l containsString:@"api"] || [l containsString:@"queue"] || [l containsString:@"oauth"] || [l containsString:@"authoriz"])
+                        [out appendFormat:@"  %@ - %@ %s\n", NSStringFromClass(c), NSStringFromSelector(method_getName(ms[i])), method_getTypeEncoding(ms[i])];
+                }
+                free(ms);
+            }
+        }
         NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
         [out writeToFile:[docs stringByAppendingPathComponent:@"viewprobe.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     });
@@ -225,3 +271,4 @@ __attribute__((constructor)) static void PVPTabInit(void) {
     if (m2) PVPUpd2Orig = (void *)method_setImplementation(m2, (IMP)PVPUpd2);
 }
 #endif
+

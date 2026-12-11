@@ -18,6 +18,7 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 - **CUSTOM_EXPLORE_TABS**: Checked, same (m136): with all six tabs hidden both apps show the search field and Piko's advanced search, no tab strip (the first-pass row said otherwise).
 - **CUSTOM_DEF_REPLY_SORTING**: Same: Android Relevance = X's own order = nfb default_reply_sort 0.
 - **CUSTOM_NAVBAR_TABS**: Fixed (m135): Android's list default hides the Grok tab (Pref.LIST_DEFAULTS); iOS now has the setting (was wrongly mapped to nfb tab_bar_theming), same default, filtering X's tab entries by panel. X for iOS also has Communities and Profile tabs that X for Android lacks; the setting can hide them.
+- **COUNTRY_X_LOOKUP**: Fixed (m144): handles the shared cache doesn't know are asked of X (AboutProfileByScreenNameQuery, Android's query id), signed by X's own TFSTwitterAPIAuthenticator for the signed-in account; Android's limits (30 per 15 min, 1.5 s apart, newest first, only while posts are seen, 1 h retry after an error answer); answers go to the store and the shared cache. Device: 18 answers in 2 minutes (Kuwait, Sweden, Canada, … with "inaccurate" where X says so), flags filled in, no failures.
 - **Download all (long press on the download button)**: Fixed (m140): every photo at full size and every video/GIF at its best mp4, saved to Photos together, "Download started" toast; no media → "No media found".
 - **HIDE_GROK**: Fixed (m141): besides NeoFreeBird's three Grok switches, the X for iOS switches matching Android's 14 grok_* flags read off while they are on (PikoSwitches.x): tab badge (grok_ios_v2_dash_new_badge_enabled), share card, ads/trend analysis, Imagine and "download Grok" prompts, Grok-bot post/reply prompts; device log shows X reading them off.
 
@@ -157,6 +158,5 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 
 ## Open, by weight
 
-- COUNTRY_X_LOOKUP: iOS asks only the shared cache; Android also asks X (AboutAccountQuery) for handles the cache lacks. About 5% of headers on Home stay without a flag.
 - Action bar: Android's thumbs-down is X for iOS's frown button (same action).
 - The other first-pass rows marked behavior-mismatch above (being verified one by one).
