@@ -154,6 +154,7 @@
 "piko_deleted_quote" = "This Tweet has been deleted.";
 "piko_dialog_delete_message" = "Delete %s?";
 "piko_dialog_delete_title" = "Delete";
+"piko_download_started" = "Download started";
 "piko_fast_follower" = "Fast follower";
 "piko_legacy_share_link" = "Legacy share links";
 "piko_login_token_export_copy_to_clipboard" = "Copy to clipboard";

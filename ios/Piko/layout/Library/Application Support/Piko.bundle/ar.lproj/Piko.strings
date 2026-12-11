@@ -154,6 +154,7 @@
 "piko_deleted_quote" = "تم حذف هذه التغريدة.";
 "piko_dialog_delete_message" = "حذف %s؟";
 "piko_dialog_delete_title" = "حذف";
+"piko_download_started" = "بدأ التنزيل";
 "piko_fast_follower" = "متابِع سريع";
 "piko_legacy_share_link" = "روابط المشاركة الكلاسيكية";
 "piko_login_token_export_copy_to_clipboard" = "نسخ إلى الحافظة";

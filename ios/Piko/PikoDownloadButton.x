@@ -65,40 +65,74 @@ static NSArray *PDBMedia(id viewModel) {
     return @[];
 }
 
-static void PDBSavePhotos(NSArray<NSString *> *urls) {
+/// The mp4 variant of a video or GIF with the most pixels (from the "/WxH/" in its URL), as NeoFreeBird's
+/// highest-quality download picks it.
+static NSString *PDBBestMP4(id media) {
+    NSString *best = nil;
+    long long bestPixels = -1;
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"/(\\d+)x(\\d+)/" options:0 error:nil];
+    for (id v in PDBValue(PDBValue(media, @"videoInfo"), @"variants")) {
+        NSString *u = PDBValue(v, @"url");
+        if (![u isKindOfClass:NSString.class] || ![PDBValue(v, @"contentType") isEqual:@"video/mp4"]) continue;
+        NSTextCheckingResult *m = [re firstMatchInString:u options:0 range:NSMakeRange(0, u.length)];
+        long long px = m ? [[u substringWithRange:[m rangeAtIndex:1]] longLongValue] * [[u substringWithRange:[m rangeAtIndex:2]] longLongValue] : 0;
+        if (px > bestPixels) { bestPixels = px; best = u; }
+    }
+    return best;
+}
+
+/// A photo URL at its original size.
+static NSURL *PDBOriginal(NSString *u) {
+    NSURLComponents *c = [NSURLComponents componentsWithString:u];
+    if (!c) return nil;
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSURLQueryItem *q in c.queryItems)
+        if (![q.name isEqualToString:@"name"]) [items addObject:q];
+    [items addObject:[NSURLQueryItem queryItemWithName:@"name" value:@"orig"]];
+    c.queryItems = items;
+    return c.URL;
+}
+
+/// Downloads every file and saves them to Photos in one change, in the post's order: @[url, isVideo] pairs.
+static void PDBSaveToPhotos(NSArray<NSArray *> *items) {
     dispatch_group_t group = dispatch_group_create();
-    NSMutableArray<NSURL *> *files = [NSMutableArray array];
-    for (NSString *u in urls) {
-        NSURLComponents *c = [NSURLComponents componentsWithString:u];
-        if (!c) continue;
-        NSMutableArray *items = [NSMutableArray array];
-        for (NSURLQueryItem *q in c.queryItems)
-            if (![q.name isEqualToString:@"name"]) [items addObject:q];
-        [items addObject:[NSURLQueryItem queryItemWithName:@"name" value:@"orig"]];
-        c.queryItems = items;
+    NSMutableArray *files = [NSMutableArray array];
+    for (NSUInteger i = 0; i < items.count; i++) [files addObject:NSNull.null];
+    [items enumerateObjectsUsingBlock:^(NSArray *item, NSUInteger i, __unused BOOL *stop) {
+        NSURL *url = item[0];
+        BOOL video = [item[1] boolValue];
         dispatch_group_enter(group);
-        [[NSURLSession.sharedSession downloadTaskWithURL:c.URL completionHandler:^(NSURL *loc, NSURLResponse *resp, NSError *err) {
+        [[NSURLSession.sharedSession downloadTaskWithURL:url completionHandler:^(NSURL *loc, __unused NSURLResponse *resp, NSError *err) {
             if (loc && !err) {
-                NSString *ext = u.pathExtension.length ? u.pathExtension : @"jpg";
+                NSString *ext = video ? @"mp4" : (url.pathExtension.length ? url.pathExtension : @"jpg");
                 NSURL *dst = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:
                               [NSString stringWithFormat:@"piko-%@.%@", NSUUID.UUID.UUIDString, ext]];
                 if ([NSFileManager.defaultManager moveItemAtURL:loc toURL:dst error:nil]) {
-                    @synchronized(files) { [files addObject:dst]; }
+                    @synchronized(files) { files[i] = @[ dst, @(video) ]; }
                 }
             }
             dispatch_group_leave(group);
         }] resume];
-    }
+    }];
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-        if (!files.count) {
+        NSMutableArray<NSArray *> *got = [NSMutableArray array];
+        for (id f in files) if (f != NSNull.null) [got addObject:f];
+        if (!got.count) {
             PikoToast(PikoString(@"piko_pref_native_downloader_no_media"));
             return;
         }
         [PHPhotoLibrary.sharedPhotoLibrary performChanges:^{
-            for (NSURL *f in files) [PHAssetChangeRequest creationRequestForAssetFromImageAtFileURL:f];
+            for (NSArray *f in got) {
+                if ([f[1] boolValue]) [PHAssetChangeRequest creationRequestForAssetFromVideoAtFileURL:f[0]];
+                else [PHAssetChangeRequest creationRequestForAssetFromImageAtFileURL:f[0]];
+            }
         } completionHandler:^(BOOL ok, __unused NSError *error) {
-            for (NSURL *f in files) [NSFileManager.defaultManager removeItemAtURL:f error:nil];
+            for (NSArray *f in got) [NSFileManager.defaultManager removeItemAtURL:f[0] error:nil];
             dispatch_async(dispatch_get_main_queue(), ^{
+#ifdef PIKO_DEV
+                PikoMenuLog([NSString stringWithFormat:@"download: saved %lu of %lu to Photos ok=%d", (unsigned long)got.count,
+                             (unsigned long)items.count, ok]);
+#endif
                 // As NeoFreeBird's direct save: a success tap, no message.
                 if (ok) [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeSuccess];
                 else PikoToast(PikoString(@"piko_pref_native_downloader_no_media"));
@@ -107,10 +141,50 @@ static void PDBSavePhotos(NSArray<NSString *> *urls) {
     });
 }
 
+static void PDBSavePhotos(NSArray<NSString *> *urls) {
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSString *u in urls) {
+        NSURL *url = PDBOriginal(u);
+        if (url) [items addObject:@[ url, @NO ]];
+    }
+    PDBSaveToPhotos(items);
+}
+
+/// Android's long press (NativeDownloader.downloadAllFromTweet): every photo, video and GIF of the post at its
+/// best quality, without the quality sheet.
+static void PDBDownloadAll(NSArray *media) {
+    NSMutableArray *items = [NSMutableArray array];
+    for (id m in media) {
+        NSInteger type = [PDBValue(m, @"mediaType") integerValue];
+        if (type == 2 || type == 3) {
+            NSString *u = PDBBestMP4(m);
+            if (u) [items addObject:@[ [NSURL URLWithString:u], @YES ]];
+        } else if (type == 1) {
+            NSString *u = PDBValue(m, @"mediaURL");
+            NSURL *url = [u isKindOfClass:NSString.class] ? PDBOriginal(u) : nil;
+            if (url) [items addObject:@[ url, @NO ]];
+        }
+    }
+    if (!items.count) {
+        PikoToast(PikoString(@"piko_pref_native_downloader_no_media"));
+        return;
+    }
+    PikoToast(PikoString(@"piko_download_started"));
+    PDBSaveToPhotos(items);
+}
+
 %subclass PikoInlineDownloadButton : TTAStatusInlineShareButton
 
 + (id)buttonImageNameForUIControlState:(unsigned long long)state viewModel:(id)viewModel options:(unsigned long long)options account:(id)account {
     return @"arrow_down_circle_stroke";
+}
+
+// X's action buttons already carry a long press (didLongPressActionButton:); the share button's is NeoFreeBird's
+// "post as image", which this subclass replaces with Android's "download all".
+- (void)didLongPressActionButton:(UILongPressGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateBegan) return;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    PDBDownloadAll(PDBMedia(self.viewModel));
 }
 
 - (NSString *)accessibilityLabel {
