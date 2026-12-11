@@ -227,7 +227,103 @@ UIView *PikoPostMenuSourceView(void) {
     return CFAbsoluteTimeGetCurrent() - gPMAt < 30 ? gPMShareButton : nil;
 }
 
+// NATIVE_SHARE_MENU (on): Android's share menu replaces X's (BottomSheetBuilder): Copy link, Share via, Chat, then
+// Piko's items, shown bottom-up as Android lists them. X's sheet is still built, for its actions: its Copy link and
+// Share via run as the rows, and Chat opens X's sheet itself (its chat list). The swap happens when X presents it.
+static __weak UIViewController *gPMXSheet;
+static NSArray<NSDictionary *> *gPMSheetRows;
+
+static void (^PMItemAction(id item))(void) {
+    void (^a)(void) = PikoPostMenuItemAction(item);
+    if (a) return a;
+    for (NSString *k in @[ @"action", @"actionBlock", @"handler" ]) {
+        id b = PMValue(item, k);
+        if (b) return b;
+    }
+    return nil;
+}
+
+static UIImage *PMRowImage(id item, NSString *fallbackSymbol) {
+    NSString *symbol = PikoPostMenuItemSymbol(item);
+    if (symbol) return [UIImage systemImageNamed:symbol];
+    NSString *name = PMValue(item, @"imageName");
+    UIImage *x = [name isKindOfClass:NSString.class] ? [UIImage imageNamed:name] : nil;
+    return x ?: [UIImage systemImageNamed:fallbackSymbol];
+}
+
+static NSDictionary *PMRow(id item, NSString *fallbackSymbol) {
+    NSString *title = PMValue(item, @"title");
+    void (^action)(void) = PMItemAction(item);
+    if (![title isKindOfClass:NSString.class] || !action) return nil;
+    return @{ @"title": title, @"image": PMRowImage(item, fallbackSymbol) ?: [UIImage new], @"action": action };
+}
+
+static id PMItemWithID(id list, NSString *ident) {
+    if (![list isKindOfClass:NSArray.class]) return nil;
+    for (id item in list) {
+        id i = PMValue(item, @"identifier");
+        if ([i isKindOfClass:NSString.class] && [i rangeOfString:ident options:NSCaseInsensitiveSearch].location != NSNotFound) return item;
+    }
+    return nil;
+}
+
+static void PMPlanSheet(id sheet, NSArray *custom, id inApp, id off) {
+    gPMXSheet = nil;
+    gPMSheetRows = nil;
+    NSUserDefaults *d = PikoDefaults();
+    if (![d boolForKey:@"native_share_menu"] || ![sheet isKindOfClass:UIViewController.class]) return;
+    NSSet *hide = PMHiddenShareItems() ?: [NSSet set];
+    NSMutableArray *rows = [NSMutableArray array];
+    NSDictionary *r;
+    if (![hide containsObject:@"copy_tweet_link"] && (r = PMRow(PMItemWithID(inApp, @"CopyLink"), @"link"))) [rows addObject:r];
+    if (![hide containsObject:@"share_tweet_sheet_title"] && (r = PMRow(PMItemWithID(inApp, @"SystemShareSheet"), @"square.and.arrow.up"))) [rows addObject:r];
+    if (![hide containsObject:@"label_chat"]) {
+        __strong UIViewController *x = sheet;
+        NSString *title = PikoXText(@"XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings", @"SHARE_VIA_DIRECT_MESSAGE_ACTION_LABEL") ?: @"Chat";
+        [rows addObject:@{ @"title": title, @"image": [UIImage systemImageNamed:@"envelope"], @"action": ^{
+            UIViewController *top = UIApplication.sharedApplication.keyWindow.rootViewController;
+            while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
+            [top presentViewController:x animated:YES completion:nil];
+        } }];
+    }
+    if (![hide containsObject:@"piko_share_image_instagram_stories"] && (r = PMRow(PMItemWithID(off, @"Instagram"), @"camera"))) [rows addObject:r];
+    for (id item in custom)
+        if (PikoPostMenuItemAction(item) && (r = PMRow(item, @"circle"))) [rows addObject:r];
+#ifdef PIKO_DEV
+    id first = [inApp isKindOfClass:NSArray.class] ? [inApp firstObject] : nil;
+    if (first) PMLog(@"share sheet: X item %@", PMDescribe(first));
+#endif
+    gPMSheetRows = rows.reverseObjectEnumerator.allObjects;  // Android: Collections.reverse(actions)
+    gPMXSheet = sheet;
+    PMLog(@"share sheet: Piko's sheet planned, %lu rows, X's sheet %@", (unsigned long)rows.count, NSStringFromClass([sheet class]));
+}
+
+static UIColor *PMSheetBackground(UIViewController *from) {
+    for (UIView *v = from.view; v; v = v.superview) {
+        UIColor *c = v.backgroundColor;
+        CGFloat a = 0;
+        if (c && [c getRed:NULL green:NULL blue:NULL alpha:&a] && a > 0.9) return c;
+    }
+    return nil;
+}
+
 %group PostMenu
+%hook UIViewController
+- (void)presentViewController:(UIViewController *)vc animated:(BOOL)animated completion:(void (^)(void))completion {
+    UIViewController *x = gPMXSheet;
+    if (x && gPMSheetRows.count && (vc == x || [vc.childViewControllers containsObject:x])) {
+        NSArray *rows = gPMSheetRows;
+        gPMXSheet = nil;
+        gPMSheetRows = nil;
+        UIViewController *mine = PikoShareSheetMake(PikoString(@"share_tweet_sheet_title"), rows, PMSheetBackground(self), nil);
+        PMLog(@"share sheet: Piko's sheet instead of %@ (%lu rows)", NSStringFromClass([vc class]), (unsigned long)rows.count);
+        %orig(mine, animated, completion);
+        return;
+    }
+    %orig;
+}
+%end
+
 // The share button's own control fires first; its post is kept for the menu X builds next.
 %hook TFNAnimatableButton
 - (void)sendAction:(SEL)action to:(id)target forEvent:(UIEvent *)event {
@@ -262,6 +358,7 @@ UIView *PikoPostMenuSourceView(void) {
     gPMBuilding++;
     id sheet = %orig(custom, inApp, off, account, link, shareable, status, provider, items, alt, block);
     gPMBuilding--;
+    if (!gPMBuilding) PMPlanSheet(sheet, custom, inApp, off);
     return sheet;
 }
 
@@ -281,6 +378,7 @@ UIView *PikoPostMenuSourceView(void) {
     gPMBuilding++;
     id sheet = %orig(custom, inApp, off, account, link, shareable, status, alt, block);
     gPMBuilding--;
+    if (!gPMBuilding) PMPlanSheet(sheet, custom, inApp, off);
     return sheet;
 }
 %end

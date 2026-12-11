@@ -243,12 +243,20 @@ static UIImage *PPTile(NSString *symbol) {
     return [asset imageWithTraitCollection:UITraitCollection.currentTraitCollection] ?: image;
 }
 
+static char kPPSymbol, kPPAction;
+
 static id PPItemTitled(NSString *title, NSString *key, NSString *symbol, void (^action)(void)) {
     TFNActionItem *item = [objc_getClass("TFNActionItem") actionItemWithTitle:title imageName:nil action:action];
     item.image = PPTile(symbol);
     item.identifier = [@"piko." stringByAppendingString:key];
+    // for Piko's own share sheet (PikoShareSheet.m): the plain icon and the action
+    objc_setAssociatedObject(item, &kPPSymbol, symbol, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    objc_setAssociatedObject(item, &kPPAction, action, OBJC_ASSOCIATION_COPY_NONATOMIC);
     return item;
 }
+
+NSString *PikoPostMenuItemSymbol(id item) { return objc_getAssociatedObject(item, &kPPSymbol); }
+void (^PikoPostMenuItemAction(id item))(void) { return objc_getAssociatedObject(item, &kPPAction); }
 
 static id PPItem(NSString *key, NSString *symbol, void (^action)(void)) {
     return PPItemTitled(PikoString(key), key, symbol, action);

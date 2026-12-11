@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 /// The post a menu is for (X's status view model, read once).
 @interface PikoPost : NSObject
@@ -31,3 +32,9 @@ FOUNDATION_EXPORT void PikoMenuLog(NSString *line);
 FOUNDATION_EXPORT void PikoToast(NSString *text);
 /// A toast with an action at its end (Undo), shown a little longer.
 FOUNDATION_EXPORT void PikoToastAction(NSString *text, NSString *action, void (^handler)(void));
+
+/// Piko's share sheet items (PikoPostMenuItems): their SF Symbol and action, for Piko's own sheet.
+NSString *PikoPostMenuItemSymbol(id item);
+void (^PikoPostMenuItemAction(id item))(void);
+/// Android's share menu as a bottom sheet (PikoShareSheet.m): rows of @{title, image, action}.
+UIViewController *PikoShareSheetMake(NSString *title, NSArray<NSDictionary *> *rows, UIColor *background, void (^onDismiss)(void));
