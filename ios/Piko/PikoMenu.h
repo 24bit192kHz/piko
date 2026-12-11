@@ -16,6 +16,14 @@ FOUNDATION_EXPORT PikoPost *PikoPostFromViewModel(id viewModel);
 /// Piko's entries for a post's menu (TFNActionItems), as the settings ask for.
 FOUNDATION_EXPORT NSArray *PikoPostMenuItems(PikoPost *post);
 
+/// The share button the open share sheet came from (nil when not from a post's action bar).
+@class UIView;
+FOUNDATION_EXPORT UIView *PikoPostMenuSourceView(void);
+
+/// Android's native downloader on a post (share menu "Download"): videos and GIFs through NeoFreeBird's quality
+/// sheet, photos at their original size into Photos. NO when the post has no media.
+FOUNDATION_EXPORT BOOL PikoDownloadPost(id viewModel);
+
 /// Dev builds: a line in Documents/piko-menu.log (nothing in releases).
 FOUNDATION_EXPORT void PikoMenuLog(NSString *line);
 

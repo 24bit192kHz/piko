@@ -221,6 +221,12 @@ static NSString *PMDescribe(id list) {
 }
 #endif
 
+static __weak UIView *gPMShareButton;
+
+UIView *PikoPostMenuSourceView(void) {
+    return CFAbsoluteTimeGetCurrent() - gPMAt < 30 ? gPMShareButton : nil;
+}
+
 %group PostMenu
 // The share button's own control fires first; its post is kept for the menu X builds next.
 %hook TFNAnimatableButton
@@ -231,6 +237,7 @@ static NSString *PMDescribe(id list) {
             gPMViewModel = ((TTAStatusInlineShareButton *)v).viewModel;
             gPMAccount = ((TTAStatusInlineShareButton *)v).account;
             gPMAt = CFAbsoluteTimeGetCurrent();
+            gPMShareButton = v;
             break;
         }
     }

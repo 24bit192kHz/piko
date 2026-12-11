@@ -174,6 +174,43 @@ static void PDBDownloadAll(NSArray *media) {
     PDBSaveToPhotos(items);
 }
 
+static BOOL PDBDownload(id viewModel, id owner) {
+    NSArray *media = PDBMedia(viewModel);
+    NSMutableArray *videos = [NSMutableArray array];
+    NSMutableArray<NSString *> *photos = [NSMutableArray array];
+    for (id m in media) {
+        NSInteger type = [PDBValue(m, @"mediaType") integerValue];
+        if (type == 2 || type == 3) [videos addObject:m];
+        else if (type == 1) {
+            NSString *u = PDBValue(m, @"mediaURL");
+            if ([u isKindOfClass:NSString.class] && u.length) [photos addObject:u];
+        }
+    }
+    if (videos.count) {
+        static char key;
+        DownloadInlineButton *downloader = objc_getAssociatedObject(owner, &key);
+        if (!downloader) {
+            downloader = [objc_getClass("DownloadInlineButton") new];
+            objc_setAssociatedObject(owner, &key, downloader, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (downloader) {
+            [downloader presentDownloadOptionsForMediaEntities:videos];
+            return YES;
+        }
+    }
+    if (photos.count) {
+        PDBSavePhotos(photos);
+        return YES;
+    }
+    return NO;
+}
+
+BOOL PikoDownloadPost(id viewModel) {
+    if (!PDBMedia(viewModel).count) return NO;
+    // NeoFreeBird's downloader is kept alive by the app (one share sheet at a time).
+    return PDBDownload(viewModel, UIApplication.sharedApplication);
+}
+
 %subclass PikoInlineDownloadButton : TTAStatusInlineShareButton
 
 + (id)buttonImageNameForUIControlState:(unsigned long long)state viewModel:(id)viewModel options:(unsigned long long)options account:(id)account {
@@ -193,34 +230,7 @@ static void PDBDownloadAll(NSArray *media) {
 }
 
 - (void)didTap {
-    NSArray *media = PDBMedia(self.viewModel);
-    NSMutableArray *videos = [NSMutableArray array];
-    NSMutableArray<NSString *> *photos = [NSMutableArray array];
-    for (id m in media) {
-        NSInteger type = [PDBValue(m, @"mediaType") integerValue];
-        if (type == 2 || type == 3) [videos addObject:m];
-        else if (type == 1) {
-            NSString *u = PDBValue(m, @"mediaURL");
-            if ([u isKindOfClass:NSString.class] && u.length) [photos addObject:u];
-        }
-    }
-    if (videos.count) {
-        static char key;
-        DownloadInlineButton *downloader = objc_getAssociatedObject(self, &key);
-        if (!downloader) {
-            downloader = [objc_getClass("DownloadInlineButton") new];
-            objc_setAssociatedObject(self, &key, downloader, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        if (downloader) {
-            [downloader presentDownloadOptionsForMediaEntities:videos];
-            return;
-        }
-    }
-    if (photos.count) {
-        PDBSavePhotos(photos);
-        return;
-    }
-    PikoToast(PikoString(@"piko_pref_native_downloader_no_media"));
+    if (!PDBDownload(self.viewModel, self)) PikoToast(PikoString(@"piko_pref_native_downloader_no_media"));
 }
 
 %end

@@ -262,9 +262,59 @@ void PikoAllowAdsToggle(NSString *handle) {
     PikoToast(PPFormat(added ? @"piko_ads_allowed_account_added" : @"piko_ads_allowed_account_removed", [@"@" stringByAppendingString:handle]));
 }
 
+/// The post as a picture (NeoFreeBird's tweet_to_image rendering: the post's view as it is on screen), handed to
+/// the iOS share sheet; Android's "Share post as image".
+static void PPShareAsImage(UIView *button) {
+    UIView *statusView = button.superview;
+    while (statusView && ![statusView respondsToSelector:NSSelectorFromString(@"eventHandler")]) statusView = statusView.superview;
+    UIView *postView = nil;
+    @try {
+        id handler = [statusView valueForKey:@"eventHandler"];
+        if ([handler isKindOfClass:UIView.class]) postView = handler;
+    } @catch (__unused id e) {}
+    if (!postView) {
+        UIView *a = button.superview;
+        while (a && ![a isKindOfClass:UITableViewCell.class] && ![a isKindOfClass:UICollectionViewCell.class]) a = a.superview;
+        postView = a;
+    }
+    if (!postView.window) return;
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat formatForTraitCollection:postView.traitCollection];
+    format.opaque = YES;
+    UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:postView.bounds.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [(postView.backgroundColor ?: UIColor.systemBackgroundColor) setFill];
+        [ctx fillRect:postView.bounds];
+        [postView drawViewHierarchyInRect:postView.bounds afterScreenUpdates:NO];
+    }];
+    NSURL *png = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingString:@".png"]];
+    [UIImagePNGRepresentation(image) writeToURL:png atomically:YES];
+    UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[ png ] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = button;
+    share.popoverPresentationController.sourceRect = button.bounds;
+    PikoMenuLog([NSString stringWithFormat:@"share as image: %@ %@", NSStringFromClass(postView.class), NSStringFromCGSize(image.size)]);
+    [PPTop() presentViewController:share animated:YES completion:nil];
+}
+
+/// X's share sheet runs an item's action as it closes: the next screen comes once it is gone.
+static void PPAfterSheet(void (^block)(void)) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
+}
+
 NSArray *PikoPostMenuItems(PikoPost *post) {
     NSMutableArray *items = [NSMutableArray array];
     NSUserDefaults *d = PikoDefaults();
+    NSUserDefaults *nfb = NSUserDefaults.standardUserDefaults;
+    id downloads = [nfb objectForKey:@"download_videos"];
+    if ((!downloads || [downloads boolValue]) && post.viewModel && !PPHidden(@"piko_title_native_downloader")) {
+        id model = post.viewModel;
+        NSArray *media = nil;
+        @try { media = [model valueForKeyPath:@"entities.media"]; } @catch (__unused id e) {}
+        if ([media isKindOfClass:NSArray.class] && media.count)
+            [items addObject:PPItem(@"piko_title_native_downloader", @"arrow.down.circle", ^{
+                PPAfterSheet(^{
+                    if (!PikoDownloadPost(model)) PikoToast(PikoString(@"piko_pref_native_downloader_no_media"));
+                });
+            })];
+    }
     if ([d boolForKey:@"native_translator"] && post.text.length && !PPHidden(@"piko_title_native_translator")) {
         PikoPost *p = post;
         NSString *title = PPX(@"XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings", @"TRANSLATION_BUTTON_TITLE")
@@ -295,6 +345,15 @@ NSArray *PikoPostMenuItems(PikoPost *post) {
         [items addObject:PPItem(@"piko_mute_quotes", @"quote.bubble", ^{
             BOOL added = PPToggle(@"mute_muted_quotes", [NSString stringWithFormat:@"%lld", target]);
             PikoToast(PikoString(added ? @"piko_mute_quotes_added" : @"piko_mute_quotes_removed"));
+        })];
+    }
+    UIView *button = PikoPostMenuSourceView();
+    if ([nfb boolForKey:@"tweet_to_image"] && button && !PPHidden(@"piko_share_image_title")) {
+        __weak UIView *source = button;
+        [items addObject:PPItem(@"piko_share_image_title", @"photo.on.rectangle", ^{
+            PPAfterSheet(^{
+                if (source) PPShareAsImage(source);
+            });
         })];
     }
     return items;
