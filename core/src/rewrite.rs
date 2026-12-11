@@ -19,7 +19,8 @@ pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
     let quotes = c.deleted_quotes && memchr::memmem::find(body, b"\"quoted_status_id_str\"").is_some();
     let links = links::mentions_custom_host(body);
     let unshort = c.unshort_url && memchr::memmem::find(body, b"\"expanded_url\"").is_some();
-    if !hides && !posts && !tabs && !quotes && !links && !unshort {
+    let hd = c.force_hd && memchr::memmem::find(body, b"\"variants\"").is_some();
+    if !hides && !posts && !tabs && !quotes && !links && !unshort && !hd {
         return None;
     }
     let mut v: Value = serde_json::from_slice(body).ok()?;
@@ -114,6 +115,24 @@ fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
             if !full.is_empty() && m.get("display_url").and_then(Value::as_str) != Some(full.as_str()) {
                 m.insert("display_url".into(), Value::String(full));
                 *ctx.changed = true;
+            }
+        }
+    }
+    if c.force_hd {
+        // Android's TimelineEntry.timelineVideos: the player gets only the highest-bitrate mp4 (no adaptive stream).
+        if let Some(Value::Array(vs)) = m.get_mut("variants") {
+            let best = vs
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v.get("content_type").and_then(Value::as_str) == Some("video/mp4"))
+                .max_by_key(|(_, v)| v.get("bitrate").and_then(Value::as_u64).unwrap_or(0))
+                .map(|(i, _)| i);
+            if let Some(i) = best {
+                if vs.len() > 1 {
+                    let keep = vs.swap_remove(i);
+                    *vs = vec![keep];
+                    *ctx.changed = true;
+                }
             }
         }
     }
@@ -346,5 +365,19 @@ mod tests {
         assert!(out["ordered_sections"].as_array().unwrap().is_empty());
         assert_eq!(out["lists"].as_array().unwrap().len(), 1);
         assert!(typeahead(body, &Engine::new(Config::initial(), None)).is_none());
+    }
+
+    #[test]
+    fn videos_play_their_best_mp4() {
+        let body = br#"{"video_info":{"variants":[{"content_type":"application/x-mpegURL","url":"https://v/pl.m3u8"},{"bitrate":632000,"content_type":"video/mp4","url":"https://v/480x270/a.mp4"},{"bitrate":2176000,"content_type":"video/mp4","url":"https://v/1280x720/b.mp4"},{"bitrate":950000,"content_type":"video/mp4","url":"https://v/640x360/c.mp4"}]}}"#;
+        let engine = Engine::new(Config::initial().overlay(br#"{"forceHd":true}"#), None);
+        let out: Value = serde_json::from_slice(&without_hidden(body, &engine).unwrap()).unwrap();
+        let vs = out["video_info"]["variants"].as_array().unwrap();
+        assert_eq!(vs.len(), 1);
+        assert_eq!(vs[0]["url"], "https://v/1280x720/b.mp4");
+        // Off, or only an adaptive stream: left alone.
+        assert!(without_hidden(body, &Engine::new(Config::initial(), None)).is_none());
+        let hls = br#"{"video_info":{"variants":[{"content_type":"application/x-mpegURL","url":"https://v/pl.m3u8"}]}}"#;
+        assert!(without_hidden(hls, &engine).is_none());
     }
 }

@@ -78,6 +78,7 @@ static NSString *PDBBestMP4(id media) {
         long long px = m ? [[u substringWithRange:[m rangeAtIndex:1]] longLongValue] * [[u substringWithRange:[m rangeAtIndex:2]] longLongValue] : 0;
         if (px > bestPixels) { bestPixels = px; best = u; }
     }
+    PikoMenuLog([NSString stringWithFormat:@"download: %lu video variants, best %@", (unsigned long)[PDBValue(PDBValue(media, @"videoInfo"), @"variants") count], best]);
     return best;
 }
 
