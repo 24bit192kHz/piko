@@ -2,6 +2,7 @@
 // Chirp. X for iOS loads Chirp by face name (Chirp-Regular, Chirp-Bold…); each is handed back as the system font
 // of the same weight and size. NeoFreeBird's custom fonts, when picked, still replace whatever comes out here.
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #import "PikoMenu.h"
 
 static UIFontWeight PFWeight(double wght) {
@@ -47,7 +48,69 @@ static UIFont *PFSystem(NSString *name, CGFloat size, double wght) {
     return f;
 }
 
+/// NeoFreeBird's own fonts (its "custom fonts" setting) replace X's: X's path stays then.
+static BOOL PFNFBFonts(void) {
+    return [NSUserDefaults.standardUserDefaults boolForKey:@"custom_fonts"];
+}
+
+#ifdef PIKO_DEV
+static void PFTime(NSString *what, CFAbsoluteTime t, UIFont *f) {
+    static NSMutableSet *seen;
+    if (!seen) seen = [NSMutableSet set];
+    if ([seen containsObject:what]) return;
+    [seen addObject:what];
+    PikoMenuLog([NSString stringWithFormat:@"font direct: %@ -> %@ %.1f (%.2f ms)", what, f.fontName, f.pointSize, (CFAbsoluteTimeGetCurrent() - t) * 1000]);
+}
+#endif
+
+// X scales its Dynamic Type fonts by its own rule (TAEFontSettings: 26 pt is 27 pt at the default text size).
+// It is read from X itself, off the main thread: two sizes through X's own catalog give the offset and how it
+// grows; that first call also does X's one-time font registration there instead of on the main thread.
+static dispatch_group_t gPFScale;
+static CGFloat gPFScaleA, gPFScaleB; // X's size for 17 and for 34
+
+static void PFMeasureScale(void);
+
+static CGFloat PFScaled(CGFloat size) {
+    if (!gPFScale) return 0;
+    if (dispatch_group_wait(gPFScale, dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC)) != 0) return 0;
+    if (gPFScaleA <= 0 || gPFScaleB <= 0) return 0;
+    // Linear through X's two answers (a constant offset at the default text size).
+    CGFloat slope = (gPFScaleB - gPFScaleA) / 17.0;
+    return round(gPFScaleA + (size - 17) * slope);
+}
+
+// X's design-system fonts. X builds them from Chirp, registering its font files the first time (~150 ms on the main
+// thread before the first frame, then ~4 ms a font); they become the system font here anyway, so they are made as
+// such at once and X's font files are never loaded.
+%hook XFontCatalog
++ (UIFont *)customFontOfSize:(CGFloat)size weight:(NSInteger)weight scalesWithDynamicType:(BOOL)scales {
+    // X's weight tokens: 1 regular, 2 medium, 3 bold, 4 heavy.
+    static NSString *const faces[] = { nil, @"Chirp-Regular", @"Chirp-Medium", @"Chirp-Bold", @"Chirp-Heavy" };
+    if (PFNFBFonts() || weight < 1 || weight > 4 || size <= 0) return %orig;
+#ifdef PIKO_DEV
+    CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
+#endif
+    CGFloat pointSize = scales ? PFScaled(size) : size;
+#ifdef PIKO_DEV
+    if (scales) PikoMenuLog([NSString stringWithFormat:@"font: scaled %.1f -> %.1f", size, pointSize]);
+#endif
+    if (pointSize <= 0) return %orig;
+    UIFont *f = PFSystem(faces[weight], pointSize, 0);
+#ifdef PIKO_DEV
+    PFTime([NSString stringWithFormat:@"catalog %.1f/%ld/%d", size, (long)weight, scales], t, f);
+#endif
+    return f;
+}
+%end
+
+
 %hook UIFont
++ (UIFont *)tfn_fontWithName:(NSString *)name size:(CGFloat)size {
+    if (PFNFBFonts() || ![name hasPrefix:@"Chirp"]) return %orig;
+    return PFSystem(name, size, 0) ?: %orig;
+}
+
 + (UIFont *)fontWithName:(NSString *)name size:(CGFloat)size {
     return PFSystem(name, size, 0) ?: %orig;
 }
@@ -63,6 +126,17 @@ static UIFont *PFSystem(NSString *name, CGFloat size, double wght) {
 %end
 
 #ifdef PIKO_DEV
+static void PFLogOnce(NSString *key, NSString *line) {
+    static NSMutableSet *seen;
+    if (!seen) seen = [NSMutableSet set];
+    if ([seen containsObject:key]) return;
+    [seen addObject:key];
+    PikoMenuLog(line);
+}
+static NSString *PFDescribe(UIFont *f) {
+    NSDictionary *traits = [f.fontDescriptor objectForKey:UIFontDescriptorTraitsAttribute];
+    return [NSString stringWithFormat:@"%@ %.1f w%.3f", f.fontName, f.pointSize, [traits[UIFontWeightTrait] doubleValue]];
+}
 static void PFCollect(UIView *v, NSCountedSet *out) {
     UIFont *f = nil;
     if ([v respondsToSelector:@selector(font)]) {
@@ -91,3 +165,33 @@ static void PFCollect(UIView *v, NSCountedSet *out) {
     });
 }
 #endif
+
+static void PFMeasureScale(void) {
+    Class catalog = objc_getClass("XFontCatalog");
+    SEL sel = @selector(customFontOfSize:weight:scalesWithDynamicType:);
+    if (!catalog || PFNFBFonts()) return;
+    dispatch_group_t group = dispatch_group_create();
+    dispatch_group_async(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        typedef UIFont *(*Orig)(id, SEL, CGFloat, NSInteger, BOOL);
+        Orig orig = (Orig)_logos_meta_orig$_ungrouped$XFontCatalog$customFontOfSize$weight$scalesWithDynamicType$;
+        if (!orig) return;
+        CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
+        gPFScaleA = orig(catalog, sel, 17, 1, YES).pointSize;
+        gPFScaleB = orig(catalog, sel, 34, 1, YES).pointSize;
+        PikoMenuLog([NSString stringWithFormat:@"font: X scales 17 -> %.1f, 34 -> %.1f (%.0f ms, background)", gPFScaleA, gPFScaleB, (CFAbsoluteTimeGetCurrent() - t) * 1000]);
+    });
+    gPFScale = group;
+}
+
+%hook TAEFontSettings
+// X sets its text sizes up for its window: from then on its scaling can be read.
++ (void)initializeSettingsWithWindow:(id)window {
+    %orig;
+    PikoMenuLog(@"font: X's text sizes set up");
+    PFMeasureScale();
+}
++ (void)_fontSizeSettingsDidChange {
+    %orig;
+    PFMeasureScale();
+}
+%end
