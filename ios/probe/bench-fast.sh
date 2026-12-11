@@ -25,6 +25,14 @@ for i in $(seq 1 $N); do
   quit_app
   library
   ./run.sh tap $XY >/dev/null
+  # A small icon in an App Library group opens the group: then the big icon there (only when X is not
+  # what shows, whose blue compose button has the icon's colour). Marks count from process start.
+  sleep 3; ./run.sh shot $J/lib2.png >/dev/null
+  if python3 -c "
+from PIL import Image; import sys; im=Image.open('$J/lib2.png').convert('RGB'); p=im.getpixel((414,140)); q=im.getpixel((20,300))
+sys.exit(0 if p != (29,155,240) and min(q) < 235 else 1)"; then
+    XY2=$(python3 $J/findbird.py $J/lib2.png) && ./run.sh tap $XY2 >/dev/null
+  fi
   sleep 15
 done
 quit_app

@@ -11,12 +11,12 @@ CORE_DIR = ../../core
 CORE_LIB = $(CORE_DIR)/target/aarch64-apple-ios/release/libpiko_core.a
 
 TWEAK_NAME = Piko
-Piko_FILES = Tweak.x PikoVoice.x PikoMenu.x PikoPostMenu.m PikoShareSheet.m PikoMetrics.m PikoActionBar.x PikoTabs.x PikoSource.x PikoSwitches.x PikoReader.m PikoAdvancedSearch.x PikoMuteSelection.x PikoMediaLinks.x PikoLoginToken.x PikoFlags.x PikoDownloadButton.x PikoLazyFlex.m PikoBuildID.m PikoBridge.m PikoLookup.m PikoHiddenLog.m PikoSettingsViewController.m PikoBackup.m PikoUpdates.m PikoFonts.x PikoProfileInfo.x PikoSpeed.x PikoMediaRows.x generated/PikoSettings.gen.m
+Piko_FILES = PikoHook.m PikoSideload.x vendor/fishhook/fishhook.c Tweak.x PikoVoice.x PikoMenu.x PikoPostMenu.m PikoShareSheet.m PikoMetrics.m PikoActionBar.x PikoTabs.x PikoSource.x PikoSwitches.x PikoReader.m PikoAdvancedSearch.x PikoMuteSelection.x PikoMediaLinks.x PikoLoginToken.x PikoFlags.x PikoDownloadButton.x PikoLazyFlex.m PikoBuildID.m PikoBridge.m PikoLookup.m PikoHiddenLog.m PikoSettingsViewController.m PikoBackup.m PikoUpdates.m PikoFonts.x PikoProfileInfo.x PikoSpeed.x PikoMediaRows.x generated/PikoSettings.gen.m
 Piko_CFLAGS = -fobjc-arc -I$(CORE_DIR)/include -Igenerated -Wno-deprecated-declarations -Wno-unused-function
-Piko_LDFLAGS = $(CORE_LIB) -lsqlite3
+Piko_LDFLAGS = $(CORE_LIB) -lsqlite3 -Wl,-ignore_auto_link
 PIKO_VERSION ?= $(shell sed -n 's/^Version: //p' control)
 Piko_CFLAGS += -DPIKO_VERSION=\"$(PIKO_VERSION)\"
-Piko_FRAMEWORKS = UIKit Foundation WebKit QuartzCore UniformTypeIdentifiers AVFoundation Photos
+Piko_FRAMEWORKS = UIKit Foundation Security CoreGraphics WebKit QuartzCore UniformTypeIdentifiers AVFoundation Photos
 ifeq ($(PIKO_DEV),1)
 Piko_FILES += PikoDevLogin.m PikoViewProbe.m
 Piko_FRAMEWORKS += ImageIO

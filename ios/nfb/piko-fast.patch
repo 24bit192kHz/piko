@@ -1,0 +1,1205 @@
+From 7271578e7f1b948043c5dd5bb6a3ea85b382ff30 Mon Sep 17 00:00:00 2001
+From: piko <piko@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 20:06:07 +0300
+Subject: [PATCH 1/4] Piko: release build on Linux, FFmpeg loaded on first use,
+ faster launch hooks
+
+- build-fast.sh: BHTwitter as a release build (-Os, stripped) with Theos on Linux
+- FFmpeg (ffmpeg-kit, libav*, OpenSSL) in BHTFFmpeg.dylib, dlopen'ed on first download
+- ReplySorting: rebind T1Twitter once instead of dladdr() for every image
+- Branding: rename tables loaded on a background queue at launch
+- MediaDownloads: one shared captured voice URL (voice download never saw it)
+- clang 17 fixes: no @import, no constant array literal, one definition of OriginalPasteboardSetString
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Makefile                                      |  9 ++++++-
+ build-fast.sh                                 | 24 +++++++++++++++++++
+ src/Core/BHTFFmpeg.h                          |  5 ++++
+ src/Core/BHTFFmpeg.m                          | 22 +++++++++++++++++
+ src/Core/BHTFFmpegStub.c                      |  1 +
+ src/Core/BHTManager.m                         |  3 ++-
+ src/Core/BHTSettingsTransfer.m                |  2 +-
+ src/Hooks/Branding/Branding.m                 | 10 ++++++++
+ .../MediaDownloads/DownloadInlineButton.h     |  2 +-
+ .../MediaDownloads/DownloadInlineButton.m     |  5 ++--
+ src/Hooks/MediaDownloads/MediaDownloads.h     |  2 +-
+ src/Hooks/MediaDownloads/MediaDownloads.m     |  2 ++
+ src/Hooks/ReplySorting/ReplySorting.m         | 13 ++++++++++
+ src/Hooks/WebLinks/WebLinks.h                 |  2 +-
+ src/Hooks/WebLinks/WebLinks.m                 |  2 ++
+ 15 files changed, 96 insertions(+), 8 deletions(-)
+ create mode 100755 build-fast.sh
+ create mode 100644 src/Core/BHTFFmpeg.h
+ create mode 100644 src/Core/BHTFFmpeg.m
+ create mode 100644 src/Core/BHTFFmpegStub.c
+
+diff --git a/Makefile b/Makefile
+index 348f3d8..48fb2fc 100644
+--- a/Makefile
++++ b/Makefile
+@@ -10,11 +10,18 @@ NFB_COMMIT := $(shell git rev-parse --short HEAD)
+ 
+ BHTwitter_FILES = $(shell find src \( -name '*.x' -o -name '*.m' \) | sort)
+ BHTwitter_FRAMEWORKS = UIKit Foundation AVFoundation AVKit CoreMotion GameController VideoToolbox Accelerate CoreMedia CoreVideo CoreImage CoreGraphics ImageIO Photos CoreServices SystemConfiguration SafariServices Security QuartzCore WebKit SceneKit UniformTypeIdentifiers
+-BHTwitter_OBJ_FILES = $(shell find deps/ffmpeg-kit-next/build/lib -name '*.a')
+ BHTwitter_CFLAGS = -Isrc -Ideps/ffmpeg-kit-next/build -fobjc-arc -Wno-deprecated-declarations -Wno-nullability-completeness -Wno-unused-function -Wno-unused-property-ivar -Wno-error -DNFB_VERSION_STRING='"$(NFB_NAME) v$(NFB_VERSION)"' -DNFB_COMMIT_STRING='"$(NFB_COMMIT)"'
+ 
+ include $(THEOS_MAKE_PATH)/tweak.mk
+ 
++# FFmpeg in its own library, loaded on first use (src/Core/BHTFFmpeg.m).
++LIBRARY_NAME += BHTFFmpeg
++BHTFFmpeg_FILES = src/Core/BHTFFmpegStub.c
++BHTFFmpeg_INSTALL_PATH = /Library/MobileSubstrate/DynamicLibraries
++BHTFFmpeg_LDFLAGS = -Wl,-force_load,deps/ffmpeg-kit-next/build/lib/libffmpegkit.a $(filter-out %/libffmpegkit.a,$(shell find deps/ffmpeg-kit-next/build/lib -name '*.a')) -install_name @rpath/BHTFFmpeg.dylib -lz -lbz2 -liconv -lc++
++BHTFFmpeg_FRAMEWORKS = Foundation CoreFoundation AudioToolbox AVFoundation CoreMedia CoreVideo VideoToolbox Security CoreImage
++include $(THEOS_MAKE_PATH)/library.mk
++
+ ifdef SIDELOADED
+ SUBPROJECTS += deps/flex deps/zxPluginsInject/upstream deps/CallessKit
+ else
+diff --git a/build-fast.sh b/build-fast.sh
+new file mode 100755
+index 0000000..f2e67ec
+--- /dev/null
++++ b/build-fast.sh
+@@ -0,0 +1,24 @@
++#!/bin/bash
++# build-fast.sh: NeoFreeBird's BHTwitter.dylib as a release build (-Os, stripped) with Theos on Linux, for Piko.
++# NeoFreeBird's releases are Theos debug builds (-O0). Needs ~/theos with the iPhoneOS26.5 SDK.
++set -e
++cd "$(dirname "$0")"
++export THEOS="${THEOS:-$HOME/theos}" PATH="$PWD/.bin:$PATH" BUILD_DIR="$PWD/.ffbuild"
++SDK="$THEOS/sdks/iPhoneOS26.5.sdk"
++if [ ! -f deps/ffmpeg-kit-next/build/lib/libffmpegkit.a ]; then
++  git submodule update --init deps/ffmpeg-kit-next/upstream
++  # OpenSSL first, with Theos's ar/ranlib (the host's write no Mach-O index) and no loadable modules.
++  if [ ! -f "$BUILD_DIR/openssl-install/lib/libssl.a" ]; then
++    mkdir -p "$BUILD_DIR"; [ -d "$BUILD_DIR/openssl" ] || git clone -q --depth 1 https://github.com/openssl/openssl.git "$BUILD_DIR/openssl"
++    (cd "$BUILD_DIR/openssl" && IPHONEOS_DEPLOYMENT_TARGET=15.0 ./Configure ios64-xcrun no-shared no-tests no-module no-apps \
++      --prefix="$BUILD_DIR/openssl-install" -mios-version-min=15.0 AR="$THEOS/toolchain/linux/iphone/bin/ar" \
++      RANLIB="$THEOS/toolchain/linux/iphone/bin/ranlib" && make -j"$(nproc)" && make install_sw)
++  fi
++  ./deps/ffmpeg-kit-next/build-ffmpeg.sh
++fi
++# Theos's clang 17 can't use the 26.5 SDK's module maps: plain headers, UIUtilities from SubFrameworks, and the
++# frameworks modules would have auto-linked.
++F="-fno-modules -F$SDK/System/Library/SubFrameworks"
++make FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless -j"$(nproc)" ADDITIONAL_OBJCFLAGS="$F" ADDITIONAL_CFLAGS="$F" \
++  ADDITIONAL_LDFLAGS="-framework AVFAudio -framework AudioToolbox -framework CoreText -framework LocalAuthentication" BHTwitter BHTFFmpeg
++ls -la .theos/obj/BHTwitter.dylib .theos/obj/BHTFFmpeg.dylib
+diff --git a/src/Core/BHTFFmpeg.h b/src/Core/BHTFFmpeg.h
+new file mode 100644
+index 0000000..5fb2ff5
+--- /dev/null
++++ b/src/Core/BHTFFmpeg.h
+@@ -0,0 +1,5 @@
++#import <Foundation/Foundation.h>
++
++// FFmpeg (ffmpeg-kit, the libav* libraries and OpenSSL) lives in BHTFFmpeg.dylib, next to BHTwitter.dylib, and is
++// loaded the first time a download needs it instead of at every app launch.
++FOUNDATION_EXPORT Class BHTFFmpegClass(NSString* name);
+diff --git a/src/Core/BHTFFmpeg.m b/src/Core/BHTFFmpeg.m
+new file mode 100644
+index 0000000..6b609e7
+--- /dev/null
++++ b/src/Core/BHTFFmpeg.m
+@@ -0,0 +1,22 @@
++#import "BHTFFmpeg.h"
++#import <dlfcn.h>
++
++Class BHTFFmpegClass(NSString* name) {
++    static dispatch_once_t once;
++    dispatch_once(&once, ^{
++        NSMutableArray<NSString*>* dirs = [NSMutableArray array];
++        Dl_info info;
++        if (dladdr((const void*)&BHTFFmpegClass, &info) && info.dli_fname) {
++            [dirs addObject:[@(info.dli_fname) stringByDeletingLastPathComponent]];
++        }
++        if (NSBundle.mainBundle.privateFrameworksPath) {
++            [dirs addObject:NSBundle.mainBundle.privateFrameworksPath];
++        }
++        for (NSString* dir in dirs) {
++            NSString* path = [dir stringByAppendingPathComponent:@"BHTFFmpeg.dylib"];
++            if (dlopen(path.fileSystemRepresentation, RTLD_NOW | RTLD_GLOBAL)) return;
++        }
++        NSLog(@"[NFB] BHTFFmpeg.dylib not loaded: %s", dlerror());
++    });
++    return NSClassFromString(name);
++}
+diff --git a/src/Core/BHTFFmpegStub.c b/src/Core/BHTFFmpegStub.c
+new file mode 100644
+index 0000000..9369a77
+--- /dev/null
++++ b/src/Core/BHTFFmpegStub.c
+@@ -0,0 +1 @@
++int bht_ffmpeg_stub;
+diff --git a/src/Core/BHTManager.m b/src/Core/BHTManager.m
+index f97c9ef..32c4715 100644
+--- a/src/Core/BHTManager.m
++++ b/src/Core/BHTManager.m
+@@ -1,3 +1,4 @@
++#import "BHTFFmpeg.h"
+ //
+ //  BHTdownloadManager.m
+ //  NeoFreeBird
+@@ -128,7 +129,7 @@
+ 
+ + (MediaInformation*)getM3U8Information:(NSURL*)mediaURL {
+     MediaInformationSession* mediaInformationSession =
+-        [FFprobeKit getMediaInformation:mediaURL.absoluteString];
++        [BHTFFmpegClass(@"FFprobeKit") getMediaInformation:mediaURL.absoluteString];
+     MediaInformation* mediaInformation =
+         [mediaInformationSession getMediaInformation];
+     return mediaInformation;
+diff --git a/src/Core/BHTSettingsTransfer.m b/src/Core/BHTSettingsTransfer.m
+index 3d7d540..00cff67 100644
+--- a/src/Core/BHTSettingsTransfer.m
++++ b/src/Core/BHTSettingsTransfer.m
+@@ -33,7 +33,7 @@ static NSString* const kVisibleTabsKey = @"bh_tabs_visible";
+ static NSString* const kAppIconKey = @"bh_last_selected_app_icon";
+ static NSString* const kPrimaryIconSentinel = @"PrimaryIcon";
+ 
+-static NSArray* skippedKeys = @[@"custom_send_sound_name"];
++#define skippedKeys (@[@"custom_send_sound_name"])
+ 
+ // The tab registry (every tab seen on this device) is deliberately absent: it
+ // is captured metadata, not a choice, and is rebuilt on launch.
+diff --git a/src/Hooks/Branding/Branding.m b/src/Hooks/Branding/Branding.m
+index 55fa589..4074b41 100644
+--- a/src/Hooks/Branding/Branding.m
++++ b/src/Hooks/Branding/Branding.m
+@@ -116,3 +116,13 @@ NSAttributedString* RestoreTwitterAttributed(NSAttributedString* input) {
+     }
+     return result;
+ }
++
++// Load the rename tables off the main thread at launch: the first localized string otherwise pays for
++// them on the main thread while X builds its first screen.
++__attribute__((constructor)) static void BHTPrewarmTerminology(void) {
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        if (![BHTSettings boolForKey:@"restore_twitter_names"]) return;
++        RenameKeyOverrides();
++        RenameEdits(@"");
++    });
++}
+diff --git a/src/Hooks/MediaDownloads/DownloadInlineButton.h b/src/Hooks/MediaDownloads/DownloadInlineButton.h
+index a910dde..fb00c31 100644
+--- a/src/Hooks/MediaDownloads/DownloadInlineButton.h
++++ b/src/Hooks/MediaDownloads/DownloadInlineButton.h
+@@ -6,7 +6,7 @@
+ //  Modified by: actuallyaridan at 27/04/2025
+ //
+ 
+-@import UIKit;
++#import <UIKit/UIKit.h>
+ #import "Core/BHTManager.h"
+ 
+ NS_ASSUME_NONNULL_BEGIN
+diff --git a/src/Hooks/MediaDownloads/DownloadInlineButton.m b/src/Hooks/MediaDownloads/DownloadInlineButton.m
+index 9d5782e..1b19d34 100644
+--- a/src/Hooks/MediaDownloads/DownloadInlineButton.m
++++ b/src/Hooks/MediaDownloads/DownloadInlineButton.m
+@@ -1,3 +1,4 @@
++#import "../../Core/BHTFFmpeg.h"
+ //
+ //  DownloadInlineButton.m
+ //  NeoFreeBird
+@@ -77,7 +78,7 @@ static UIViewController* TopMostController(void) {
+                                                                  NSUUID.UUID
+                                                                      .UUIDString,
+                                                                  ext]];
+-            [FFmpegKit
++            [BHTFFmpegClass(@"FFmpegKit")
+                 executeAsync:[NSString stringWithFormat:@"%@ %@", args, outFile.path]
+                 withCompleteCallback:^(FFmpegSession* session) {
+                     ReturnCode* returnCode = [session getReturnCode];
+@@ -87,7 +88,7 @@ static UIViewController* TopMostController(void) {
+                             [UINotificationFeedbackGenerator new];
+                         [feedback prepare];
+ 
+-                        if ([ReturnCode isSuccess:returnCode]) {
++                        if ([returnCode isValueSuccess]) {
+                             if (![BHTSettings boolForKey:@"direct_save"]) {
+                                 [BHTManager showSaveVC:outFile];
+                             } else {
+diff --git a/src/Hooks/MediaDownloads/MediaDownloads.h b/src/Hooks/MediaDownloads/MediaDownloads.h
+index 7fa1863..5f8ee8d 100644
+--- a/src/Hooks/MediaDownloads/MediaDownloads.h
++++ b/src/Hooks/MediaDownloads/MediaDownloads.h
+@@ -1,7 +1,7 @@
+ #import "../HookHelpers.h"
+ #import "DownloadInlineButton.h"
+ 
+-static NSURL* nfbLastCapturedVoiceURL = nil;
++extern NSURL* nfbLastCapturedVoiceURL;
+ static const void* kVoiceDownloadLongPressKey = &kVoiceDownloadLongPressKey;
+ 
+ void CaptureVoiceURL(NSURL* url, NSString* source);
+diff --git a/src/Hooks/MediaDownloads/MediaDownloads.m b/src/Hooks/MediaDownloads/MediaDownloads.m
+index 7e4ce5a..48d7131 100644
+--- a/src/Hooks/MediaDownloads/MediaDownloads.m
++++ b/src/Hooks/MediaDownloads/MediaDownloads.m
+@@ -1,5 +1,7 @@
+ #import "MediaDownloads.h"
+ 
++NSURL* nfbLastCapturedVoiceURL = nil;
++
+ static BOOL IsVoiceMediaURL(NSURL* url) {
+     if (url == nil) {
+         return NO;
+diff --git a/src/Hooks/ReplySorting/ReplySorting.m b/src/Hooks/ReplySorting/ReplySorting.m
+index b8b8e18..fd38e33 100644
+--- a/src/Hooks/ReplySorting/ReplySorting.m
++++ b/src/Hooks/ReplySorting/ReplySorting.m
+@@ -118,5 +118,18 @@ void InstallReplySortingStateHook(void) {
+         "$s14TFSTwitterCore17ReplySortingStateC11rankingModeAC"
+         "14GraphQLScalars015TimelineRankingG5InputO_tcfc");
+ 
++    // T1Twitter is linked by X's main binary, so it is loaded before any initializer runs: rebind it
++    // directly instead of calling dladdr() for each of the ~900 images an add-image callback is handed.
++    for (uint32_t i = 0, n = _dyld_image_count(); i < n; i++) {
++        const char* name = _dyld_get_image_name(i);
++        if (name && strstr(name, "/T1Twitter.framework/T1Twitter")) {
++            const struct mach_header* header = _dyld_get_image_header(i);
++            if (originalReplySortingStateInit && header && header->magic == MH_MAGIC_64) {
++                RebindImagePointers((const struct mach_header_64*)header, _dyld_get_image_vmaddr_slide(i),
++                                    (void*)originalReplySortingStateInit, (void*)ReplySortingStateInit);
++            }
++            return;
++        }
++    }
+     _dyld_register_func_for_add_image(RebindReplySortingImage);
+ }
+diff --git a/src/Hooks/WebLinks/WebLinks.h b/src/Hooks/WebLinks/WebLinks.h
+index 8c17dbe..e5cfdc2 100644
+--- a/src/Hooks/WebLinks/WebLinks.h
++++ b/src/Hooks/WebLinks/WebLinks.h
+@@ -14,5 +14,5 @@ NSURL* URLByStrippingTrackingParameters(NSURL* url);
+ BOOL ShouldKeepBrowserURLInApp(NSURL* url);
+ NSString* CleanedShareURLString(NSString* urlString);
+ NSString* CleanedCopiedTweetURL(NSString* urlString);
+-void (*OriginalPasteboardSetString)(id, SEL, NSString*);
++extern void (*OriginalPasteboardSetString)(id, SEL, NSString*);
+ void BHTPasteboardSetString(id pasteboard, SEL selector, NSString* string);
+diff --git a/src/Hooks/WebLinks/WebLinks.m b/src/Hooks/WebLinks/WebLinks.m
+index 9b50d41..4d96178 100644
+--- a/src/Hooks/WebLinks/WebLinks.m
++++ b/src/Hooks/WebLinks/WebLinks.m
+@@ -1,5 +1,7 @@
+ #import "WebLinks.h"
+ 
++void (*OriginalPasteboardSetString)(id, SEL, NSString*);
++
+ static id WebLinksEntityForStatusURL(id status, NSURL* url) {
+     if (![status respondsToSelector:@selector(entityForURL:)] ||
+         ![url isKindOfClass:[NSURL class]]) {
+-- 
+2.56.1
+
+
+From fe05706785323f7fb65ef576ccc0227c34a77eae Mon Sep 17 00:00:00 2001
+From: piko <piko@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 20:12:15 +0300
+Subject: [PATCH 2/4] build-fast.sh: own xcrun stand-in, OpenSSL pinned to
+ openssl-3.6.5
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build-fast.sh | 21 +++++++++++++++++++--
+ 1 file changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/build-fast.sh b/build-fast.sh
+index f2e67ec..6d2e820 100755
+--- a/build-fast.sh
++++ b/build-fast.sh
+@@ -5,11 +5,28 @@ set -e
+ cd "$(dirname "$0")"
+ export THEOS="${THEOS:-$HOME/theos}" PATH="$PWD/.bin:$PATH" BUILD_DIR="$PWD/.ffbuild"
+ SDK="$THEOS/sdks/iPhoneOS26.5.sdk"
++OPENSSL_TAG=openssl-3.6.5 OPENSSL_COMMIT=f93be98fe7c796e92fc999dd1a21a5212d4e4f8e
++# xcrun stand-in (OpenSSL's ios64-xcrun target and the FFmpeg script call it): Theos's toolchain and SDK.
++mkdir -p .bin
++cat > .bin/xcrun <<'XC'
++#!/bin/bash
++T=$THEOS/toolchain/linux/iphone/bin; SDK=$THEOS/sdks/iPhoneOS26.5.sdk
++while [ $# -gt 0 ]; do case "$1" in -sdk|--sdk) shift 2;; -f|--find) echo "$T/$2"; exit 0;; --show-sdk-path) echo "$SDK"; exit 0;; *) break;; esac; done
++tool=$1; shift
++case "$tool" in
++  cc|clang|gcc) exec "$T/clang" -target arm64-apple-ios15.0 -isysroot "$SDK" "$@";;
++  c++|clang++) exec "$T/clang++" -target arm64-apple-ios15.0 -isysroot "$SDK" "$@";;
++  *) exec "$T/$tool" "$@";;
++esac
++XC
++chmod +x .bin/xcrun
+ if [ ! -f deps/ffmpeg-kit-next/build/lib/libffmpegkit.a ]; then
+-  git submodule update --init deps/ffmpeg-kit-next/upstream
++  git submodule update --init deps/ffmpeg-kit-next/upstream deps/flex/upstream deps/CallessKit
+   # OpenSSL first, with Theos's ar/ranlib (the host's write no Mach-O index) and no loadable modules.
+   if [ ! -f "$BUILD_DIR/openssl-install/lib/libssl.a" ]; then
+-    mkdir -p "$BUILD_DIR"; [ -d "$BUILD_DIR/openssl" ] || git clone -q --depth 1 https://github.com/openssl/openssl.git "$BUILD_DIR/openssl"
++    mkdir -p "$BUILD_DIR"; rm -rf "$BUILD_DIR/openssl"
++    git clone -q --depth 1 --branch "$OPENSSL_TAG" https://github.com/openssl/openssl.git "$BUILD_DIR/openssl"
++    [ "$(git -C "$BUILD_DIR/openssl" rev-parse HEAD)" = "$OPENSSL_COMMIT" ] || { echo "OpenSSL $OPENSSL_TAG is not the pinned commit" >&2; exit 1; }
+     (cd "$BUILD_DIR/openssl" && IPHONEOS_DEPLOYMENT_TARGET=15.0 ./Configure ios64-xcrun no-shared no-tests no-module no-apps \
+       --prefix="$BUILD_DIR/openssl-install" -mios-version-min=15.0 AR="$THEOS/toolchain/linux/iphone/bin/ar" \
+       RANLIB="$THEOS/toolchain/linux/iphone/bin/ranlib" && make -j"$(nproc)" && make install_sw)
+-- 
+2.56.1
+
+
+From 512f7ce45d0bc8e8a15a45e6c7c60de89b3191bb Mon Sep 17 00:00:00 2001
+From: piko <piko@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 21:07:24 +0300
+Subject: [PATCH 3/4] Piko: own MSHookMessageEx, shared header globals, safer
+ FFmpeg loading
+
+- BHTHook.m: MSHookMessageEx on the ObjC runtime; with -ignore_auto_link CydiaSubstrate (ElleKit) is not linked
+- strip -S only: local symbols stay (Piko reads WebHelperInFlight and the feature-switch originals)
+- unused frameworks dropped (-dead_strip_dylibs), link flags per library
+- every mutable static in a header (flags, globals, association keys) defined once, so .m and .x share it:
+  padlock, pinned timelines, web reply, edit history, split view, avatars, dim theme...
+- rename tables prewarmed from didFinishLaunching, not from an initializer
+- BHTFFmpeg: RTLD_LOCAL, one exported symbol, a failed load is retried and the download says so
+- ReplySorting: nothing to do without the Swift symbol
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Makefile                                      |  7 ++++--
+ build-fast.sh                                 |  3 +--
+ src/Core/BHTFFmpeg.m                          | 24 +++++++++++++++----
+ src/Core/BHTHook.m                            | 17 +++++++++++++
+ src/Hooks/AppLifecycle/AppLifecycle.h         |  6 ++---
+ src/Hooks/AppLifecycle/AppLifecycle.m         |  5 ++++
+ src/Hooks/AppLifecycle/AppLifecycle.x         |  2 ++
+ src/Hooks/Avatars/Avatars.h                   |  8 +++----
+ src/Hooks/Avatars/Avatars.m                   |  6 +++++
+ src/Hooks/Branding/Branding.h                 |  3 ++-
+ src/Hooks/Branding/Branding.m                 | 11 ++++++---
+ src/Hooks/Chat/Chat.h                         |  4 ++--
+ src/Hooks/Chat/Chat.m                         |  4 ++++
+ src/Hooks/Confirmations/Confirmations.h       |  2 +-
+ src/Hooks/Confirmations/Confirmations.m       |  3 +++
+ src/Hooks/HomeBars/HomeBars.h                 |  6 ++---
+ src/Hooks/HomeBars/HomeBars.m                 |  5 ++++
+ src/Hooks/ImmersivePlayer/ImmersivePlayer.h   |  4 ++--
+ src/Hooks/ImmersivePlayer/ImmersivePlayer.m   |  4 ++++
+ src/Hooks/LocationLabels/LocationLabels.h     | 14 +++++------
+ src/Hooks/LocationLabels/LocationLabels.m     |  9 +++++++
+ .../MediaDownloads/DownloadInlineButton.m     | 15 +++++++++++-
+ src/Hooks/MediaDownloads/MediaDownloads.h     |  2 +-
+ src/Hooks/MediaDownloads/MediaDownloads.m     |  3 +++
+ src/Hooks/PostInteractions/PostInteractions.h |  4 ++--
+ src/Hooks/PostInteractions/PostInteractions.m |  4 ++++
+ src/Hooks/ReplySorting/ReplySorting.m         |  1 +
+ src/Hooks/Settings/Settings.h                 |  6 ++---
+ src/Hooks/Settings/Settings.m                 |  5 ++++
+ src/Hooks/SplitTweetView/SplitTweetView.h     |  2 +-
+ src/Hooks/SplitTweetView/SplitTweetView.m     |  3 +++
+ src/Hooks/Theme/BHTDimPalette.h               |  8 +++----
+ src/Hooks/Theme/BHTDimPalette.m               |  6 +++++
+ src/Hooks/Theme/Theme.h                       |  2 +-
+ src/Hooks/Theme/Theme.m                       |  3 +++
+ src/Hooks/Timeline/Timeline.h                 |  4 ++--
+ src/Hooks/Timeline/Timeline.m                 |  4 ++++
+ src/Hooks/WebReply/WebReply.h                 |  4 ++--
+ src/Hooks/WebReply/WebReply.m                 |  4 ++++
+ 39 files changed, 175 insertions(+), 52 deletions(-)
+ create mode 100644 src/Core/BHTHook.m
+
+diff --git a/Makefile b/Makefile
+index 48fb2fc..3b5ca48 100644
+--- a/Makefile
++++ b/Makefile
+@@ -10,6 +10,9 @@ NFB_COMMIT := $(shell git rev-parse --short HEAD)
+ 
+ BHTwitter_FILES = $(shell find src \( -name '*.x' -o -name '*.m' \) | sort)
+ BHTwitter_FRAMEWORKS = UIKit Foundation AVFoundation AVKit CoreMotion GameController VideoToolbox Accelerate CoreMedia CoreVideo CoreImage CoreGraphics ImageIO Photos CoreServices SystemConfiguration SafariServices Security QuartzCore WebKit SceneKit UniformTypeIdentifiers
++BHTwitter_LDFLAGS = -framework AVFAudio -framework AudioToolbox -framework CoreText -framework LocalAuthentication -Wl,-dead_strip_dylibs -Wl,-ignore_auto_link
++# Local symbols stay (debug info goes): Piko looks a few of NeoFreeBird's up at run time.
++BHTwitter_STRIP_FLAGS = -S
+ BHTwitter_CFLAGS = -Isrc -Ideps/ffmpeg-kit-next/build -fobjc-arc -Wno-deprecated-declarations -Wno-nullability-completeness -Wno-unused-function -Wno-unused-property-ivar -Wno-error -DNFB_VERSION_STRING='"$(NFB_NAME) v$(NFB_VERSION)"' -DNFB_COMMIT_STRING='"$(NFB_COMMIT)"'
+ 
+ include $(THEOS_MAKE_PATH)/tweak.mk
+@@ -18,8 +21,8 @@ include $(THEOS_MAKE_PATH)/tweak.mk
+ LIBRARY_NAME += BHTFFmpeg
+ BHTFFmpeg_FILES = src/Core/BHTFFmpegStub.c
+ BHTFFmpeg_INSTALL_PATH = /Library/MobileSubstrate/DynamicLibraries
+-BHTFFmpeg_LDFLAGS = -Wl,-force_load,deps/ffmpeg-kit-next/build/lib/libffmpegkit.a $(filter-out %/libffmpegkit.a,$(shell find deps/ffmpeg-kit-next/build/lib -name '*.a')) -install_name @rpath/BHTFFmpeg.dylib -lz -lbz2 -liconv -lc++
+-BHTFFmpeg_FRAMEWORKS = Foundation CoreFoundation AudioToolbox AVFoundation CoreMedia CoreVideo VideoToolbox Security CoreImage
++BHTFFmpeg_LDFLAGS = -Wl,-force_load,deps/ffmpeg-kit-next/build/lib/libffmpegkit.a $(filter-out %/libffmpegkit.a,$(shell find deps/ffmpeg-kit-next/build/lib -name '*.a')) -install_name @rpath/BHTFFmpeg.dylib -lc++ -Wl,-exported_symbol,_bht_ffmpeg_stub -Wl,-dead_strip_dylibs
++BHTFFmpeg_FRAMEWORKS = Foundation CoreFoundation CoreMedia CoreVideo VideoToolbox Security
+ include $(THEOS_MAKE_PATH)/library.mk
+ 
+ ifdef SIDELOADED
+diff --git a/build-fast.sh b/build-fast.sh
+index 6d2e820..c4035a7 100755
+--- a/build-fast.sh
++++ b/build-fast.sh
+@@ -36,6 +36,5 @@ fi
+ # Theos's clang 17 can't use the 26.5 SDK's module maps: plain headers, UIUtilities from SubFrameworks, and the
+ # frameworks modules would have auto-linked.
+ F="-fno-modules -F$SDK/System/Library/SubFrameworks"
+-make FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless -j"$(nproc)" ADDITIONAL_OBJCFLAGS="$F" ADDITIONAL_CFLAGS="$F" \
+-  ADDITIONAL_LDFLAGS="-framework AVFAudio -framework AudioToolbox -framework CoreText -framework LocalAuthentication" BHTwitter BHTFFmpeg
++make FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless -j"$(nproc)" ADDITIONAL_OBJCFLAGS="$F" ADDITIONAL_CFLAGS="$F" BHTwitter BHTFFmpeg
+ ls -la .theos/obj/BHTwitter.dylib .theos/obj/BHTFFmpeg.dylib
+diff --git a/src/Core/BHTFFmpeg.m b/src/Core/BHTFFmpeg.m
+index 6b609e7..e99c78e 100644
+--- a/src/Core/BHTFFmpeg.m
++++ b/src/Core/BHTFFmpeg.m
+@@ -2,9 +2,16 @@
+ #import <dlfcn.h>
+ 
+ Class BHTFFmpegClass(NSString* name) {
++    static NSLock* lock;
++    static BOOL loaded;
+     static dispatch_once_t once;
+     dispatch_once(&once, ^{
+-        NSMutableArray<NSString*>* dirs = [NSMutableArray array];
++        lock = [NSLock new];
++    });
++    [lock lock];
++    if (!loaded) {
++        // Signed, read-only places only: next to BHTwitter.dylib, then the app's Frameworks folder.
++        NSMutableOrderedSet<NSString*>* dirs = [NSMutableOrderedSet orderedSet];
+         Dl_info info;
+         if (dladdr((const void*)&BHTFFmpegClass, &info) && info.dli_fname) {
+             [dirs addObject:[@(info.dli_fname) stringByDeletingLastPathComponent]];
+@@ -14,9 +21,16 @@ Class BHTFFmpegClass(NSString* name) {
+         }
+         for (NSString* dir in dirs) {
+             NSString* path = [dir stringByAppendingPathComponent:@"BHTFFmpeg.dylib"];
+-            if (dlopen(path.fileSystemRepresentation, RTLD_NOW | RTLD_GLOBAL)) return;
++            // RTLD_LOCAL: FFmpeg's and OpenSSL's C symbols stay out of the global namespace; its ObjC classes
++            // register with the runtime either way.
++            if (dlopen(path.fileSystemRepresentation, RTLD_LAZY | RTLD_LOCAL)) {
++                loaded = YES;
++                break;
++            }
++            const char* error = dlerror();
++            NSLog(@"[NFB] BHTFFmpeg.dylib not loaded from %@: %s", dir, error ?: "unknown error");
+         }
+-        NSLog(@"[NFB] BHTFFmpeg.dylib not loaded: %s", dlerror());
+-    });
+-    return NSClassFromString(name);
++    }
++    [lock unlock];
++    return loaded ? NSClassFromString(name) : Nil;
+ }
+diff --git a/src/Core/BHTHook.m b/src/Core/BHTHook.m
+new file mode 100644
+index 0000000..e227bec
+--- /dev/null
++++ b/src/Core/BHTHook.m
+@@ -0,0 +1,17 @@
++#import <objc/runtime.h>
++
++// Logos hooks without CydiaSubstrate/ElleKit (one dylib less to load and initialise at launch): the one call they
++// make, with substrate's semantics. A method the class only inherits is added to it, its own one is replaced; the
++// original is stored before the hook goes live.
++__attribute__((visibility("hidden"))) void MSHookMessageEx(Class cls, SEL sel, IMP imp, IMP* result) {
++    Method method = cls ? class_getInstanceMethod(cls, sel) : NULL;
++    if (!method) {
++        if (result) *result = NULL;
++        return;
++    }
++    if (result) *result = method_getImplementation(method);
++    if (!class_addMethod(cls, sel, imp, method_getTypeEncoding(method))) {
++        IMP old = method_setImplementation(method, imp);
++        if (result) *result = old;
++    }
++}
+diff --git a/src/Hooks/AppLifecycle/AppLifecycle.h b/src/Hooks/AppLifecycle/AppLifecycle.h
+index 8485797..059903f 100644
+--- a/src/Hooks/AppLifecycle/AppLifecycle.h
++++ b/src/Hooks/AppLifecycle/AppLifecycle.h
+@@ -1,9 +1,9 @@
+ #import "../HookHelpers.h"
+ 
+ static NSString* const testAlertVersionKey = @"nfb_test_alert_last_seen_version";
+-static BOOL testAlertScheduled = NO;
+-static BOOL padlockAuthenticated = NO;
+-static AuthViewController* padlockController = nil;
++extern BOOL testAlertScheduled;
++extern BOOL padlockAuthenticated;
++extern AuthViewController* padlockController;
+ UIWindow* activeKeyWindow(void);
+ void showPadlockOverlay(void);
+ void removePadlockOverlay(void);
+diff --git a/src/Hooks/AppLifecycle/AppLifecycle.m b/src/Hooks/AppLifecycle/AppLifecycle.m
+index 2e09457..dd05865 100644
+--- a/src/Hooks/AppLifecycle/AppLifecycle.m
++++ b/src/Hooks/AppLifecycle/AppLifecycle.m
+@@ -1,5 +1,10 @@
+ #import "AppLifecycle.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++BOOL testAlertScheduled = NO;
++BOOL padlockAuthenticated = NO;
++AuthViewController* padlockController = nil;
++
+ // The launch animation reveals the app through a growing X-shaped mask
+ // (revealMaskLayer / holePathInView); this keeps only the logo zoom
+ 
+diff --git a/src/Hooks/AppLifecycle/AppLifecycle.x b/src/Hooks/AppLifecycle/AppLifecycle.x
+index 7e507aa..8bedfe3 100644
+--- a/src/Hooks/AppLifecycle/AppLifecycle.x
++++ b/src/Hooks/AppLifecycle/AppLifecycle.x
+@@ -1,4 +1,5 @@
+ #import "AppLifecycle.h"
++#import "../Branding/Branding.h"
+ 
+ // MARK: - App Delegate hooks
+ 
+@@ -6,6 +7,7 @@
+ 
+ - (_Bool)application:(__unsafe_unretained UIApplication*)application
+     didFinishLaunchingWithOptions:(__unsafe_unretained id)arg2 {
++    BHTPrewarmTerminology();
+     _Bool orig = %orig;
+ 
+     [BHTManager cleanCache];
+diff --git a/src/Hooks/Avatars/Avatars.h b/src/Hooks/Avatars/Avatars.h
+index 87cff96..bf8c93c 100644
+--- a/src/Hooks/Avatars/Avatars.h
++++ b/src/Hooks/Avatars/Avatars.h
+@@ -1,9 +1,9 @@
+ #import "../HookHelpers.h"
+ 
+-static char kCoercedAvatarStyle;
+-static char kAvatarBarOriginalBackground;
+-static char kDashAvatarOriginalBorderWidth;
+-static char kFleetBorderOriginalStyle;
++extern char kCoercedAvatarStyle;
++extern char kAvatarBarOriginalBackground;
++extern char kDashAvatarOriginalBorderWidth;
++extern char kFleetBorderOriginalStyle;
+ 
+ NSHashTable* AvatarBarItems(void);
+ NSInteger CoercedStyle(UIView* view, NSInteger style);
+diff --git a/src/Hooks/Avatars/Avatars.m b/src/Hooks/Avatars/Avatars.m
+index a041385..da38b7f 100644
+--- a/src/Hooks/Avatars/Avatars.m
++++ b/src/Hooks/Avatars/Avatars.m
+@@ -1,5 +1,11 @@
+ #import "Avatars.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++char kCoercedAvatarStyle;
++char kAvatarBarOriginalBackground;
++char kDashAvatarOriginalBorderWidth;
++char kFleetBorderOriginalStyle;
++
+ void UpdateDashAvatarDecorations(UIView* avatar) {
+     Class dashAvatarClass = objc_getClass("_TtC11TwitterDash19DashAvatarImageView");
+     if (!dashAvatarClass || ![avatar isKindOfClass:dashAvatarClass]) return;
+diff --git a/src/Hooks/Branding/Branding.h b/src/Hooks/Branding/Branding.h
+index 81c5db7..42e1389 100644
+--- a/src/Hooks/Branding/Branding.h
++++ b/src/Hooks/Branding/Branding.h
+@@ -1,8 +1,9 @@
+ #import "../HookHelpers.h"
+ 
+-static __thread BOOL handlingTerminologyLocalization = NO;
++extern __thread BOOL handlingTerminologyLocalization;
+ 
+ NSDictionary<NSString*, NSString*>* RenameKeyOverrides(void);
+ NSString* PillLabelText(void);
+ NSString* RestoreTwitterTerminology(NSString* input);
+ NSAttributedString* RestoreTwitterAttributed(NSAttributedString* input);
++void BHTPrewarmTerminology(void);
+diff --git a/src/Hooks/Branding/Branding.m b/src/Hooks/Branding/Branding.m
+index 4074b41..03505c2 100644
+--- a/src/Hooks/Branding/Branding.m
++++ b/src/Hooks/Branding/Branding.m
+@@ -1,5 +1,8 @@
+ #import "Branding.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++__thread BOOL handlingTerminologyLocalization = NO;
++
+ // Three layers, driven by locale files in the tweak bundle:
+ //   1. RenameOverrides.strings — Twitter localization key -> exact replacement,
+ //      a missing key falls through to the generic replacement
+@@ -117,12 +120,14 @@ NSAttributedString* RestoreTwitterAttributed(NSAttributedString* input) {
+     return result;
+ }
+ 
+-// Load the rename tables off the main thread at launch: the first localized string otherwise pays for
+-// them on the main thread while X builds its first screen.
+-__attribute__((constructor)) static void BHTPrewarmTerminology(void) {
++// Loads the rename tables off the main thread (called once X starts launching, after every initializer has run):
++// the first localized string otherwise pays for them on the main thread while X builds its first screen.
++void BHTPrewarmTerminology(void) {
+     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+         if (![BHTSettings boolForKey:@"restore_twitter_names"]) return;
++        handlingTerminologyLocalization = YES;
+         RenameKeyOverrides();
+         RenameEdits(@"");
++        handlingTerminologyLocalization = NO;
+     });
+ }
+diff --git a/src/Hooks/Chat/Chat.h b/src/Hooks/Chat/Chat.h
+index 1180674..c18c4e5 100644
+--- a/src/Hooks/Chat/Chat.h
++++ b/src/Hooks/Chat/Chat.h
+@@ -1,8 +1,8 @@
+ #import <string.h>
+ #import "../HookHelpers.h"
+ 
+-static NSInteger nfb_secureEntrySuppression = 0;
+-static void* NFBNeutralizedCanvasKey = &NFBNeutralizedCanvasKey;
++extern NSInteger nfb_secureEntrySuppression;
++extern void* NFBNeutralizedCanvasKey;
+ 
+ BOOL shouldDropScreenshotProtection(UIView* protectionView);
+ void applyChatScreenTint(UIView* view);
+diff --git a/src/Hooks/Chat/Chat.m b/src/Hooks/Chat/Chat.m
+index 3cd7dce..6d389f8 100644
+--- a/src/Hooks/Chat/Chat.m
++++ b/src/Hooks/Chat/Chat.m
+@@ -1,5 +1,9 @@
+ #import "Chat.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++NSInteger nfb_secureEntrySuppression = 0;
++void* NFBNeutralizedCanvasKey = &NFBNeutralizedCanvasKey;
++
+ void applyChatScreenTint(UIView* view) {
+     if ([BHTSettings boolForKey:@"tab_bar_theming"]) {
+         view.tintColor = CurrentAccentColor();
+diff --git a/src/Hooks/Confirmations/Confirmations.h b/src/Hooks/Confirmations/Confirmations.h
+index adf19cc..15b0d05 100644
+--- a/src/Hooks/Confirmations/Confirmations.h
++++ b/src/Hooks/Confirmations/Confirmations.h
+@@ -1,7 +1,7 @@
+ #import <AVFoundation/AVFoundation.h>
+ #import "../HookHelpers.h"
+ 
+-static BOOL awaitingBlockAlert = NO;
++extern BOOL awaitingBlockAlert;
+ 
+ BOOL UndoTweetEnabled(void);
+ BOOL FastBlockEnabled(void);
+diff --git a/src/Hooks/Confirmations/Confirmations.m b/src/Hooks/Confirmations/Confirmations.m
+index e2ee525..ea61da7 100644
+--- a/src/Hooks/Confirmations/Confirmations.m
++++ b/src/Hooks/Confirmations/Confirmations.m
+@@ -1,5 +1,8 @@
+ #import "Confirmations.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++BOOL awaitingBlockAlert = NO;
++
+ // A timeout of 0 disables undo; any positive value is the delay in seconds.
+ BOOL UndoTweetEnabled(void) {
+     return [BHTSettings integerForKey:@"undo_tweet_timeout"] > 0;
+diff --git a/src/Hooks/HomeBars/HomeBars.h b/src/Hooks/HomeBars/HomeBars.h
+index a5a8e24..c4b6dee 100644
+--- a/src/Hooks/HomeBars/HomeBars.h
++++ b/src/Hooks/HomeBars/HomeBars.h
+@@ -1,9 +1,9 @@
+ #import <string.h>
+ #import "../HookHelpers.h"
+ 
+-static __weak NSObject* PinnedTimelinesRepository;
+-static NSArray* LastPinnedTimelineModels;
+-static BOOL PinnedTimelinesWriteBypass = NO;
++extern __weak NSObject* PinnedTimelinesRepository;
++extern NSArray* LastPinnedTimelineModels;
++extern BOOL PinnedTimelinesWriteBypass;
+ 
+ void applyHideCustomTimelinesSetting(void);
+ void SyncHomeAddTabButton(id container, BOOL hidden);
+diff --git a/src/Hooks/HomeBars/HomeBars.m b/src/Hooks/HomeBars/HomeBars.m
+index 4de3afa..8ae62ec 100644
+--- a/src/Hooks/HomeBars/HomeBars.m
++++ b/src/Hooks/HomeBars/HomeBars.m
+@@ -1,5 +1,10 @@
+ #import "HomeBars.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++__weak NSObject* PinnedTimelinesRepository;
++NSArray* LastPinnedTimelineModels;
++BOOL PinnedTimelinesWriteBypass = NO;
++
+ // Applies a toggle without relaunching. Hiding rewrites the UNCHANGED pinned
+ // list purely to republish — updatePinnedTimelines: persists server-side, so
+ // anything else would unpin for real; the delegate hook below swaps in the
+diff --git a/src/Hooks/ImmersivePlayer/ImmersivePlayer.h b/src/Hooks/ImmersivePlayer/ImmersivePlayer.h
+index 692927f..418b08c 100644
+--- a/src/Hooks/ImmersivePlayer/ImmersivePlayer.h
++++ b/src/Hooks/ImmersivePlayer/ImmersivePlayer.h
+@@ -1,7 +1,7 @@
+ #import "../HookHelpers.h"
+ 
+-static const void* kBHTRestoredTimestampKey = &kBHTRestoredTimestampKey;
+-static const void* kBHTTwoFingerTapKey = &kBHTTwoFingerTapKey;
++extern const void* kBHTRestoredTimestampKey;
++extern const void* kBHTTwoFingerTapKey;
+ 
+ // Field indexes in ImmersiveCardState's declaration order.
+ enum {
+diff --git a/src/Hooks/ImmersivePlayer/ImmersivePlayer.m b/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
+index 6a8ad28..6290445 100644
+--- a/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
++++ b/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
+@@ -1,5 +1,9 @@
+ #import "ImmersivePlayer.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++const void* kBHTRestoredTimestampKey = &kBHTRestoredTimestampKey;
++const void* kBHTTwoFingerTapKey = &kBHTTwoFingerTapKey;
++
+ static const uint8_t* immersiveCardStateMetadata(void) {
+     static const uint8_t* metadata;
+     static dispatch_once_t once;
+diff --git a/src/Hooks/LocationLabels/LocationLabels.h b/src/Hooks/LocationLabels/LocationLabels.h
+index 49367ae..60bcb25 100644
+--- a/src/Hooks/LocationLabels/LocationLabels.h
++++ b/src/Hooks/LocationLabels/LocationLabels.h
+@@ -4,15 +4,15 @@
+ #define MAX_SOURCE_CACHE_SIZE 200
+ #define MAX_FETCH_RETRIES     3
+ 
+-static NSMutableDictionary* accountLocations = nil;
+-static NSMutableDictionary* locationPending = nil;
+-static NSMutableDictionary* locationRetries = nil;
++extern NSMutableDictionary* accountLocations;
++extern NSMutableDictionary* locationPending;
++extern NSMutableDictionary* locationRetries;
+ static NSString* const kAboutAccountQueryID = @"XRqGa7EeokUU5kppkh13EA";
+ 
+-static char kFooterComposedKey;
+-static char kFooterTweetIDKey;    // the tweet ID a footer text view is currently showing
+-static char kFooterScreenNameKey; // the author handle a footer text view is currently showing
+-static char kFooterObservingKey;  // whether a footer text view registered for update notifications
++extern char kFooterComposedKey;
++extern char kFooterTweetIDKey;    // the tweet ID a footer text view is currently showing
++extern char kFooterScreenNameKey; // the author handle a footer text view is currently showing
++extern char kFooterObservingKey;  // whether a footer text view registered for update notifications
+ 
+ NSString* encodedQueryParameter(id object);
+ NSDictionary* dictionaryValue(id container, NSString* key);
+diff --git a/src/Hooks/LocationLabels/LocationLabels.m b/src/Hooks/LocationLabels/LocationLabels.m
+index 98111ed..0d9e270 100644
+--- a/src/Hooks/LocationLabels/LocationLabels.m
++++ b/src/Hooks/LocationLabels/LocationLabels.m
+@@ -1,5 +1,14 @@
+ #import "LocationLabels.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++NSMutableDictionary* accountLocations = nil;
++NSMutableDictionary* locationPending = nil;
++NSMutableDictionary* locationRetries = nil;
++char kFooterComposedKey;
++char kFooterTweetIDKey;
++char kFooterScreenNameKey;
++char kFooterObservingKey;
++
+ // Remove any special characters (mainly the @ prefix, which was causing all requests to silently fail)
+ static NSString* normalizedScreenName(id value) {
+     if (![value isKindOfClass:[NSString class]]) return nil;
+diff --git a/src/Hooks/MediaDownloads/DownloadInlineButton.m b/src/Hooks/MediaDownloads/DownloadInlineButton.m
+index 1b19d34..11a8960 100644
+--- a/src/Hooks/MediaDownloads/DownloadInlineButton.m
++++ b/src/Hooks/MediaDownloads/DownloadInlineButton.m
+@@ -71,6 +71,19 @@ static UIViewController* TopMostController(void) {
+             localizedStringForKey:@"DOWNLOAD_LIVE_ACTIVITY_DOWNLOADING"];
+         void (^ffmpegDownload)(NSString*, NSString*, double, void (^)(void)) = ^(
+             NSString* args, NSString* ext, double durationMs, void (^completion)(void)) {
++            Class ffmpegKit = BHTFFmpegClass(@"FFmpegKit");
++            if (!ffmpegKit) {
++                [[UINotificationFeedbackGenerator new] notificationOccurred:UINotificationFeedbackTypeError];
++                UIAlertController* alert = [UIAlertController
++                    alertControllerWithTitle:[[BHTBundle sharedBundle] localizedTwitterStringForKey:@"ERROR_ALERT_TITLE"]
++                                     message:[[BHTBundle sharedBundle] localizedStringForKey:@"UNKNOWN_ERROR"]
++                              preferredStyle:UIAlertControllerStyleAlert];
++                [alert addAction:[UIAlertAction actionWithTitle:[[BHTBundle sharedBundle] localizedTwitterStringForKey:@"OK_ACTION_LABEL"]
++                                                          style:UIAlertActionStyleDefault
++                                                        handler:nil]];
++                [TopMostController() presentViewController:alert animated:YES completion:nil];
++                return;
++            }
+             showHUD(downloadingText);
+             NSURL* outFile = [[NSURL fileURLWithPath:NSTemporaryDirectory()]
+                 URLByAppendingPathComponent:[NSString
+@@ -78,7 +91,7 @@ static UIViewController* TopMostController(void) {
+                                                                  NSUUID.UUID
+                                                                      .UUIDString,
+                                                                  ext]];
+-            [BHTFFmpegClass(@"FFmpegKit")
++            [ffmpegKit
+                 executeAsync:[NSString stringWithFormat:@"%@ %@", args, outFile.path]
+                 withCompleteCallback:^(FFmpegSession* session) {
+                     ReturnCode* returnCode = [session getReturnCode];
+diff --git a/src/Hooks/MediaDownloads/MediaDownloads.h b/src/Hooks/MediaDownloads/MediaDownloads.h
+index 5f8ee8d..f6ee1d2 100644
+--- a/src/Hooks/MediaDownloads/MediaDownloads.h
++++ b/src/Hooks/MediaDownloads/MediaDownloads.h
+@@ -2,7 +2,7 @@
+ #import "DownloadInlineButton.h"
+ 
+ extern NSURL* nfbLastCapturedVoiceURL;
+-static const void* kVoiceDownloadLongPressKey = &kVoiceDownloadLongPressKey;
++extern const void* kVoiceDownloadLongPressKey;
+ 
+ void CaptureVoiceURL(NSURL* url, NSString* source);
+ void DownloadVoiceMessage(NSURL* sourceURL);
+diff --git a/src/Hooks/MediaDownloads/MediaDownloads.m b/src/Hooks/MediaDownloads/MediaDownloads.m
+index 48d7131..5109032 100644
+--- a/src/Hooks/MediaDownloads/MediaDownloads.m
++++ b/src/Hooks/MediaDownloads/MediaDownloads.m
+@@ -1,5 +1,8 @@
+ #import "MediaDownloads.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++const void* kVoiceDownloadLongPressKey = &kVoiceDownloadLongPressKey;
++
+ NSURL* nfbLastCapturedVoiceURL = nil;
+ 
+ static BOOL IsVoiceMediaURL(NSURL* url) {
+diff --git a/src/Hooks/PostInteractions/PostInteractions.h b/src/Hooks/PostInteractions/PostInteractions.h
+index 45a169a..fa8ddea 100644
+--- a/src/Hooks/PostInteractions/PostInteractions.h
++++ b/src/Hooks/PostInteractions/PostInteractions.h
+@@ -1,7 +1,7 @@
+ #import "../HookHelpers.h"
+ 
+-static char BHTPostInteractionAccountKey;
+-static char BHTPostInteractionStatusIDKey;
++extern char BHTPostInteractionAccountKey;
++extern char BHTPostInteractionStatusIDKey;
+ 
+ void BHTSetPostInteractionCounts(UIViewController* controller, TFNTwitterStatus* status);
+ void BHTUpdatePostInteractionTitle(UIViewController* controller);
+diff --git a/src/Hooks/PostInteractions/PostInteractions.m b/src/Hooks/PostInteractions/PostInteractions.m
+index 98f2557..369694f 100644
+--- a/src/Hooks/PostInteractions/PostInteractions.m
++++ b/src/Hooks/PostInteractions/PostInteractions.m
+@@ -1,4 +1,8 @@
+ #import "PostInteractions.h"
++
++// Defined once here (a static in the header gave every file its own copy).
++char BHTPostInteractionAccountKey;
++char BHTPostInteractionStatusIDKey;
+ #import "../Fonts/Fonts.h"
+ 
+ @implementation BHTPostInteractionTitleLabel
+diff --git a/src/Hooks/ReplySorting/ReplySorting.m b/src/Hooks/ReplySorting/ReplySorting.m
+index fd38e33..8a0429d 100644
+--- a/src/Hooks/ReplySorting/ReplySorting.m
++++ b/src/Hooks/ReplySorting/ReplySorting.m
+@@ -118,6 +118,7 @@ void InstallReplySortingStateHook(void) {
+         "$s14TFSTwitterCore17ReplySortingStateC11rankingModeAC"
+         "14GraphQLScalars015TimelineRankingG5InputO_tcfc");
+ 
++    if (!originalReplySortingStateInit) return;
+     // T1Twitter is linked by X's main binary, so it is loaded before any initializer runs: rebind it
+     // directly instead of calling dladdr() for each of the ~900 images an add-image callback is handed.
+     for (uint32_t i = 0, n = _dyld_image_count(); i < n; i++) {
+diff --git a/src/Hooks/Settings/Settings.h b/src/Hooks/Settings/Settings.h
+index a572bc0..3bc093d 100644
+--- a/src/Hooks/Settings/Settings.h
++++ b/src/Hooks/Settings/Settings.h
+@@ -1,8 +1,8 @@
+ #import "../HookHelpers.h"
+ 
+-static const void* SettingsEntryKey = &SettingsEntryKey;
+-static const void* SettingsRootKey = &SettingsRootKey;
+-static const void* SettingsGestureKey = &SettingsGestureKey;
++extern const void* SettingsEntryKey;
++extern const void* SettingsRootKey;
++extern const void* SettingsGestureKey;
+ 
+ void insertNeoFreeBirdSettingsIfRoot(TFNItemsDataViewController* settingsVC);
+ NSArray* sectionsWithNeoFreeBirdEntry(TFNItemsDataViewController* settingsVC,
+diff --git a/src/Hooks/Settings/Settings.m b/src/Hooks/Settings/Settings.m
+index 1c5658b..e37abe5 100644
+--- a/src/Hooks/Settings/Settings.m
++++ b/src/Hooks/Settings/Settings.m
+@@ -1,5 +1,10 @@
+ #import "Settings.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++const void* SettingsEntryKey = &SettingsEntryKey;
++const void* SettingsRootKey = &SettingsRootKey;
++const void* SettingsGestureKey = &SettingsGestureKey;
++
+ static BOOL isSettingsClass(UIViewController* viewController) {
+     return [viewController isKindOfClass:objc_getClass("T1GenericSettingsViewController")] ||
+            [viewController isKindOfClass:objc_getClass("T1SettingsViewController")];
+diff --git a/src/Hooks/SplitTweetView/SplitTweetView.h b/src/Hooks/SplitTweetView/SplitTweetView.h
+index d27a047..ceb557b 100644
+--- a/src/Hooks/SplitTweetView/SplitTweetView.h
++++ b/src/Hooks/SplitTweetView/SplitTweetView.h
+@@ -1,6 +1,6 @@
+ #import "../HookHelpers.h"
+ 
+-static char BHTSplitTweetStateKey;
++extern char BHTSplitTweetStateKey;
+ static const CGFloat BHTSplitTweetPrimaryWidthFraction = 0.55;
+ 
+ BOOL BHTSplitTweetViewEnabled(void);
+diff --git a/src/Hooks/SplitTweetView/SplitTweetView.m b/src/Hooks/SplitTweetView/SplitTweetView.m
+index 063d959..3d1f0aa 100644
+--- a/src/Hooks/SplitTweetView/SplitTweetView.m
++++ b/src/Hooks/SplitTweetView/SplitTweetView.m
+@@ -1,5 +1,8 @@
+ #import "SplitTweetView.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++char BHTSplitTweetStateKey;
++
+ BOOL BHTSplitTweetViewEnabled(void) {
+     return [BHTSettings boolForKey:@"ipad_split_view"];
+ }
+diff --git a/src/Hooks/Theme/BHTDimPalette.h b/src/Hooks/Theme/BHTDimPalette.h
+index ad42946..ce2f511 100644
+--- a/src/Hooks/Theme/BHTDimPalette.h
++++ b/src/Hooks/Theme/BHTDimPalette.h
+@@ -1,9 +1,9 @@
+ #import <UIKit/UIKit.h>
+ 
+-static BOOL BHTDimRequestedEnabled;
+-static BOOL BHTDimRoundTripInFlight;
+-static char BHTDimPaletteProxyKey;
+-static BOOL BHTDimPaletteDidRender;
++extern BOOL BHTDimRequestedEnabled;
++extern BOOL BHTDimRoundTripInFlight;
++extern char BHTDimPaletteProxyKey;
++extern BOOL BHTDimPaletteDidRender;
+ 
+ @protocol TAEColorPalette;
+ 
+diff --git a/src/Hooks/Theme/BHTDimPalette.m b/src/Hooks/Theme/BHTDimPalette.m
+index 1e567b4..18f8234 100644
+--- a/src/Hooks/Theme/BHTDimPalette.m
++++ b/src/Hooks/Theme/BHTDimPalette.m
+@@ -1,4 +1,10 @@
+ #import "BHTDimPalette.h"
++
++// Defined once here (a static in the header gave every file its own copy).
++BOOL BHTDimRequestedEnabled;
++BOOL BHTDimRoundTripInFlight;
++char BHTDimPaletteProxyKey;
++BOOL BHTDimPaletteDidRender;
+ #import "../HookHelpers.h"
+ #import "../ImmersivePlayer/ImmersivePlayer.h"
+ #import "LiquidGlass.h"
+diff --git a/src/Hooks/Theme/Theme.h b/src/Hooks/Theme/Theme.h
+index afd637e..83cfe3c 100644
+--- a/src/Hooks/Theme/Theme.h
++++ b/src/Hooks/Theme/Theme.h
+@@ -5,7 +5,7 @@
+ @class T1TabView;
+ @protocol TAEColorPalette;
+ 
+-static BOOL updatingTabIconColor = NO;
++extern BOOL updatingTabIconColor;
+ 
+ void applySelectedThemeColor(void);
+ 
+diff --git a/src/Hooks/Theme/Theme.m b/src/Hooks/Theme/Theme.m
+index 096ece7..6a5d561 100644
+--- a/src/Hooks/Theme/Theme.m
++++ b/src/Hooks/Theme/Theme.m
+@@ -1,4 +1,7 @@
+ #import "Theme.h"
++
++// Defined once here (a static in the header gave every file its own copy).
++BOOL updatingTabIconColor = NO;
+ #import "../HookHelpers.h"
+ 
+ @interface UIColor (BHTDynamicColorIdentifier)
+diff --git a/src/Hooks/Timeline/Timeline.h b/src/Hooks/Timeline/Timeline.h
+index 2ea96c3..0b9927c 100644
+--- a/src/Hooks/Timeline/Timeline.h
++++ b/src/Hooks/Timeline/Timeline.h
+@@ -1,7 +1,7 @@
+ #import "../HookHelpers.h"
+ 
+-static const void* EditHistoryViewControllerKey = &EditHistoryViewControllerKey;
+-static const void* ConversationOpenedFromProfileKey = &ConversationOpenedFromProfileKey;
++extern const void* EditHistoryViewControllerKey;
++extern const void* ConversationOpenedFromProfileKey;
+ // Twitter's *ByCurrentAccountState fields are a tri-state (0 unknown, 1 yes,
+ // 2 no); if follows still get hidden, flip this to the value logged for a
+ // known-followed account.
+diff --git a/src/Hooks/Timeline/Timeline.m b/src/Hooks/Timeline/Timeline.m
+index d2f0d52..49a8195 100644
+--- a/src/Hooks/Timeline/Timeline.m
++++ b/src/Hooks/Timeline/Timeline.m
+@@ -1,5 +1,9 @@
+ #import "Timeline.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++const void* EditHistoryViewControllerKey = &EditHistoryViewControllerKey;
++const void* ConversationOpenedFromProfileKey = &ConversationOpenedFromProfileKey;
++
+ static BOOL StringSuggestsProfile(id value) {
+     if (![value isKindOfClass:[NSString class]]) {
+         return NO;
+diff --git a/src/Hooks/WebReply/WebReply.h b/src/Hooks/WebReply/WebReply.h
+index c0d7428..d02868d 100644
+--- a/src/Hooks/WebReply/WebReply.h
++++ b/src/Hooks/WebReply/WebReply.h
+@@ -1,7 +1,7 @@
+ #import "../HookHelpers.h"
+ 
+-static const void* KeepReplyInWebViewKey = &KeepReplyInWebViewKey;
+-static const void* ReplyWebViewDismissingKey = &ReplyWebViewDismissingKey;
++extern const void* KeepReplyInWebViewKey;
++extern const void* ReplyWebViewDismissingKey;
+ 
+ // Injected into the reply webview: hooks fetch/XHR to capture the new post's ID from
+ // the web CreateTweet response, since there's no native completion callback to read.
+diff --git a/src/Hooks/WebReply/WebReply.m b/src/Hooks/WebReply/WebReply.m
+index 2ae11ba..59446fa 100644
+--- a/src/Hooks/WebReply/WebReply.m
++++ b/src/Hooks/WebReply/WebReply.m
+@@ -1,5 +1,9 @@
+ #import "WebReply.h"
+ 
++// Defined once here (a static in the header gave every file its own copy).
++const void* KeepReplyInWebViewKey = &KeepReplyInWebViewKey;
++const void* ReplyWebViewDismissingKey = &ReplyWebViewDismissingKey;
++
+ static void openStatusNatively(NSString* statusID) {
+     if (statusID.length == 0) {
+         return;
+-- 
+2.56.1
+
+
+From 8898a73ad7881052b9c73ac5fba32c10aae339a3 Mon Sep 17 00:00:00 2001
+From: 24bit192khz <24bit192khz@proton.me>
+Date: Fri, 11 Dec 2026 21:47:24 +0300
+Subject: [PATCH 4/4] Harden raw Swift buffer reads, pin the FFmpeg archive
+
+RemovePromotedImmersiveCards keeps the coordinator alive while its array
+buffer is edited and stops on a nil or bridged buffer (was a crash on an
+empty items ivar). Unaligned ivar reads go through memcpy, boolIvar and
+setBoolIvar accept nil, and build-ffmpeg.sh checks the FFmpeg tarball's
+SHA-256 before unpacking it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ deps/ffmpeg-kit-next/build-ffmpeg.sh        |  8 ++++++++
+ src/Hooks/Ads/Ads.m                         | 12 +++++++++---
+ src/Hooks/HideUI/HideUI.m                   |  3 ++-
+ src/Hooks/HookHelpers.m                     |  6 ++++++
+ src/Hooks/ImmersivePlayer/ImmersivePlayer.m |  3 ++-
+ 5 files changed, 27 insertions(+), 5 deletions(-)
+
+diff --git a/deps/ffmpeg-kit-next/build-ffmpeg.sh b/deps/ffmpeg-kit-next/build-ffmpeg.sh
+index 1b95b0f..a57599b 100755
+--- a/deps/ffmpeg-kit-next/build-ffmpeg.sh
++++ b/deps/ffmpeg-kit-next/build-ffmpeg.sh
+@@ -13,6 +13,8 @@ set -Eeuo pipefail
+ MIN_IOS=15.0
+ 
+ FFMPEG_TAG=n8.1.2
++# GitHub's archive of the tag; checked before it is unpacked.
++FFMPEG_SHA256=9fd092511605bbebafe095ea6d38d9e40f34d12f7386e1258372df8be0576eb7
+ 
+ KIT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ KIT_SRC="$KIT_DIR/upstream/apple/src"
+@@ -102,6 +104,12 @@ FFMPEG_PREFIX="$BUILD/ffmpeg-$FFMPEG_TAG-install"
+ if [[ ! -f "$FFMPEG_PREFIX/lib/libavcodec.a" ]]; then
+     FFMPEG_ARCHIVE="$BUILD/ffmpeg-$FFMPEG_TAG.tar.gz"
+     fetch "https://github.com/arthenica/FFmpeg/archive/refs/tags/$FFMPEG_TAG.tar.gz" "$FFMPEG_ARCHIVE"
++    if ! echo "$FFMPEG_SHA256  $FFMPEG_ARCHIVE" | shasum -a 256 -c - >/dev/null 2>&1 &&
++       ! echo "$FFMPEG_SHA256  $FFMPEG_ARCHIVE" | sha256sum -c - >/dev/null 2>&1; then
++        echo "error: $FFMPEG_ARCHIVE does not match FFMPEG_SHA256" >&2
++        rm -f "$FFMPEG_ARCHIVE"
++        exit 1
++    fi
+     rm -rf "$FFMPEG_SRC"
+     tar -xzf "$FFMPEG_ARCHIVE" -C "$BUILD"
+ 
+diff --git a/src/Hooks/Ads/Ads.m b/src/Hooks/Ads/Ads.m
+index 4aaeaae..2fa2e12 100644
+--- a/src/Hooks/Ads/Ads.m
++++ b/src/Hooks/Ads/Ads.m
+@@ -192,15 +192,21 @@ void RemovePromotedImmersiveCards(id viewController) {
+ 
+     Ivar coordinatorIvar =
+         class_getInstanceVariable([viewController class], "timelineCoordinator");
+-    id coordinator =
++    // Kept alive until the end: its array buffer is edited through a raw pointer below.
++    NS_VALID_UNTIL_END_OF_SCOPE id coordinator =
+         coordinatorIvar ? object_getIvar(viewController, coordinatorIvar) : nil;
+     Ivar itemsIvar = class_getInstanceVariable([coordinator class], "items");
+     if (!itemsIvar) {
+         return;
+     }
+ 
+-    uint8_t* buffer = *(uint8_t**)((uint8_t*)(__bridge void*)coordinator +
+-                                   ivar_getOffset(itemsIvar));
++    uintptr_t raw;
++    memcpy(&raw, (uint8_t*)(__bridge void*)coordinator + ivar_getOffset(itemsIvar), sizeof raw);
++    // No buffer, or a bridged (non-native) array: not the layout read below.
++    if (!raw || (raw & UINT64_C(0xc000000000000001))) {
++        return;
++    }
++    uint8_t* buffer = (uint8_t*)raw;
+     int64_t* count = (int64_t*)(buffer + 16);
+     void** elements = (void**)(buffer + 32);
+ 
+diff --git a/src/Hooks/HideUI/HideUI.m b/src/Hooks/HideUI/HideUI.m
+index dc75fb3..22c5671 100644
+--- a/src/Hooks/HideUI/HideUI.m
++++ b/src/Hooks/HideUI/HideUI.m
+@@ -32,7 +32,8 @@ void HideActivityHistoryTabs(UIViewController* controller) {
+     });
+ 
+     const uint8_t* bytes = (__bridge const void*)controller;
+-    uintptr_t array = *(const uintptr_t*)(bytes + ivar_getOffset(pagesIvar));
++    uintptr_t array;
++    memcpy(&array, bytes + ivar_getOffset(pagesIvar), sizeof array);
+     // Swift's class-element array uses the top two bits and low bit for
+     // non-native representations. Only mutate an exclusively owned buffer.
+     const uintptr_t nonNativeBits = UINT64_C(0xc000000000000001);
+diff --git a/src/Hooks/HookHelpers.m b/src/Hooks/HookHelpers.m
+index f45e63f..210db89 100644
+--- a/src/Hooks/HookHelpers.m
++++ b/src/Hooks/HookHelpers.m
+@@ -162,6 +162,9 @@ bool NFBLiquidGlassEnabled(void) {
+ }
+ 
+ BOOL boolIvar(id object, const char* name, BOOL fallback) {
++    if (!object) {
++        return fallback;
++    }
+     Ivar ivar = class_getInstanceVariable(object_getClass(object), name);
+     if (!ivar) {
+         return fallback;
+@@ -170,6 +173,9 @@ BOOL boolIvar(id object, const char* name, BOOL fallback) {
+ }
+ 
+ void setBoolIvar(id object, const char* name, BOOL value) {
++    if (!object) {
++        return;
++    }
+     Ivar ivar = class_getInstanceVariable(object_getClass(object), name);
+     if (ivar) {
+         *(BOOL*)((uint8_t*)(__bridge void*)object + ivar_getOffset(ivar)) = value;
+diff --git a/src/Hooks/ImmersivePlayer/ImmersivePlayer.m b/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
+index 6290445..1113d5c 100644
+--- a/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
++++ b/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
+@@ -52,7 +52,8 @@ static BOOL progressLabelAlphaFromState(id pluginView, CGFloat* outAlpha) {
+ 
+     uint8_t* state =
+         (uint8_t*)(__bridge void*)pluginView + ivar_getOffset(stateIvar);
+-    uint64_t displayModeCase = *(uint64_t*)state;
++    uint64_t displayModeCase;
++    memcpy(&displayModeCase, state, sizeof displayModeCase);
+     uint8_t displayModeTag = state[8];
+ 
+     BOOL visible =
+-- 
+2.56.1
+

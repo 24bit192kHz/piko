@@ -93,3 +93,22 @@ After this round (system fonts without loading Chirp, the 27 MB denoiser split i
 PikoDenoise.dylib, Piko.dylib 2.3 MB) the whole remaining gap sits before didFinishLaunching: loading and
 initialising NeoFreeBird's dylibs (BHTwitter, CydiaSubstrate, zxPluginsInject) and its ~200 hooks. From X's launch to
 its first frame Piko is as fast as the official app. NeoFreeBird is used unmodified, so this part is not Piko's to cut.
+
+### 2026-12-11 (night): official X vs Piko with the NeoFreeBird release rebuild (`bench-ab.sh 4 3`)
+
+NeoFreeBird is now built from source with `ios/nfb/piko-fast.patch` (release build instead of its debug build,
+FFmpeg in a lazily loaded BHTFFmpeg.dylib, no CydiaSubstrate, no zxPluginsInject: Piko does the sideload fix itself,
+only on the app's own images). Both apps are installed in turn under one bundle ID in alternating blocks, so they see
+the same host load. Official X can't use NeoFreeBird's cookie-login account on the emulator, so it runs signed out:
+compare the start-up marks, not time to posts. Launches that stalled ~15 s in dyld (host stalls, both sides) and
+duplicate log lines left out; n=4 Piko, n=3 official X (the emulator host was busy, so few runs survived).
+
+| mark (median, ms) | official X (probe + sideload fix only) | Piko (dev build, NeoFreeBird + Piko) |
+|---|---|---|
+| injected dylibs loaded | 1491 | 1175 |
+| didFinishLaunching | 4280 | 3583 |
+| first frame | 5932 | 4682 |
+
+Absolute times are higher than in the round above (busier host). The signed-out official app builds X's login screen
+instead of Home, so this is no proof that Piko is faster, but the gap of the round above (+0.44 s before
+didFinishLaunching) is gone: Piko no longer starts measurably slower than the official app.
