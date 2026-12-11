@@ -45,3 +45,35 @@ now ships it as `libbhFLEX-lazy.dylib` and PikoLazyFlex.m loads it only in Debug
 switching Debug mode on brings up FLEX's toolbar as before). Scroll smoothness is measured as main-thread work
 per run-loop pass (the emulator's display link is too slow to count frames): Piko does no more work than X +
 NeoFreeBird while scrolling.
+
+## Main-thread sampling and what came off it (2026-12-11)
+
+`sampler/`: PikoSampler.dylib, loaded before every other injected dylib (`insert_first.py` adds its load command
+ahead of zxPluginsInject in X's main binary), samples the main thread's stack every ~3 ms for 9 s from when it
+loads and writes Documents/piko-sample.txt; `analyze.py` gives main-thread time per image and per injected
+function (symbols from BHTwitter.dylib and an unstripped Piko build, `make STRIP=no`), `callees.py` one level down.
+Emulated iPhone, second launch after install, 9 s window, main thread only:
+
+| what | before | after | change |
+|---|---|---|---|
+| Piko opening its core (settings suite, country store, first config) | ~400 ms | 0 on main | PikoBridge.m: PikoOpen on a background queue; core calls wait for it (PikoCore.h) |
+| NeoFreeBird's hidden WKWebView (web cookies/IDs) | 530–630 ms at 3.5–4.2 s, while Home loads | after the first Home page (+2 s) | PikoSpeed.x holds NeoFreeBird's WebHelperInFlight, then calls its prewarm |
+| NeoFreeBird's `+[BHTSettings boolForKey:]` | 307 ms | 63 ms | PikoSpeed.x: answers kept until any defaults change |
+| NeoFreeBird's download-leftover cleanup | 85 ms after launch | background, 10 s later | PikoSpeed.x |
+| X's feature-switch reads through NeoFreeBird's 55 rules | ~149 µs/read | ~42 µs/read | PikoSwitches.x: keys no rule answers go to X's method directly (NeoFreeBird's __logos_orig) |
+| Strings through NeoFreeBird's Post→Tweet rename | every lookup | first lookup per string | PikoSpeed.x: per-bundle cache of the final string |
+
+Launch benchmark (`bench.sh`, signed in, warm launches, ms from process start, mean ± sd):
+
+| mark | Piko 1.0.1 (n=5) | with these (n=4) |
+|---|---|---|
+| injected dylibs loaded | 1012 ± 36 | 1067 ± 66 |
+| didFinishLaunching | 2427 ± 88 | 2487 ± 102 |
+| first frame | 3308 ± 82 | 3436 ± 151 |
+| posts on Home | 6762 ± 171 | 6199 ± 234 (−8.3%) |
+| main thread busy, 20 s from launch with scrolling | 18030 ± 855 | 13461 ± 3203 (−25%) |
+
+Up to the first frame nothing measurable changed: what is left before it is NeoFreeBird installing its ~200 hooks
+(`_logosLocalInit`, ~110 ms: CydiaSubstrate and the ObjC runtime), zxPluginsInject (the sideload app-group fix,
+~140 ms) and X's own work under NeoFreeBird's pass-through hooks. Official X (which can't sign in on the emulator)
+reaches its first frame ~0.5 s sooner; from there on, Home's posts come 0.56 s sooner than with Piko 1.0.1.

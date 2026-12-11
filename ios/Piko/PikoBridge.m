@@ -1,7 +1,10 @@
 #import "PikoBridge.h"
 #import <UIKit/UIKit.h>
 #import <time.h>
-#import "piko_core.h"
+#import "PikoCore.h"
+#import <mach-o/dyld.h>
+#import <mach-o/loader.h>
+#import <mach-o/nlist.h>
 #import "PikoSettings.gen.h"
 #import "PikoLookup.h"
 #import "PikoHiddenLog.h"
@@ -206,7 +209,8 @@ static NSString *JSONString(id obj) {
 
 /// Your account id, for the rules that need it (0 until known).
 static long long PikoMe(void) {
-    @try {
+    // X's host controller only on the main thread (the first config is sent from the core's opening queue).
+    if (NSThread.isMainThread) @try {
         Class host = NSClassFromString(@"T1HostViewController");
         if (![host respondsToSelector:@selector(sharedHostViewController)]) return 0;
         id h = [host performSelector:@selector(sharedHostViewController)];
@@ -235,6 +239,7 @@ static NSString *lastConfig; // the config the core has now (also written with e
 static BOOL haveMe;          // your account id has reached the core
 
 void PikoSyncConfig(void) {
+    PikoWaitReady();
     NSUserDefaults *d = PikoDefaults();
     // The settings spec/core-config.json lists (generated), then the derived ones,
     // exactly as the Android app's PikoCore.syncConfig sends them.
@@ -281,56 +286,120 @@ static void PikoRegisterNFBDefaults(void) {
 
 __attribute__((constructor)) static void PikoNFBDefaultsInit(void) { PikoRegisterNFBDefaults(); }
 
+static dispatch_group_t gPikoReady;
+static dispatch_queue_t gPikoInitQueue;
+static char gPikoInitKey;
+
+void PikoWaitReady(void) {
+    // On the opening queue itself the core is being opened: no waiting there.
+    if (gPikoReady && !dispatch_get_specific(&gPikoInitKey)) dispatch_group_wait(gPikoReady, DISPATCH_TIME_FOREVER);
+}
+
+/// Opens the core: Piko's settings and their defaults, the country store, the first config. Off the main thread
+/// while X launches (it took ~0.4 s of the emulated iPhone's main thread): calls into the core wait for it.
+static void PikoOpen(void) {
+    PikoSettingsRegisterDefaults(PikoDefaults());
+#ifdef PIKO_DEV
+    // Dev builds: settings for a device test, from Documents/piko-set.plist (applied once).
+    NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    NSURL *set = [docs URLByAppendingPathComponent:@"piko-set.plist"];
+    NSDictionary *values = [NSDictionary dictionaryWithContentsOfURL:set];
+    // "__reset": back to Piko's defaults first (the test sets only what it names).
+    if ([values[@"__reset"] boolValue]) [PikoDefaults() removePersistentDomainForName:@"piko"];
+    [values enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { [PikoDefaults() setObject:v forKey:k]; }];
+    if (values) [NSFileManager.defaultManager removeItemAtURL:set error:nil];
+#endif
+#ifdef PIKO_DEV
+    // Dev builds: in Documents with the captures, so a replay can use the phone's own store.
+    NSURL *dir = [[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
+                                                       inDomains:NSUserDomainMask] firstObject];
+#else
+    NSURL *dir = [[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+                                                       inDomains:NSUserDomainMask] firstObject];
+#endif
+    [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+#ifdef PIKO_DEV
+    PikoDevSnapshotStore([dir URLByAppendingPathComponent:@"piko_countries.db"]);
+#endif
+    piko_init([dir URLByAppendingPathComponent:@"piko_countries.db"].path.UTF8String);
+    PikoSyncConfig();
+}
+
 void PikoStart(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        PikoSettingsRegisterDefaults(PikoDefaults());
-#ifdef PIKO_DEV
-        // Dev builds: settings for a device test, from Documents/piko-set.plist (applied once).
-        NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-        NSURL *set = [docs URLByAppendingPathComponent:@"piko-set.plist"];
-        NSDictionary *values = [NSDictionary dictionaryWithContentsOfURL:set];
-        // "__reset": back to Piko's defaults first (the test sets only what it names).
-        if ([values[@"__reset"] boolValue]) [PikoDefaults() removePersistentDomainForName:@"piko"];
-        [values enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { [PikoDefaults() setObject:v forKey:k]; }];
-        if (values) [NSFileManager.defaultManager removeItemAtURL:set error:nil];
-#endif
 #ifdef PIKO_SELFTEST
-        // Before X sends anything and before the response hook exists: nothing else touches the core.
-        // (The core keeps the first database it opens, so a test build keeps the seeded test one.)
+        // Test builds open the core at once, the self-test first: before X sends anything, and the core keeps the
+        // first database it opens (the seeded test one).
+        PikoSettingsRegisterDefaults(PikoDefaults());
         selfTestSummary = PikoSelfTestRun();
+        PikoOpen();
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
                                                         object:nil
                                                          queue:nil
                                                     usingBlock:^(__unused NSNotification *n) { PikoSelfTestShow(); }];
-#endif
-#ifdef PIKO_DEV
-        // Dev builds: in Documents with the captures, so a replay can use the phone's own store.
-        NSURL *dir = [[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
-                                                           inDomains:NSUserDomainMask] firstObject];
 #else
-        NSURL *dir = [[NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
-                                                           inDomains:NSUserDomainMask] firstObject];
+        gPikoReady = dispatch_group_create();
+        gPikoInitQueue = dispatch_queue_create("piko.open", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+        dispatch_queue_set_specific(gPikoInitQueue, &gPikoInitKey, &gPikoInitKey, NULL);
+        dispatch_group_async(gPikoReady, gPikoInitQueue, ^{ PikoOpen(); });
 #endif
-        [NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
 #ifdef PIKO_DEV
-        PikoDevSnapshotStore([dir URLByAppendingPathComponent:@"piko_countries.db"]);
-#endif
-        piko_init([dir URLByAppendingPathComponent:@"piko_countries.db"].path.UTF8String);
-        PikoSyncConfig();
-#ifdef PIKO_DEV
-        PikoDevLoginInstall();
+        dispatch_group_notify(gPikoReady ?: dispatch_group_create(), dispatch_get_main_queue(), ^{ PikoDevLoginInstall(); });
 #endif
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification
-                                                        object:PikoDefaults()
+                                                        object:nil
                                                          queue:nil
-                                                    usingBlock:^(__unused NSNotification *n) { PikoSyncConfig(); }];
+                                                    usingBlock:^(NSNotification *n) { if (n.object == PikoDefaults()) PikoSyncConfig(); }];
         // Your id is known once the account is: send it again when the app is up.
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
                                                         object:nil
                                                          queue:nil
                                                     usingBlock:^(__unused NSNotification *n) { PikoSyncConfig(); }];
     });
+}
+
+#pragma mark - NeoFreeBird's symbols
+
+void *PikoNFBSymbol(const char *name) {
+    // One pass over BHTwitter.dylib's symbol table (it keeps its local symbols), for the names Piko uses: X's methods
+    // under NeoFreeBird's feature-switch hooks (__logos_orig$_ungrouped$TFS…) and the web helper's state.
+    static NSDictionary<NSString *, NSValue *> *found;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        static const char *const exact[] = { "_WebHelperInFlight", "_WebHelperWebView" };
+        static const char prefix[] = "__logos_orig$_ungrouped$TFS";
+        NSMutableDictionary *out = [NSMutableDictionary dictionary];
+        for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+            const char *path = _dyld_get_image_name(i);
+            if (!path || !strstr(path, "/BHTwitter.dylib")) continue;
+            const struct mach_header_64 *h = (const struct mach_header_64 *)_dyld_get_image_header(i);
+            intptr_t slide = _dyld_get_image_vmaddr_slide(i);
+            const struct load_command *lc = (const struct load_command *)(h + 1);
+            const struct symtab_command *st = NULL;
+            uintptr_t linkedit = 0;
+            for (uint32_t c = 0; c < h->ncmds; c++, lc = (const struct load_command *)((const char *)lc + lc->cmdsize)) {
+                if (lc->cmd == LC_SYMTAB) st = (const struct symtab_command *)lc;
+                else if (lc->cmd == LC_SEGMENT_64 && !strcmp(((const struct segment_command_64 *)lc)->segname, "__LINKEDIT")) {
+                    const struct segment_command_64 *seg = (const struct segment_command_64 *)lc;
+                    linkedit = (uintptr_t)(seg->vmaddr + slide - seg->fileoff);
+                }
+            }
+            if (!st || !linkedit) break;
+            const struct nlist_64 *syms = (const struct nlist_64 *)(linkedit + st->symoff);
+            const char *strs = (const char *)(linkedit + st->stroff);
+            for (uint32_t k = 0; k < st->nsyms; k++) {
+                if (syms[k].n_type & N_STAB || !syms[k].n_value || syms[k].n_un.n_strx >= st->strsize) continue;
+                const char *n = strs + syms[k].n_un.n_strx;
+                BOOL want = !strncmp(n, prefix, sizeof prefix - 1);
+                for (size_t e = 0; !want && e < sizeof exact / sizeof *exact; e++) want = !strcmp(n, exact[e]);
+                if (want) out[@(n)] = [NSValue valueWithPointer:(void *)(syms[k].n_value + slide)];
+            }
+            break;
+        }
+        found = out;
+    });
+    return [found[@(name)] pointerValue];
 }
 
 #pragma mark - Responses
@@ -439,6 +508,8 @@ NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     int32_t changed = piko_rewrite_request(url.UTF8String, variables.UTF8String, data.bytes, data.length,
                                            &out, &outLen, &effects);
+    if ([url rangeOfString:@"/HomeTimeline"].location != NSNotFound || [url rangeOfString:@"/HomeLatestTimeline"].location != NSNotFound)
+        PikoSpeedHomeLoaded();
     uint64_t ns = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0;
     if (CaptureOn()) {
         BOOL c = changed == 1 && out;

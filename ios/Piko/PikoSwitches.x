@@ -20,6 +20,7 @@
 // the matching NeoFreeBird switch is on.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import <dlfcn.h>
 #import "PikoBridge.h"
 #import "PikoMenu.h"
 
@@ -28,6 +29,8 @@ static BOOL PHNFBOn(NSString *key) {
     id v = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return v ? [v boolValue] : YES;
 }
+
+static NSArray *gPHGrokKeys, *gPHMapKeys; // the switches Piko answers (for PHInteresting)
 
 static NSNumber *PHGrokOverride(NSString *key) {
     static NSDictionary<NSString *, NSString *> *grok; // switch → NeoFreeBird setting (Grok, premium upsells)
@@ -63,6 +66,7 @@ static NSNumber *PHGrokOverride(NSString *key) {
             @"subscriptions_upsells_user_profile_name_migration_enabled": @"hide_premium_offer",
         };
     });
+    if (!gPHGrokKeys) gPHGrokKeys = grok.allKeys;
     NSString *nfb = grok[key];
     if (!nfb || !PHNFBOn(nfb)) return nil;
 #ifdef PIKO_DEV
@@ -113,36 +117,105 @@ static NSNumber *PHOverride(NSString *key) {
             @"media_tab_free_native_pip": @[@YES, pip],
         };
     });
+    if (!gPHMapKeys) gPHMapKeys = map.allKeys;
     NSArray *e = [key isKindOfClass:NSString.class] ? map[key] : nil;
     if (e) return [PikoDefaults() boolForKey:e[1]] ? e[0] : nil;
     return PHUploadOverride(key) ?: PHGrokOverride(key);
 }
 
+// Speed: X reads its feature switches thousands of times while it starts, and NeoFreeBird's hook on each read walks
+// its 55 rules (a set lookup with the key's hash, a prefix match) before it falls through to X. For a key none of
+// those rules can match, NeoFreeBird's hook only calls X's own method, so Piko calls that method directly: one set
+// lookup instead of 55. X's methods are the ones NeoFreeBird keeps (its Logos __logos_orig$… variables, read from
+// BHTwitter.dylib's symbol table); keys a rule matches, and anything not found, still go through NeoFreeBird.
+/// X's own method under NeoFreeBird's hook ("TFSFeatureSwitches$boolForKey$"), or NULL.
+static IMP PHXMethod(const char *cls, SEL sel) {
+    NSString *name = [NSString stringWithFormat:@"__logos_orig$_ungrouped$%s$%@", cls, [NSStringFromSelector(sel) stringByReplacingOccurrencesOfString:@":" withString:@"$"]];
+    IMP *slot = (IMP *)PikoNFBSymbol(name.UTF8String);
+    return slot ? *slot : NULL;
+}
+
+/// Whether Piko or a NeoFreeBird rule (BHTFeatureSwitchRules: key sets, prefix + optional suffix) can answer the
+/// key instead of X. Built once: every key either answers, then NeoFreeBird's prefixes.
+static BOOL PHInteresting(NSString *key) {
+    static NSSet *keys;
+    static NSArray<NSArray *> *patterns;
+    static BOOL ready;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSArray *(*rulesFn)(void) = (NSArray *(*)(void))dlsym(RTLD_DEFAULT, "BHTFeatureSwitchRules");
+        NSArray *rules = rulesFn ? rulesFn() : nil;
+        if (![rules isKindOfClass:NSArray.class] || !rules.count) return;
+        PHOverride(@"");  // fills gPHMapKeys and gPHGrokKeys
+        if (!gPHMapKeys || !gPHGrokKeys) return;
+        NSMutableSet *k = [NSMutableSet setWithArray:gPHMapKeys];
+        [k addObjectsFromArray:gPHGrokKeys];
+        [k addObjectsFromArray:@[ @"ios_photo_upload_high_quality_enabled", @"photo_upload_poor_default_resolution",
+                                  @"photo_upload_good_default_resolution", @"photo_upload_great_default_resolution",
+                                  @"photo_upload_high_quality_images_upload_default_resolution" ]];
+        NSMutableArray *p = [NSMutableArray array];
+        @try {
+            for (id r in rules) {
+                NSSet *rk = [r valueForKey:@"keys"];
+                if ([rk isKindOfClass:NSSet.class]) [k unionSet:rk];
+                NSString *pre = [r valueForKey:@"prefix"], *suf = [r valueForKey:@"suffix"];
+                if ([pre isKindOfClass:NSString.class]) [p addObject:@[ pre, [suf isKindOfClass:NSString.class] ? suf : @"" ]];
+            }
+        } @catch (__unused id e) { return; }
+        keys = k;
+        patterns = p;
+        ready = YES;
+    });
+    if (!ready || ![key isKindOfClass:NSString.class]) return YES;
+    if ([keys containsObject:key]) return YES;
+    for (NSArray *pat in patterns)
+        if ([key hasPrefix:pat[0]] && (![pat[1] length] || [key hasSuffix:pat[1]])) return YES;
+    return NO;
+}
+
+// At the top of a hook: X's own answer for a key neither Piko nor NeoFreeBird answers.
+#define PH_X(T, cls, key) do { \
+    static IMP x_; static dispatch_once_t xo_; \
+    dispatch_once(&xo_, ^{ x_ = PHXMethod(cls, _cmd); }); \
+    if (x_ && !PHInteresting(key)) return ((T (*)(id, SEL, NSString *))x_)(self, _cmd, key); \
+} while (0)
+
 %group PHSwitches
 %hook TFSFeatureSwitches
-- (BOOL)boolForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.boolValue : %orig; }
-- (BOOL)unsafePeekBoolForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.boolValue : %orig; }
-- (NSInteger)integerForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.integerValue : %orig; }
-- (NSInteger)unsafePeekIntegerForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.integerValue : %orig; }
-- (double)doubleForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.doubleValue : %orig; }
-- (double)unsafePeekDoubleForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.doubleValue : %orig; }
-- (NSNumber *)numberForKey:(NSString *)key { return PHOverride(key) ?: %orig; }
-- (id)rawValueForKey:(NSString *)key { return PHOverride(key) ?: %orig; }
-- (BOOL)hasNonDefaultValueForKey:(NSString *)key { return PHOverride(key) ? YES : %orig; }
+- (BOOL)boolForKey:(NSString *)key { PH_X(BOOL, "TFSFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.boolValue : %orig; }
+- (BOOL)unsafePeekBoolForKey:(NSString *)key { PH_X(BOOL, "TFSFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.boolValue : %orig; }
+- (NSInteger)integerForKey:(NSString *)key { PH_X(NSInteger, "TFSFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.integerValue : %orig; }
+- (NSInteger)unsafePeekIntegerForKey:(NSString *)key { PH_X(NSInteger, "TFSFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.integerValue : %orig; }
+- (double)doubleForKey:(NSString *)key { PH_X(double, "TFSFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.doubleValue : %orig; }
+- (double)unsafePeekDoubleForKey:(NSString *)key { PH_X(double, "TFSFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.doubleValue : %orig; }
+- (NSNumber *)numberForKey:(NSString *)key { PH_X(id, "TFSFeatureSwitches", key); return PHOverride(key) ?: %orig; }
+- (id)rawValueForKey:(NSString *)key { PH_X(id, "TFSFeatureSwitches", key); return PHOverride(key) ?: %orig; }
+- (BOOL)hasNonDefaultValueForKey:(NSString *)key { PH_X(BOOL, "TFSFeatureSwitches", key); return PHOverride(key) ? YES : %orig; }
 %end
 %end
 
 %group PHInstrumented
 %hook TFSInstrumentedFeatureSwitches
-- (BOOL)boolForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.boolValue : %orig; }
-- (BOOL)unsafePeekBoolForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.boolValue : %orig; }
-- (NSInteger)integerForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.integerValue : %orig; }
-- (NSInteger)unsafePeekIntegerForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.integerValue : %orig; }
-- (double)doubleForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.doubleValue : %orig; }
-- (double)unsafePeekDoubleForKey:(NSString *)key { NSNumber *o = PHOverride(key); return o ? o.doubleValue : %orig; }
-- (NSNumber *)numberForKey:(NSString *)key { return PHOverride(key) ?: %orig; }
-- (id)rawValueForKey:(NSString *)key { return PHOverride(key) ?: %orig; }
-- (BOOL)hasNonDefaultValueForKey:(NSString *)key { return PHOverride(key) ? YES : %orig; }
+- (BOOL)boolForKey:(NSString *)key { PH_X(BOOL, "TFSInstrumentedFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.boolValue : %orig; }
+- (BOOL)unsafePeekBoolForKey:(NSString *)key { PH_X(BOOL, "TFSInstrumentedFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.boolValue : %orig; }
+- (NSInteger)integerForKey:(NSString *)key { PH_X(NSInteger, "TFSInstrumentedFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.integerValue : %orig; }
+- (NSInteger)unsafePeekIntegerForKey:(NSString *)key { PH_X(NSInteger, "TFSInstrumentedFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.integerValue : %orig; }
+- (double)doubleForKey:(NSString *)key { PH_X(double, "TFSInstrumentedFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.doubleValue : %orig; }
+- (double)unsafePeekDoubleForKey:(NSString *)key { PH_X(double, "TFSInstrumentedFeatureSwitches", key); NSNumber *o = PHOverride(key); return o ? o.doubleValue : %orig; }
+- (NSNumber *)numberForKey:(NSString *)key { PH_X(id, "TFSInstrumentedFeatureSwitches", key); return PHOverride(key) ?: %orig; }
+- (id)rawValueForKey:(NSString *)key { PH_X(id, "TFSInstrumentedFeatureSwitches", key); return PHOverride(key) ?: %orig; }
+- (BOOL)hasNonDefaultValueForKey:(NSString *)key { PH_X(BOOL, "TFSInstrumentedFeatureSwitches", key); return PHOverride(key) ? YES : %orig; }
+%end
+%end
+
+%group PHStrings
+%hook TFSFeatureSwitches
+- (NSString *)stringForKey:(NSString *)key { PH_X(id, "TFSFeatureSwitches", key); return %orig; }
+- (NSString *)unsafePeekStringForKey:(NSString *)key { PH_X(id, "TFSFeatureSwitches", key); return %orig; }
+%end
+%hook TFSInstrumentedFeatureSwitches
+- (NSString *)stringForKey:(NSString *)key { PH_X(id, "TFSInstrumentedFeatureSwitches", key); return %orig; }
+- (NSString *)unsafePeekStringForKey:(NSString *)key { PH_X(id, "TFSInstrumentedFeatureSwitches", key); return %orig; }
 %end
 %end
 
@@ -189,4 +262,9 @@ static long long PHUploadDimension(long long orig, const char *what) {
         if (c == objc_getClass("TFSFeatureSwitches")) %init(PHSwitches);
         else %init(PHInstrumented);
     }
+    BOOL strings = YES;
+    for (NSString *name in @[@"TFSFeatureSwitches", @"TFSInstrumentedFeatureSwitches"])
+        for (NSString *sel in @[@"stringForKey:", @"unsafePeekStringForKey:"])
+            strings = strings && [objc_getClass(name.UTF8String) instancesRespondToSelector:NSSelectorFromString(sel)];
+    if (strings) %init(PHStrings);
 }

@@ -24,3 +24,7 @@ FOUNDATION_EXPORT NSString *PikoXText(NSString *where, NSString *key);
 
 /// Piko.bundle (strings, the Silero VAD weights).
 FOUNDATION_EXPORT NSBundle *PikoBundle(void);
+/// The address of a symbol in NeoFreeBird's BHTwitter.dylib (the few names Piko looks up), or NULL.
+FOUNDATION_EXPORT void *PikoNFBSymbol(const char *name);
+/// Called when X has the first page of the Home timeline (PikoRewrite).
+FOUNDATION_EXPORT void PikoSpeedHomeLoaded(void);

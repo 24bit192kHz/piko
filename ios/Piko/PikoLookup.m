@@ -3,7 +3,7 @@
 #import <objc/message.h>
 #import <stdatomic.h>
 #import "PikoBridge.h"
-#import "piko_core.h"
+#import "PikoCore.h"
 #import "PikoMenu.h"
 #ifdef PIKO_DEV
 #import "PikoDevLogin.h"

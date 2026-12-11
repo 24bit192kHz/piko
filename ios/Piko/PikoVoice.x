@@ -11,7 +11,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "PikoBridge.h"
-#import "piko_core.h"
+#import "PikoCore.h"
 
 #ifdef PIKO_DEV
 /// Dev builds: what the voice hooks did, in Documents/piko-voice.log.

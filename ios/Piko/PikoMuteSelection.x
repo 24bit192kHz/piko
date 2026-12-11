@@ -7,7 +7,7 @@
 #import <objc/runtime.h>
 #import "PikoBridge.h"
 #import "PikoMenu.h"
-#import "piko_core.h"
+#import "PikoCore.h"
 
 @interface NSObject (PMSStream)
 - (void)deleteItemAtIndexPath:(id)path withRowAnimation:(long long)animation;

@@ -5,7 +5,7 @@
 #import <UIKit/UIKit.h>
 #import "PikoBridge.h"
 #import "PikoMenu.h"
-#import "piko_core.h"
+#import "PikoCore.h"
 #import <objc/runtime.h>
 
 static NSArray<NSString *> *PASLanguages(void) {

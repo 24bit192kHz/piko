@@ -5,7 +5,7 @@
 #import <WebKit/WebKit.h>
 #import "PikoBridge.h"
 #import "PikoMenu.h"
-#import "piko_core.h"
+#import "PikoCore.h"
 
 void PikoToast(NSString *text);
 

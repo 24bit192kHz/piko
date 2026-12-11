@@ -14,7 +14,7 @@
 #import <objc/runtime.h>
 #import "PikoBridge.h"
 #import "PikoLookup.h"
-#import "piko_core.h"
+#import "PikoCore.h"
 
 @interface TTAStatusAuthorView : UIView
 @property (nonatomic, readonly) UILabel *fullNameLabel;
