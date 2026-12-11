@@ -10,7 +10,7 @@ cp $J/$D-Piko.dylib $J/signB/Payload/Twitter.app/Frameworks/Piko.dylib
 [ "$V" = noflex ] && rm -f $J/signB/Payload/Twitter.app/Frameworks/libbhFLEX.dylib
 # stock: official X with only the probe (NeoFreeBird and its helpers are weak-linked, so removing them is enough)
 [ "$V" = stock ] && rm -f $J/signB/Payload/Twitter.app/Frameworks/{BHTwitter,CallessKit,libbhFLEX}.dylib
-cd $J/signB; $R sign --pem-file /tmp/piko-cert.pem --team-name N6GC23Y3BX --entitlements-xml-file /tmp/ent-rel.xml Payload/Twitter.app >/dev/null 2>&1
+cd $J/signB; $R sign --pem-file /tmp/piko-cert.pem --team-name "${TEAM_ID:?set TEAM_ID to the signing team}" --entitlements-xml-file /tmp/ent-rel.xml Payload/Twitter.app >/dev/null 2>&1
 rm -f ~/test/inferno/data/Twitter-m*.ipa ~/test/inferno/data/Twitter-bench.ipa; zip -q -r -y ~/test/inferno/data/Twitter-bench.ipa Payload
 quit_app() { cd ~/test/inferno; $J/key.sh f6 >/dev/null 2>&1; sleep 2; ./run.sh drag 414 1780 414 1100 40 >/dev/null; sleep 3; ./run.sh drag 414 900 414 150 15 >/dev/null; sleep 2; $J/key.sh f6 >/dev/null 2>&1; sleep 2; }
 quit_app
