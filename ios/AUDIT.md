@@ -169,4 +169,3 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 ## Open, by weight
 
 - Share menu: Android replaces X's share sheet with its own; iOS keeps X's sheet with Piko's items added (by design so far).
-- Action bar: Android's thumbs-down is X for iOS's frown button (same action, different icon: X's own).

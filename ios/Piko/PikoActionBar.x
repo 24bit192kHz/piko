@@ -216,7 +216,7 @@ static void PNIPickReason(int tries) {
 
 %hook PNIFeedbackButton
 + (id)buttonImageNameForUIControlState:(unsigned long long)state viewModel:(id)viewModel options:(unsigned long long)options account:(id)account {
-    return PNIOn() ? @"frown_circle" : %orig;
+    return PNIOn() ? @"thumbs_down" : %orig;
 }
 
 - (void)didTap {
