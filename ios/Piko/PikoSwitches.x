@@ -76,6 +76,27 @@ static NSNumber *PHGrokOverride(NSString *key) {
     return @NO;
 }
 
+// MEDIA_HD_UPLOADS (on; on iOS NeoFreeBird's upload_full_hd_videos, which Piko turns on by default): as Android's
+// hdUploads, photos take X's high-quality path, 4096 px on every network tier (poor, good, great and the
+// "high quality images" setting) instead of X's smaller default; X for iOS has no quality switch to match Android's 85.
+static NSNumber *PHUploadOverride(NSString *key) {
+    if (![key hasPrefix:@"photo_upload_"] && ![key isEqualToString:@"ios_photo_upload_high_quality_enabled"]) return nil;
+    if (!PHNFBOn(@"upload_full_hd_videos")) return nil;
+    if ([key isEqualToString:@"ios_photo_upload_high_quality_enabled"]) return @YES;
+    static NSSet *tiers;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        tiers = [NSSet setWithArray:@[ @"photo_upload_poor_default_resolution", @"photo_upload_good_default_resolution",
+                                       @"photo_upload_great_default_resolution",
+                                       @"photo_upload_high_quality_images_upload_default_resolution" ]];
+    });
+    if (![tiers containsObject:key]) return nil;
+#ifdef PIKO_DEV
+    PikoMenuLog([@"upload switch read: " stringByAppendingString:key]);
+#endif
+    return @4096;
+}
+
 static NSNumber *PHOverride(NSString *key) {
     static NSDictionary<NSString *, NSArray *> *map; // switch → [value, Piko setting]
     static dispatch_once_t once;
@@ -94,7 +115,7 @@ static NSNumber *PHOverride(NSString *key) {
     });
     NSArray *e = [key isKindOfClass:NSString.class] ? map[key] : nil;
     if (e) return [PikoDefaults() boolForKey:e[1]] ? e[0] : nil;
-    return PHGrokOverride(key);
+    return PHUploadOverride(key) ?: PHGrokOverride(key);
 }
 
 %group PHSwitches
@@ -133,7 +154,29 @@ static NSNumber *PHOverride(NSString *key) {
 %end
 %end
 
+// MEDIA_HD_UPLOADS, at the place X picks a photo's upload size: the upload configuration's size for each network
+// tier (low, medium, high bandwidth) and for the "high quality image uploads" setting reads 4096 px.
+static long long PHUploadDimension(long long orig, const char *what) {
+#ifdef PIKO_DEV
+    PikoMenuLog([NSString stringWithFormat:@"upload dimension %s: X %lld", what, orig]);
+#endif
+    return PHNFBOn(@"upload_full_hd_videos") ? MAX(orig, 4096) : orig;
+}
+
+%group PHUpload
+%hook TTMUploadConfiguration
+- (long long)photoLowBandwidthUploadDimension { return PHUploadDimension(%orig, "low"); }
+- (long long)photoMediumBandwidthUploadDimension { return PHUploadDimension(%orig, "medium"); }
+- (long long)photoHighBandwidthUploadDimension { return PHUploadDimension(%orig, "high"); }
+- (long long)photoUploadHighQualityImagesUploadDefaultResolution { return PHUploadDimension(%orig, "hq"); }
+%end
+%end
+
 %ctor {
+    Class upload = objc_getClass("TTMUploadConfiguration");
+    if ([upload instancesRespondToSelector:NSSelectorFromString(@"photoHighBandwidthUploadDimension")]) {
+        %init(PHUpload);
+    }
     Method shutdown = class_getInstanceMethod(objc_getClass("T1AppShutdownManager"), @selector(processAppShutdown));
     if (shutdown && strcmp(method_getTypeEncoding(shutdown), "v16@0:8") == 0) %init(PHShutdown);
     NSArray *sels = @[@"boolForKey:", @"unsafePeekBoolForKey:", @"integerForKey:", @"unsafePeekIntegerForKey:", @"doubleForKey:",
