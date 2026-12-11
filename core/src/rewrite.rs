@@ -18,7 +18,8 @@ pub fn without_hidden(body: &[u8], engine: &Engine) -> Option<Vec<u8>> {
     let tabs = !engine.config.explore_tabs_hidden.is_empty() && memchr::memmem::find(body, b"\"SegmentedTimelines\"").is_some();
     let quotes = c.deleted_quotes && memchr::memmem::find(body, b"\"quoted_status_id_str\"").is_some();
     let links = links::mentions_custom_host(body);
-    if !hides && !posts && !tabs && !quotes && !links {
+    let unshort = c.unshort_url && memchr::memmem::find(body, b"\"expanded_url\"").is_some();
+    if !hides && !posts && !tabs && !quotes && !links && !unshort {
         return None;
     }
     let mut v: Value = serde_json::from_slice(body).ok()?;
@@ -104,6 +105,16 @@ fn post_fields(m: &mut Map<String, Value>, ctx: &mut Ctx) {
                 "tombstone": {"__typename": "TextTombstone", "text": {"rtl": false, "text": c.deleted_quote_text, "entities": []}}
             }}));
             *ctx.changed = true;
+        }
+    }
+    if c.unshort_url && !m.contains_key("media_url_https") && !m.contains_key("type") {
+        // Android's Urls.unshort: a link entity shows its full address instead of X's shortened text.
+        if let (Some(Value::String(full)), Some(Value::String(_))) = (m.get("expanded_url"), m.get("display_url")) {
+            let full = full.clone();
+            if !full.is_empty() && m.get("display_url").and_then(Value::as_str) != Some(full.as_str()) {
+                m.insert("display_url".into(), Value::String(full));
+                *ctx.changed = true;
+            }
         }
     }
     if ctx.links {
@@ -276,6 +287,16 @@ mod tests {
         assert_eq!(item["hasModeratedReplies"], false);
         assert_eq!(item["tweet_results"]["result"]["author_community_relationship"]["role"], "NonMember");
         assert!(without_hidden(body, &Engine::new(Config::initial(), None)).is_none());
+    }
+
+    #[test]
+    fn links_show_their_full_address() {
+        let engine = Engine::new(Config::initial().overlay(br#"{"unshortUrl":true}"#), None);
+        let body = br#"{"legacy":{"entities":{"urls":[{"display_url":"example.com/a/b\u2026","expanded_url":"https://example.com/a/b/c","url":"https://t.co/y","indices":[0,23]}],
+            "media":[{"display_url":"pic.x.com/abc","expanded_url":"https://x.com/a/status/1/photo/1","url":"https://t.co/z","media_url_https":"https://pbs.twimg.com/x.jpg","type":"photo"}]}}}"#;
+        let out: Value = serde_json::from_slice(&without_hidden(body, &engine).unwrap()).unwrap();
+        assert_eq!(out["legacy"]["entities"]["urls"][0]["display_url"], "https://example.com/a/b/c");
+        assert_eq!(out["legacy"]["entities"]["media"][0]["display_url"], "pic.x.com/abc");
     }
 
     #[test]

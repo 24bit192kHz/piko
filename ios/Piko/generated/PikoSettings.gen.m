@@ -73,6 +73,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"timeline_hide_post_inline_metrics": @[@(PikoSettingBool), @NO],
         @"timeline_hide_promote_button": @[@(PikoSettingBool), @NO],
         @"timeline_show_source_label": @[@(PikoSettingBool), @NO],
+        @"timeline_unshort_url": @[@(PikoSettingBool), @YES],
         @"vid_inline_download_button": @[@(PikoSettingBool), @YES],
         @"vid_native_downloader_show_copy_icon": @[@(PikoSettingBool), @YES],
         @"voice_note_cut_button": @[@(PikoSettingBool), @YES],
@@ -167,6 +168,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_withheld", @"desc": @"piko_pref_hide_withheld_desc", @"key": @"hide_withheld"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_disable_auto_timeline_scroll", @"desc": @"", @"key": @"timeline_disable_auto_scroll"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_show_post_source", @"desc": @"piko_pref_show_post_source_desc", @"key": @"timeline_show_source_label"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_unshorten_link", @"desc": @"piko_pref_unshorten_link_desc", @"key": @"timeline_unshort_url"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_community_notes", @"desc": @"", @"key": @"misc_hide_comm_notes"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_quick_promote", @"desc": @"piko_pref_hide_quick_promote_desc", @"key": @"timeline_hide_promote_button"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_hidden_replies", @"desc": @"", @"key": @"timeline_hide_hidden_replies"},
@@ -216,5 +218,6 @@ NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults) {
     json[@"hideCommBadge"] = @([defaults boolForKey:@"timeline_hide_community_badge"]);
     json[@"hideHiddenReplies"] = @([defaults boolForKey:@"timeline_hide_hidden_replies"]);
     json[@"deletedQuotes"] = @([defaults boolForKey:@"deleted_quotes"]);
+    json[@"unshortUrl"] = @([defaults boolForKey:@"timeline_unshort_url"]);
     return json;
 }

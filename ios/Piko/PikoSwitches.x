@@ -30,7 +30,7 @@ static BOOL PHNFBOn(NSString *key) {
 }
 
 static NSNumber *PHGrokOverride(NSString *key) {
-    static NSDictionary<NSString *, NSString *> *grok; // switch → NeoFreeBird setting
+    static NSDictionary<NSString *, NSString *> *grok; // switch → NeoFreeBird setting (Grok, premium upsells)
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSString *analyze = @"hide_grok_analyze", *create = @"hide_grok_create", *sidebar = @"hide_grok_sidebar";
@@ -58,6 +58,9 @@ static NSNumber *PHGrokOverride(NSString *key) {
             @"grok_ios_gix_image_transfer_cta_enabled": create,
             @"grok_imagine_composer_toolbar_imagine_app_transfer_enabled": create,
             @"grok_imagine_inter_app_transfer_image_enabled": create,
+            // ADS_REMOVE_PREMIUM_UPSELL (NeoFreeBird hide_premium_offer): the one subscriptions_upsells_* switch of
+            // Android's list that X for iOS has and NeoFreeBird doesn't already turn off.
+            @"subscriptions_upsells_user_profile_name_migration_enabled": @"hide_premium_offer",
         };
     });
     NSString *nfb = grok[key];

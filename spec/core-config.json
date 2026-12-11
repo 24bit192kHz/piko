@@ -36,7 +36,8 @@
     {"core": "hidePromoteButton",      "setting": "TIMELINE_HIDE_PROMOTE_BUTTON",    "gate": "hidePromoteButton"},
     {"core": "hideCommBadge",          "setting": "TIMELINE_HIDE_COMM_BADGE",        "gate": "hideCommBadge"},
     {"core": "hideHiddenReplies",      "setting": "TIMELINE_HIDE_HIDDEN_REPLIES",    "gate": "hideHiddenReplies"},
-    {"core": "deletedQuotes",          "setting": "DELETED_QUOTES",                  "gate": "deletedQuotes"}
+    {"core": "deletedQuotes",          "setting": "DELETED_QUOTES",                  "gate": "deletedQuotes"},
+    {"core": "unshortUrl",             "setting": "TIMELINE_UNSHORT_URL",            "gate": "unshortenlink"}
   ],
   "derived": {
     "countryBlockEnabled": "COUNTRY_BLOCK_ENABLED and a non-empty blocked list",

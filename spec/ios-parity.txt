@@ -55,7 +55,6 @@ TIMELINE_HIDE_LIVETHREADS       nfb:hide_spaces
 TIMELINE_HIDE_BANNER            nfb:hide_timeline_prompts
 TIMELINE_HIDE_BMK_ICON          nfb:hide_bookmark_button
 TIMELINE_SHOW_POLL_RESULTS      nfb:show_poll_results
-TIMELINE_UNSHORT_URL            nfb:block_link_tracking,strip_tracking_params
 MEDIA_HD_UPLOADS                nfb:upload_full_hd_videos
 TIMELINE_HIDE_IMMERSIVE_PLAYER  nfb:disable_immersive_scroll
 TIMELINE_HIDE_FORCE_TRANSLATE   nfb:disable_auto_translate
