@@ -102,7 +102,7 @@ static NSAttributedString *PPIAppend(NSAttributedString *orig, NSString *stats) 
 
 
 static NSString *PPIBare(NSString *s) {
-    NSCharacterSet *marks = [NSCharacterSet characterSetWithCharactersInString:@"⁦⁧⁨⁩‪‫‬‎‏"];
+    NSCharacterSet *marks = [NSCharacterSet characterSetWithCharactersInString:@"⁦⁧⁨⁩‪‫‬‎‏\uFFFC"];
     return [[s componentsSeparatedByCharactersInSet:marks] componentsJoinedByString:@""];
 }
 
@@ -140,5 +140,85 @@ static NSString *PPIBare(NSString *s) {
     NSUserDefaults *d = PikoDefaults();
     BOOL hide = ![d objectForKey:@"misc_hide_recommended_users"] || [d boolForKey:@"misc_hide_recommended_users"];
     return hide ? @[] : %orig;
+}
+%end
+
+// Android's Selectable Text (SelectableTextPatch: the profile's name and bio are selectable): on iOS a long press on
+// the name or the bio copies it. X's own long press (a link in the bio) goes first; ours only when that one fails.
+static NSString *PPIViewText(UIView *v) {
+    for (NSString *k in @[ @"attributedText", @"text" ]) {
+        id t = [v respondsToSelector:NSSelectorFromString(k)] ? PPIValue(v, k) : nil;
+        if ([t isKindOfClass:NSAttributedString.class]) t = [t string];
+        if ([t isKindOfClass:NSString.class] && [t length]) return t;
+    }
+    for (NSString *k in @[ @"textModel", @"textModel.attributedString", @"textModel.text", @"textModel.plainText" ]) {
+        id t = nil;
+        @try { t = [v valueForKeyPath:k]; } @catch (__unused id e) {}
+        if ([t isKindOfClass:NSAttributedString.class]) t = [t string];
+        if ([t isKindOfClass:NSString.class] && [t length]) return t;
+    }
+    return v.accessibilityLabel.length ? v.accessibilityLabel : nil;
+}
+
+static BOOL PPIInside(UIView *v, NSString *cls) {
+    for (UIView *s = v.superview; s; s = s.superview)
+        if ([NSStringFromClass(s.class) isEqualToString:cls]) return YES;
+    return NO;
+}
+
+@interface PPICopyPress : NSObject
+@end
+@implementation PPICopyPress
++ (instancetype)shared { static PPICopyPress *p; if (!p) p = [PPICopyPress new]; return p; }
+- (void)press:(UILongPressGestureRecognizer *)g {
+    if (g.state != UIGestureRecognizerStateBegan) return;
+    NSString *t = [PPIBare(PPIViewText(g.view) ?: @"") stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!t.length) return;
+    UIPasteboard.generalPasteboard.string = t;
+    [[UIImpactFeedbackGenerator new] impactOccurred];
+    PikoToast(PikoXText(@"T1Strings_T1Strings", @"COPIED_TO_CLIPBOARD_LABEL") ?: @"Copied");
+    PikoMenuLog([NSString stringWithFormat:@"selectable text: copied %lu chars from %@", (unsigned long)t.length, NSStringFromClass(g.view.class)]);
+}
+@end
+
+static void PPIMakeCopyable(UIView *v) {
+    static char key;
+    if (objc_getAssociatedObject(v, &key)) return;
+    UILongPressGestureRecognizer *g = [[UILongPressGestureRecognizer alloc] initWithTarget:PPICopyPress.shared action:@selector(press:)];
+    g.cancelsTouchesInView = NO;
+    for (UIGestureRecognizer *o in v.gestureRecognizers)
+        if ([o isKindOfClass:UILongPressGestureRecognizer.class]) [g requireGestureRecognizerToFail:o];
+    v.userInteractionEnabled = YES;
+    [v addGestureRecognizer:g];
+    objc_setAssociatedObject(v, &key, g, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+#ifdef PIKO_DEV
+    PikoMenuLog([NSString stringWithFormat:@"selectable text: %@ in %@ text=%lu", NSStringFromClass(v.class),
+                 NSStringFromClass(v.superview.class), (unsigned long)PPIViewText(v).length]);
+#endif
+}
+
+%hook T1ProfileHeaderView
+- (void)layoutSubviews {
+    %orig;
+    NSMutableArray *stack = [NSMutableArray arrayWithObject:self];
+    while (stack.count) {
+        UIView *v = stack.lastObject;
+        [stack removeLastObject];
+        NSString *c = NSStringFromClass(v.class);
+        if ([c isEqualToString:@"T1AccessibleBadgesLabel"] && PPIInside(v, @"T1ProfileSummaryView")) {
+            PPIMakeCopyable(v);
+            continue;
+        }
+        [stack addObjectsFromArray:v.subviews];
+    }
+}
+%end
+
+// The bio: the info view's own text view (its other rows are buttons: location, link, birthday, joined).
+%hook T1ProfileUserInfoView
+- (void)layoutSubviews {
+    %orig;
+    for (UIView *v in ((UIView *)self).subviews)
+        if ([NSStringFromClass(v.class) isEqualToString:@"TFNAttributedTextView"]) PPIMakeCopyable(v);
 }
 %end
