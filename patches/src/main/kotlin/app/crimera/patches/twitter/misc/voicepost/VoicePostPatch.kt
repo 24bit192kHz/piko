@@ -24,6 +24,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 
@@ -119,6 +120,25 @@ val voicePostPatch =
             val attachMedia = attach ?: throw PatchException("Composer does not attach shared media")
             val currentPost = current ?: throw PatchException("Composer's current post not found")
 
+            // The clip goes in as recorded with X's own camera ("news_camera"), not as shared media: X then keeps its
+            // audio as it is (shared media is re-encoded on the phone to 64 kbps AAC before upload) and copies the
+            // video too when it fits X's limits.
+            val sourceType = attachMedia.source.type
+            var camera: FieldReference? = null
+            mutableClassDefBy(sourceType).methods.firstOrNull { it.name == "<clinit>" }?.implementation?.instructions?.toList()
+                ?.let { clinit ->
+                    val named = clinit.indexOfFirst {
+                        it.opcode == Opcode.CONST_STRING &&
+                            ((it as ReferenceInstruction).reference as? StringReference)?.string == "news_camera"
+                    }
+                    if (named >= 0) {
+                        camera = clinit.drop(named).firstOrNull {
+                            it.opcode == Opcode.SPUT_OBJECT && it.field()?.type == sourceType
+                        }?.field()
+                    }
+                }
+            val source = camera ?: attachMedia.source
+
             val bridge = ImmutableMethod(
                 composer.type,
                 BRIDGE,
@@ -139,7 +159,7 @@ val voicePostPatch =
                     iget-object v0, p0, $helper
                     if-eqz v0, :none
                     move-object v1, p1
-                    sget-object v2, ${attachMedia.source}
+                    sget-object v2, $source
                     const/4 v5, 0x0
                     invoke-virtual/range {v0 .. v5}, ${attachMedia.method}
                     const/4 v0, 0x1

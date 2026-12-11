@@ -1,5 +1,5 @@
 //! Voice notes without their pauses, as clearcut cuts them: Silero VAD v6 at 16 kHz, jumpcutter's
-//! SpeechRegionPlanner (hysteresis 0.5 / 0.35, 75 ms kept around speech, gaps under 180 ms kept), and
+//! SpeechRegionPlanner (hysteresis 0.5 / 0.35, 150 ms kept before speech and 200 ms after (VoiceCut.java), gaps under 180 ms kept), and
 //! the kept parts joined with short crossfades at the note's own sample rate.
 //!
 //! Silero VAD v6 (https://github.com/snakers4/silero-vad, MIT License, Copyright (c) 2020-present Silero
@@ -12,7 +12,8 @@ use std::sync::OnceLock;
 
 pub const THRESHOLD: f32 = 0.5;
 pub const OFFSET_RATIO: f32 = 0.7;
-pub const MARGIN_MS: i32 = 75;
+pub const MARGIN_BEFORE_MS: i32 = 150;
+pub const MARGIN_AFTER_MS: i32 = 200;
 pub const MIN_SILENCE_MS: i32 = 180;
 pub const FPS: i32 = 100;
 pub const CROSSFADE_MS: i32 = 8;
@@ -249,16 +250,15 @@ pub fn plan(probs: &[f32], duration: f64) -> Vec<[f64; 2]> {
         speaking = if speaking { p >= offset } else { p >= onset };
         *m = speaking;
     }
-    let margin = ((MARGIN_MS * FPS) as f32 / 1000.0 + 0.5).floor().max(0.0) as usize;
+    let before = ((MARGIN_BEFORE_MS * FPS) as f32 / 1000.0 + 0.5).floor().max(0.0) as usize;
+    let after = ((MARGIN_AFTER_MS * FPS) as f32 / 1000.0 + 0.5).floor().max(0.0) as usize;
     let mut padded = mask.clone();
-    if margin > 0 {
-        for i in 0..frames {
-            if !mask[i] {
-                continue;
-            }
-            for p in &mut padded[i.saturating_sub(margin)..frames.min(i + margin + 1)] {
-                *p = true;
-            }
+    for i in 0..frames {
+        if !mask[i] {
+            continue;
+        }
+        for p in &mut padded[i.saturating_sub(before)..frames.min(i + after + 1)] {
+            *p = true;
         }
     }
     let min_sil = (((MIN_SILENCE_MS * FPS) as f32 / 1000.0 + 0.5).floor() as usize).max(1);

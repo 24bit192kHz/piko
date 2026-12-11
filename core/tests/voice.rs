@@ -23,11 +23,11 @@ fn cut_matches_the_java_original() {
         .collect();
     assert_eq!(fnv(&floats(&vad.probabilities(&pcm))), 0xfdf523731a7bfb7c, "speech probabilities differ from Java");
     let r = voice::cut(&vad, &pcm, 16000);
-    assert_eq!(r.kept, vec![[0.0, 1.88], [3.22, 4.37]]);
-    assert_eq!(r.segments, vec![[0.0, 1.88, 0.0], [3.22, 4.37, 1.872]]);
-    assert_eq!(r.pcm.len(), 48352);
-    assert_eq!(fnv(&floats(&r.pcm)), 0x42a620a0c0e9fda2, "cut samples differ from Java");
-    assert!((r.before - 4.482875).abs() < 1e-12 && (r.after - 3.022).abs() < 1e-12);
+    assert_eq!(r.kept, vec![[0.0, 2.0], [3.15, 4.482875]]);
+    assert_eq!(r.segments, vec![[0.0, 2.0, 0.0], [3.15, 4.482875, 1.992]]);
+    assert_eq!(r.pcm.len(), 53198);
+    assert_eq!(fnv(&floats(&r.pcm)), 0x46381bb6a3b47b91, "cut samples differ from Java");
+    assert!((r.before - 4.482875).abs() < 1e-12 && (r.after - 3.324875).abs() < 1e-12);
 }
 
 #[test]

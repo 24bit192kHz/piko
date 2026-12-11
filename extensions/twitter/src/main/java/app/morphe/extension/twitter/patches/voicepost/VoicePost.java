@@ -10,36 +10,30 @@ import static app.morphe.extension.shared.StringRef.str;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.TypedArray;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Typeface;
-import android.media.MediaCodec;
-import android.media.MediaCodecInfo;
-import android.media.MediaExtractor;
-import android.media.MediaFormat;
-import android.media.MediaMuxer;
-import android.media.MediaPlayer;
+import android.graphics.drawable.GradientDrawable;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -50,39 +44,52 @@ import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import app.morphe.extension.crimera.PikoUtils;
 import app.morphe.extension.twitter.Utils;
+import app.morphe.extension.twitter.patches.voice.VoiceEngine;
+import app.morphe.extension.twitter.patches.voice.VoiceNotes;
 import app.morphe.extension.twitter.settings.Settings;
 
 /**
- * Voice posts: X for Android can play audio posts but only the iOS app can make them. This records
- * the microphone, turns the recording into a short MP4 that looks like the iOS app's voice posts
- * (your profile picture on a plain card, the length and "Voice") plus the audio, and attaches it to
- * a post as a video, so it is uploaded and posted the normal way.
- * It opens from a microphone button in the composer (the clip goes into the post being written,
- * replies included) or from Piko settings (a new composer opens with the clip).
+ * Voice posts: X for Android can play audio posts but only the iOS app can make them. The microphone button in the
+ * composer starts recording at once, in a bar that takes the place of the composer's buttons (up to 10 minutes). When
+ * done, the recording is cleaned like an X Chat note (pauses cut, background noise removed, a quiet voice raised),
+ * made into a video like the iOS app's voice posts (the profile picture with circles that move with the voice) and
+ * attached to the post as a video, so it is uploaded and posted the normal way. X takes videos up to 2:20 without
+ * Premium: a longer result is attached with a note and a button to X's own trimmer.
  */
 @SuppressWarnings("unused")
 public final class VoicePost {
     private static final String COMPOSER = "com.twitter.composer.ComposerActivity";
     private static final String BRIDGE = "pikoAttachMedia"; // added to the composer by the patch
     private static final String BUTTON_TAG = "piko_voice_post";
-    private static final int MAX_MS = 140_000; // X's video limit without Premium
-    private static final int W = 1280, H = 720; // the iOS app's voice posts are 16:9
-    private static final int FPS = 5;
-    private static final int SAMPLE_MS = 100;
+    private static final String EXTRA_RECORD = "piko_voice_post_record";
+    private static final int RATE = 48_000;
+    private static final int MAX_SECONDS = 10 * 60;
+    /** X's video limit without Premium. */
+    private static final long LIMIT_MS = 140_000;
     private static final long KEEP_MS = 3 * 24 * 60 * 60 * 1000L;
-    private static final int BLUE = Color.rgb(29, 155, 240);
+    private static final int BLUE = Color.rgb(29, 155, 240), RED = Color.rgb(244, 33, 46);
+
+    private static Session current;
 
     private VoicePost() {
     }
 
-    /** Piko settings entry: record, then open a new composer with the clip attached. */
+    /** Piko settings entry: a new composer, recording at once. */
     public static void show(Context context) {
-        show(context, null);
+        try {
+            Intent i = new Intent().setClassName(context.getPackageName(), COMPOSER).putExtra(EXTRA_RECORD, true);
+            if (activity(context) == null) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(i);
+        } catch (Throwable t) {
+            PikoUtils.logger(t);
+            PikoUtils.toast(str("piko_voice_post_error_record"));
+        }
     }
 
     /** Injection point: the composer's footer bar has inflated its buttons. Adds the microphone after GIF. */
@@ -118,8 +125,15 @@ public final class VoicePost {
             button.setLayoutParams(lp instanceof ViewGroup.MarginLayoutParams
                     ? new LinearLayout.LayoutParams((ViewGroup.MarginLayoutParams) lp)
                     : new LinearLayout.LayoutParams(lp.width, lp.height));
-            button.setOnClickListener(v -> show(v.getContext(), footer));
+            button.setOnClickListener(v -> record(footer));
             container.addView(button, container.indexOfChild(after) + 1);
+
+            // Opened from Piko settings: start right away.
+            Activity activity = activity(context);
+            if (activity != null && activity.getIntent() != null && activity.getIntent().getBooleanExtra(EXTRA_RECORD, false)) {
+                activity.getIntent().removeExtra(EXTRA_RECORD);
+                footer.postDelayed(() -> record(footer), 400);
+            }
         } catch (Throwable t) {
             PikoUtils.logger(t);
         }
@@ -164,13 +178,14 @@ public final class VoicePost {
         return activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private static void show(Context context, View footer) {
+    /** The microphone button: recording starts at once (after the permission, the first time). */
+    private static void record(View footer) {
         try {
-            Activity activity = activity(context);
-            if (activity == null) return;
+            Activity activity = activity(footer.getContext());
+            if (activity == null || current != null) return;
             cleanup(activity);
             if (canRecord(activity)) {
-                new Session(activity, footer).open();
+                new Session(activity, footer).begin();
                 return;
             }
             activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 0x7650);
@@ -181,8 +196,8 @@ public final class VoicePost {
             main.postDelayed(new Runnable() {
                 @Override
                 public void run() {
-                    if (activity.isFinishing() || activity.isDestroyed()) return;
-                    if (canRecord(activity)) new Session(activity, footer).open();
+                    if (activity.isFinishing() || activity.isDestroyed() || current != null) return;
+                    if (canRecord(activity)) new Session(activity, footer).begin();
                     else if (SystemClock.elapsedRealtime() < until) main.postDelayed(this, 300);
                 }
             }, 300);
@@ -244,270 +259,461 @@ public final class VoicePost {
         return false;
     }
 
+    private static String format(long ms) {
+        long s = ms / 1000;
+        return String.format(Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    /** The microphone's level, scrolling right to left like X Chat's recorder. */
+    private static final class Meter extends View {
+        private final float[] levels = new float[200];
+        private int count;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final float bar, gap;
+
+        Meter(Context context, int color) {
+            super(context);
+            float d = context.getResources().getDisplayMetrics().density;
+            bar = 3 * d;
+            gap = 2 * d;
+            paint.setColor(color);
+        }
+
+        void push(float level) {
+            levels[count % levels.length] = level;
+            count++;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            int n = Math.min(count, Math.min(levels.length, (int) (getWidth() / (bar + gap))));
+            float mid = getHeight() / 2f, x = getWidth() - bar;
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            for (int i = 0; i < n; i++) {
+                float v = levels[(count - 1 - i) % levels.length];
+                float h = Math.max(bar, v * getHeight());
+                float left = rtl ? getWidth() - x - bar : x;
+                rect.set(left, mid - h / 2, left + bar, mid + h / 2);
+                c.drawRoundRect(rect, bar / 2, bar / 2, paint);
+                x -= bar + gap;
+            }
+        }
+    }
+
     private static final class Session {
         private final Activity activity;
-        private final View footer; // the composer's footer bar when opened from the composer
+        private final View footer; // the composer's footer bar (its buttons)
+        private final ViewGroup parent;
         private final Handler main = new Handler(Looper.getMainLooper());
-        private final File audio;
-        private final File card;
-        private MediaRecorder recorder;
-        private MediaPlayer player;
-        private long startedAt;
-        private long durationMs;
-        private AlertDialog dialog;
-        private TextView timer;
-        private ProgressBar level;
-        private Button record;
-        private Button listen;
-        private Button post;
-        private boolean busy;
+        private final float d;
+        private final int primary, secondary;
+        private LinearLayout bar;
+        private View dot;
+        private TextView timer, status;
+        private Meter meter;
+        private ProgressBar spinner;
+        private ImageButton done;
+
+        private final List<short[]> blocks = new ArrayList<>();
+        private volatile long samples;
+        private volatile float level;
+        private volatile boolean running, cancelled, stoppedAtMax;
+        private Thread recorder;
 
         Session(Activity activity, View footer) {
             this.activity = activity;
             this.footer = footer;
-            File dir = new File(activity.getCacheDir(), "voicepost");
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-            audio = new File(dir, "voice.m4a");
-            card = new File(dir, "card.mp4");
+            this.parent = (ViewGroup) footer.getParent();
+            d = activity.getResources().getDisplayMetrics().density;
+            TypedArray a = activity.obtainStyledAttributes(new int[]{android.R.attr.textColorPrimary, android.R.attr.textColorSecondary});
+            primary = a.getColor(0, Color.GRAY);
+            secondary = a.getColor(1, Color.GRAY);
+            a.recycle();
         }
 
-        void open() {
-            float d = activity.getResources().getDisplayMetrics().density;
-            LinearLayout root = new LinearLayout(activity);
-            root.setOrientation(LinearLayout.VERTICAL);
-            root.setGravity(Gravity.CENTER_HORIZONTAL);
-            int p = (int) (20 * d);
-            root.setPadding(p, p, p, p / 2);
+        private int dp(float v) {
+            return Math.round(v * d);
+        }
+
+        private ImageButton icon(String drawable, int color) {
+            ImageButton b = new ImageButton(activity);
+            b.setImageResource(id(activity, drawable, "drawable"));
+            b.setColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN);
+            b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            b.setPadding(dp(8), dp(8), dp(8), dp(8));
+            TypedValue ripple = new TypedValue();
+            activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true);
+            b.setBackgroundResource(ripple.resourceId);
+            return b;
+        }
+
+        /** The recording bar, in place of the composer's buttons. */
+        private void buildBar() {
+            bar = new LinearLayout(activity);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setPadding(dp(8), 0, dp(12), 0);
+            bar.setMinimumHeight(Math.max(dp(52), footer.getHeight()));
+
+            ImageButton cancel = icon("ic_vector_close", secondary);
+            cancel.setContentDescription(str("piko_voice_post_cancel"));
+            cancel.setOnClickListener(v -> cancel());
+            bar.addView(cancel, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+            dot = new View(activity);
+            GradientDrawable red = new GradientDrawable();
+            red.setShape(GradientDrawable.OVAL);
+            red.setColor(RED);
+            dot.setBackground(red);
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(10), dp(10));
+            dl.setMarginStart(dp(8));
+            dl.setMarginEnd(dp(8));
+            bar.addView(dot, dl);
 
             timer = new TextView(activity);
-            timer.setTextSize(36);
-            timer.setGravity(Gravity.CENTER);
+            timer.setTextColor(primary);
+            timer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            timer.setFontFeatureSettings("tnum");
             timer.setText(format(0));
-            root.addView(timer);
+            bar.addView(timer);
 
-            // Shows that the microphone hears something while recording.
-            level = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-            level.setMax(100);
-            root.addView(level, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            spinner = new ProgressBar(activity, null, android.R.attr.progressBarStyleSmall);
+            spinner.setIndeterminate(true);
+            spinner.setVisibility(View.GONE);
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(dp(20), dp(20));
+            sl.setMarginStart(dp(8));
+            bar.addView(spinner, sl);
 
-            TextView hint = new TextView(activity);
-            hint.setGravity(Gravity.CENTER);
-            hint.setText(str("piko_voice_post_hint"));
-            hint.setPadding(0, p / 2, 0, p / 2);
-            root.addView(hint);
+            status = new TextView(activity);
+            status.setTextColor(secondary);
+            status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            status.setSingleLine(true);
+            status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            status.setVisibility(View.GONE);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            tl.setMarginStart(dp(12));
+            bar.addView(status, tl);
 
-            record = new Button(activity);
-            record.setText(str("piko_voice_post_record"));
-            record.setOnClickListener(v -> {
-                if (recorder == null) start();
-                else stop();
-            });
-            root.addView(record);
+            meter = new Meter(activity, BLUE);
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, dp(28), 1);
+            ml.setMarginStart(dp(14));
+            ml.setMarginEnd(dp(14));
+            bar.addView(meter, ml);
 
-            listen = new Button(activity);
-            listen.setText(str("piko_voice_post_listen"));
-            listen.setEnabled(false);
-            listen.setOnClickListener(v -> {
-                if (player == null) play();
-                else stopPlaying();
-            });
-            root.addView(listen);
+            done = icon("ic_vector_checkmark", Color.WHITE);
+            GradientDrawable blue = new GradientDrawable();
+            blue.setShape(GradientDrawable.OVAL);
+            blue.setColor(BLUE);
+            done.setBackground(blue);
+            done.setContentDescription(str("piko_voice_post_done"));
+            done.setOnClickListener(v -> stop());
+            bar.addView(done, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
-            post = new Button(activity);
-            post.setText(str("piko_voice_post_post"));
-            post.setEnabled(false);
-            post.setOnClickListener(v -> render());
-            root.addView(post);
-
-            dialog = new AlertDialog.Builder(activity)
-                    .setTitle(str("piko_voice_post_title"))
-                    .setView(root)
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .create();
-            dialog.setCanceledOnTouchOutside(false);
-            dialog.setOnDismissListener(di -> {
-                release();
-                stopPlaying();
-                //noinspection ResultOfMethodCallIgnored
-                if (!busy) audio.delete();
-            });
-            dialog.show();
-        }
-
-        private static String format(long ms) {
-            long s = ms / 1000;
-            return String.format(Locale.US, "%d:%02d", s / 60, s % 60);
-        }
-
-        /** A recording stops when the screen turns off, so it stays on while one runs. */
-        private void keepScreenOn(boolean on) {
-            Window window = dialog == null ? null : dialog.getWindow();
-            if (window == null) return;
-            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        }
-
-        private final Runnable tick = new Runnable() {
-            @Override
-            public void run() {
-                if (recorder == null) return;
-                try {
-                    level.setProgress((int) (100 * Math.sqrt(recorder.getMaxAmplitude() / 32767.0)));
-                } catch (Throwable ignored) {
+            bar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
                 }
-                long el = SystemClock.elapsedRealtime() - startedAt;
-                timer.setText(format(el) + " / " + format(MAX_MS));
-                main.postDelayed(this, SAMPLE_MS);
-            }
-        };
 
-        private void start() {
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    // The composer closed: drop everything.
+                    if (bar == v) cancel();
+                }
+            });
+        }
+
+        void begin() {
+            if (parent == null) return;
+            AudioRecord rec;
             try {
-                stopPlaying();
-                //noinspection ResultOfMethodCallIgnored
-                audio.delete();
-                MediaRecorder r = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(activity) : new MediaRecorder();
-                r.setAudioSource(MediaRecorder.AudioSource.MIC);
-                r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-                r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-                r.setAudioSamplingRate(44_100);
-                r.setAudioEncodingBitRate(128_000);
-                r.setAudioChannels(1);
-                r.setMaxDuration(MAX_MS);
-                r.setOutputFile(audio.getAbsolutePath());
-                r.setOnInfoListener((mr, what, extra) -> {
-                    if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) main.post(this::stop);
-                });
-                recorder = r; // released by release() if preparing or starting fails
-                r.prepare();
-                r.start();
-                startedAt = SystemClock.elapsedRealtime();
-                record.setText(str("piko_voice_post_stop"));
-                listen.setEnabled(false);
-                post.setEnabled(false);
-                keepScreenOn(true);
-                main.post(tick);
+                int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                rec = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT, Math.max(min * 2, RATE / 2 * 2));
+                if (rec.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("AudioRecord not initialized");
+                rec.startRecording();
+                if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                    rec.release();
+                    throw new IllegalStateException("microphone busy");
+                }
             } catch (Throwable t) {
                 PikoUtils.logger(t);
                 PikoUtils.toast(str("piko_voice_post_error_record"));
-                release();
+                return;
             }
+            current = this;
+            buildBar();
+            int index = parent.indexOfChild(footer);
+            footer.setVisibility(View.GONE);
+            parent.addView(bar, index, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            keepScreenOn(true);
+            running = true;
+            recorder = new Thread(() -> capture(rec), "piko-voice-post-mic");
+            recorder.start();
+            main.post(tick);
+            PikoUtils.logger("voice post: recording at " + rec.getSampleRate() + " Hz");
         }
 
-        private void stop() {
-            if (recorder == null) return;
-            durationMs = SystemClock.elapsedRealtime() - startedAt;
-            boolean ok = true;
+        /** Reads the microphone in 50 ms pieces into one-second blocks, up to {@link #MAX_SECONDS}. */
+        private void capture(AudioRecord rec) {
+            short[] buf = new short[RATE / 20];
+            short[] block = null;
+            int inBlock = 0;
             try {
-                recorder.stop();
+                while (running) {
+                    int n = rec.read(buf, 0, buf.length);
+                    if (n < 0) throw new IllegalStateException("AudioRecord.read " + n);
+                    int peak = 0;
+                    for (int i = 0; i < n; i++) peak = Math.max(peak, Math.abs((int) buf[i]));
+                    double db = 20 * Math.log10(peak / 32768.0 + 1e-9);
+                    level = (float) Math.max(0, Math.min(1, (db + 50) / 44));
+                    int i = 0;
+                    while (i < n) {
+                        if (block == null || inBlock == block.length) {
+                            block = new short[RATE];
+                            inBlock = 0;
+                            synchronized (blocks) {
+                                blocks.add(block);
+                            }
+                        }
+                        int c = Math.min(n - i, block.length - inBlock);
+                        System.arraycopy(buf, i, block, inBlock, c);
+                        inBlock += c;
+                        i += c;
+                    }
+                    samples += n;
+                    if (samples >= (long) MAX_SECONDS * RATE) {
+                        stoppedAtMax = true;
+                        main.post(this::stop);
+                        break;
+                    }
+                }
             } catch (Throwable t) {
-                ok = false; // stop() right after start() throws: nothing was recorded
-            }
-            release();
-            ok = ok && durationMs >= 1000 && audio.length() > 0;
-            record.setText(str("piko_voice_post_record_again"));
-            timer.setText(format(durationMs));
-            listen.setEnabled(ok);
-            post.setEnabled(ok);
-        }
-
-        private void release() {
-            main.removeCallbacks(tick);
-            try {
-                if (recorder != null) recorder.release();
-            } catch (Throwable ignored) {
-            }
-            recorder = null;
-            if (level != null) level.setProgress(0);
-            keepScreenOn(false);
-        }
-
-        private final Runnable playTick = new Runnable() {
-            @Override
-            public void run() {
-                if (player == null) return;
+                PikoUtils.logger(t);
+                main.post(this::stop);
+            } finally {
                 try {
-                    timer.setText(format(player.getCurrentPosition()) + " / " + format(durationMs));
+                    rec.stop();
                 } catch (Throwable ignored) {
                 }
-                main.postDelayed(this, 200);
+                rec.release();
+            }
+        }
+
+        private final Runnable tick = new Runnable() {
+            private int n;
+
+            @Override
+            public void run() {
+                if (!running) return;
+                timer.setText(format(samples * 1000 / RATE));
+                meter.push(level);
+                dot.setAlpha((n++ / 10) % 2 == 0 ? 1f : 0.25f);
+                main.postDelayed(this, 50);
             }
         };
 
-        private void play() {
+        private void keepScreenOn(boolean on) {
             try {
-                MediaPlayer p = new MediaPlayer();
-                player = p;
-                p.setDataSource(audio.getAbsolutePath());
-                p.setOnCompletionListener(mp -> stopPlaying());
-                p.prepare();
-                p.start();
-                listen.setText(str("piko_voice_post_stop"));
-                main.post(playTick);
-            } catch (Throwable t) {
-                PikoUtils.logger(t);
-                stopPlaying();
-            }
-        }
-
-        private void stopPlaying() {
-            main.removeCallbacks(playTick);
-            if (player == null) return;
-            try {
-                player.release();
+                if (on) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             } catch (Throwable ignored) {
             }
-            player = null;
-            listen.setText(str("piko_voice_post_listen"));
-            if (!busy) timer.setText(format(durationMs));
         }
 
-        private void render() {
-            if (busy) return;
-            stopPlaying();
-            busy = true;
-            record.setEnabled(false);
-            listen.setEnabled(false);
-            post.setEnabled(false);
-            timer.setText(str("piko_voice_post_preparing"));
-            new Thread(() -> {
-                File out = new File(clipDir(activity), "voice-post-" + System.currentTimeMillis() + ".mp4");
+        private void cancel() {
+            if (cancelled) return;
+            cancelled = true;
+            running = false;
+            close();
+        }
+
+        /** The bar goes, the composer's buttons come back. */
+        private void close() {
+            main.removeCallbacks(tick);
+            keepScreenOn(false);
+            if (current == this) current = null;
+            View b = bar;
+            bar = null;
+            if (b != null && b.getParent() == parent) parent.removeView(b);
+            footer.setVisibility(View.VISIBLE);
+        }
+
+        private void stop() {
+            if (!running || cancelled) return;
+            running = false;
+            main.removeCallbacks(tick);
+            long ms = samples * 1000 / RATE;
+            if (ms < 1000) {
+                PikoUtils.toast(str("piko_voice_post_too_short"));
+                cancel();
+                return;
+            }
+            if (stoppedAtMax) PikoUtils.toast(str("piko_voice_post_max"));
+            dot.setVisibility(View.GONE);
+            meter.setVisibility(View.GONE);
+            done.setVisibility(View.GONE);
+            spinner.setVisibility(View.VISIBLE);
+            status.setVisibility(View.VISIBLE);
+            status.setText(str("piko_voice_post_cleaning"));
+            timer.setText(format(ms));
+            new Thread(this::make, "piko-voice-post").start();
+        }
+
+        private void say(String text) {
+            main.post(() -> {
+                if (status != null && !cancelled) status.setText(text);
+            });
+        }
+
+        /** Clean-up, audio, video, then into the post. */
+        private VoiceEngine.Result result;
+        private Bitmap avatar;
+        private Uri attached;
+
+        /** The audio as posted made into the clip (audio, then the video), in the app's cache. */
+        private File clip(short[] pcm) throws Exception {
+            File dir = clipDir(activity);
+            long stamp = System.currentTimeMillis();
+            File audio = new File(dir, "voice-" + stamp + ".m4a"), video = new File(dir, "card-" + stamp + ".mp4");
+            File out = new File(dir, "voice-post-" + stamp + ".mp4");
+            try {
+                VoiceNotes.encodePost(pcm, RATE, audio);
+                if (cancelled) return null;
+                String making = str("piko_voice_post_video");
+                say(making);
+                long us = pcm.length * 1_000_000L / RATE;
+                VoiceCard.render(avatar, pcm, RATE, us, video, f -> say(making + " " + Math.round(f * 100) + "%"));
+                if (cancelled) return null;
+                VoiceCard.mux(video, audio, out);
+                PikoUtils.logger("voice post: " + out.getName() + ", " + out.length() + " bytes, " + us / 1000 + " ms; "
+                        + VoiceCard.describe(out));
+                return out;
+            } catch (Throwable t) {
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
+                throw t;
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                audio.delete();
+                //noinspection ResultOfMethodCallIgnored
+                video.delete();
+            }
+        }
+
+        /** Clean-up, audio, video, then into the post. */
+        private void make() {
+            try {
                 try {
-                    long audioUs = audioDurationUs(audio);
-                    long us = audioUs > 0 ? audioUs : durationMs * 1000L;
-                    encodeCard(card(avatar(activity), us / 1000), us, card);
-                    mux(card, audio, out);
+                    if (recorder != null) recorder.join(3000);
+                } catch (InterruptedException ignored) {
+                }
+                short[] pcm;
+                synchronized (blocks) {
+                    long total = samples;
+                    pcm = new short[(int) total];
+                    int o = 0;
+                    for (short[] b : blocks) {
+                        int c = (int) Math.min(b.length, total - o);
+                        if (c <= 0) break;
+                        System.arraycopy(b, 0, pcm, o, c);
+                        o += c;
+                    }
+                    blocks.clear();
+                }
+                if (cancelled) return;
+                VoiceEngine.Result r = VoiceNotes.cleanPost(pcm, RATE);
+                //noinspection UnusedAssignment
+                pcm = null;
+                if (cancelled) return;
+                avatar = avatar(activity);
+                File out = clip(r.pcm);
+                if (out == null) return;
+                boolean premium = premium(activity);
+                long beforeMs = Math.round(r.before * 1000), afterMs = r.pcm.length * 1000L / RATE;
+                boolean tooLong = afterMs > LIMIT_MS && !premium;
+                result = tooLong ? r : null;   // kept for "first 2:20"
+                Uri uri = Uri.fromFile(out);
+                main.post(() -> {
+                    if (cancelled) return;
+                    close();
+                    if (!(attach(footer, uri) || deliver(uri))) {
+                        PikoUtils.toast(str("piko_voice_post_error_attach"));
+                        return;
+                    }
+                    attached = uri;
+                    if (tooLong) tooLong(afterMs);
+                    else if (r.cut) PikoUtils.toast(String.format(str("piko_voice_post_ready"), VoiceCard.length(beforeMs), VoiceCard.length(afterMs)));
+                });
+            } catch (Throwable t) {
+                PikoUtils.logger(t);
+                main.post(() -> {
+                    if (cancelled) return;
+                    PikoUtils.toast(str("piko_voice_post_error_prepare"));
+                    close();
+                });
+            }
+        }
+
+        /**
+         * The first 2:20 of the result, ending at the last pause before 2:20 (else at 2:20, faded out), made into a new
+         * clip from the audio as cleaned: unlike X's trimmer, nothing is re-encoded by X (its trimmer re-encodes the
+         * sound at 64 kbps).
+         */
+        static short[] first(VoiceEngine.Result r, long limitMs) {
+            int max = (int) ((limitMs - 100) * RATE / 1000), end = max;
+            for (double[] seg : r.segments) {
+                int at = (int) Math.round(seg[2] * RATE);
+                // a join between two kept parts: the end of the earlier one, a pause in the speech
+                if (at > 0 && at <= max && at >= max - 30 * RATE) end = at;
+            }
+            short[] out = java.util.Arrays.copyOf(r.pcm, Math.min(end, r.pcm.length));
+            int fade = Math.min(out.length, RATE * 30 / 1000);
+            for (int i = 0; i < fade; i++) {
+                int k = out.length - fade + i;
+                out[k] = (short) Math.round(out[k] * (1f - (i + 1f) / fade));
+            }
+            return out;
+        }
+
+        /** Replaces the attached clip with its first 2:20. */
+        private void keepFirst(View note, TextView text) {
+            VoiceEngine.Result r = result;
+            if (r == null) return;
+            result = null;
+            text.setText(str("piko_voice_post_video"));
+            new Thread(() -> {
+                try {
+                    short[] pcm = first(r, LIMIT_MS);
+                    File out = clip(pcm);
+                    if (out == null) return;
                     Uri uri = Uri.fromFile(out);
                     main.post(() -> {
-                        dialog.dismiss();
-                        if (!deliver(uri)) PikoUtils.toast(str("piko_voice_post_error_attach"));
+                        parent.removeView(note);
+                        View remove = activity.findViewById(id(activity, "dismiss", "id"));
+                        if (remove != null && remove.isShown()) remove.performClick();
+                        main.postDelayed(() -> {
+                            if (attach(footer, uri)) {
+                                attached = uri;
+                                PikoUtils.toast(String.format(str("piko_voice_post_kept"), VoiceCard.length(pcm.length * 1000L / RATE)));
+                            } else {
+                                PikoUtils.toast(str("piko_voice_post_error_attach"));
+                            }
+                        }, 300);
                     });
                 } catch (Throwable t) {
                     PikoUtils.logger(t);
-                    //noinspection ResultOfMethodCallIgnored
-                    out.delete();
                     main.post(() -> {
                         PikoUtils.toast(str("piko_voice_post_error_prepare"));
-                        busy = false;
-                        record.setEnabled(true);
-                        listen.setEnabled(true);
-                        post.setEnabled(true);
-                        timer.setText(format(durationMs));
+                        parent.removeView(note);
                     });
-                    return;
-                } finally {
-                    //noinspection ResultOfMethodCallIgnored
-                    card.delete();
                 }
-                //noinspection ResultOfMethodCallIgnored
-                audio.delete();
-            }, "piko-voice-post").start();
+            }, "piko-voice-post-trim").start();
         }
 
-        /** Into the open composer when there is one, otherwise a new composer through X's share target. */
+        /** A new composer through X's share target, when the clip can't go into this one. */
         private boolean deliver(Uri uri) {
-            if (footer != null && attach(footer, uri)) return true;
             try {
                 activity.startActivity(new Intent(Intent.ACTION_SEND)
                         .setClassName(activity.getPackageName(), COMPOSER)
@@ -519,30 +725,114 @@ public final class VoicePost {
                 return false;
             }
         }
+
+        /** Over 2:20 without Premium: a note above the composer's buttons, with X's trimmer one tap away. */
+        private void tooLong(long ms) {
+            // the text with a close button, and under it the two ways to fit: the first 2:20 (no re-encoding) or X's trimmer
+            LinearLayout note = new LinearLayout(activity);
+            note.setOrientation(LinearLayout.VERTICAL);
+            note.setPadding(dp(16), dp(8), dp(8), dp(4));
+            LinearLayout top = new LinearLayout(activity);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            TextView text = new TextView(activity);
+            text.setTextColor(primary);
+            text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            text.setText(String.format(str("piko_voice_post_too_long"), VoiceCard.length(Math.max(ms, LIMIT_MS + 1000))));
+            top.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            ImageButton close = icon("ic_vector_close", secondary);
+            close.setContentDescription(str("piko_voice_post_cancel"));
+            close.setOnClickListener(v -> parent.removeView(note));
+            top.addView(close, new LinearLayout.LayoutParams(dp(36), dp(36)));
+            note.addView(top);
+
+            LinearLayout actions = new LinearLayout(activity);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            TextView keep = action(str("piko_voice_post_keep_first"));
+            TextView trim = action(str("piko_voice_post_trim"));
+            keep.setOnClickListener(v -> {
+                if (result == null) return;
+                actions.setVisibility(View.GONE);
+                status = text;
+                keepFirst(note, text);
+            });
+            trim.setOnClickListener(v -> {
+                View edit = activity.findViewById(id(activity, "composer_edit_media_button", "id"));
+                if (edit != null && edit.isShown()) {
+                    edit.performClick();
+                    parent.removeView(note);
+                }
+            });
+            if (result != null) actions.addView(keep);
+            actions.addView(trim);
+            note.addView(actions, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            parent.addView(note, parent.indexOfChild(footer),
+                    new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        private TextView action(String label) {
+            TextView t = new TextView(activity);
+            t.setText(label);
+            t.setTextColor(BLUE);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            t.setPadding(dp(14), dp(10), dp(14), dp(10));
+            TypedValue ripple = new TypedValue();
+            activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+            t.setBackgroundResource(ripple.resourceId);
+            return t;
+        }
     }
 
-    // ---- rendering -----------------------------------------------------------------------------
+    // region account
+
+    /** The signed-in account's row in the app's own database. */
+    private static android.database.Cursor me(Context context, android.database.sqlite.SQLiteDatabase[] db, String columns) {
+        String id = com.twitter.util.user.UserIdentifier.getCurrent().getStringId();
+        File file = null;
+        File[] files = context.getDatabasePath("x").getParentFile().listFiles();
+        if (files != null) {
+            for (File f : files) if (f.getName().matches(id + "-\\d+\\.db")) file = f;
+        }
+        if (file == null) return null;
+        db[0] = android.database.sqlite.SQLiteDatabase.openDatabase(file.getAbsolutePath(), null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
+        android.database.Cursor c = db[0].rawQuery("SELECT " + columns + " FROM users WHERE user_id = ?", new String[]{id});
+        if (c.moveToFirst()) return c;
+        c.close();
+        return null;
+    }
+
+    /** Premium (blue check) accounts can post videos longer than 2:20. */
+    private static boolean premium(Context context) {
+        android.database.sqlite.SQLiteDatabase[] db = new android.database.sqlite.SQLiteDatabase[1];
+        try (android.database.Cursor c = me(context, db, "is_blue_verified")) {
+            return c != null && c.getInt(0) == 1;
+        } catch (Throwable t) {
+            PikoUtils.logger(t);
+            return false;
+        } finally {
+            if (db[0] != null) db[0].close();
+        }
+    }
 
     /**
      * The signed-in account's profile picture: its address is in the app's own database, the picture
      * comes from X's image server. Null when there is none (the card then shows a microphone).
      */
     private static Bitmap avatar(Context context) {
+        android.database.sqlite.SQLiteDatabase[] db = new android.database.sqlite.SQLiteDatabase[1];
+        String url = null;
+        try (android.database.Cursor c = me(context, db, "image_url")) {
+            if (c != null) url = c.getString(0);
+        } catch (Throwable t) {
+            PikoUtils.logger(t);
+        } finally {
+            if (db[0] != null) db[0].close();
+        }
+        if (url == null || !url.startsWith("https://")) return null;
         try {
-            String id = com.twitter.util.user.UserIdentifier.getCurrent().getStringId();
-            File db = null;
-            File[] files = context.getDatabasePath("x").getParentFile().listFiles();
-            if (files != null) {
-                for (File f : files) if (f.getName().matches(id + "-\\d+\\.db")) db = f;
-            }
-            if (db == null) return null;
-            String url = null;
-            try (android.database.sqlite.SQLiteDatabase sql = android.database.sqlite.SQLiteDatabase.openDatabase(
-                    db.getAbsolutePath(), null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
-                 android.database.Cursor c = sql.rawQuery("SELECT image_url FROM users WHERE user_id = ?", new String[]{id})) {
-                if (c.moveToFirst()) url = c.getString(0);
-            }
-            if (url == null || !url.startsWith("https://")) return null;
             url = url.replaceFirst("_(normal|bigger|mini|x96|200x200|reasonably_small)(\\.[A-Za-z]+)$", "_400x400$2");
             java.net.HttpURLConnection http = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
             http.setConnectTimeout(4000);
@@ -558,269 +848,5 @@ public final class VoicePost {
         }
     }
 
-    /** The card's colour: the picture's main hue, toned so white text reads on it. */
-    static int background(Bitmap avatar) {
-        Bitmap small = Bitmap.createScaledBitmap(avatar, 32, 32, true);
-        float[] weight = new float[24], hue = new float[24], sat = new float[24], val = new float[24];
-        float[] hsv = new float[3];
-        for (int y = 0; y < 32; y++) {
-            for (int x = 0; x < 32; x++) {
-                int c = small.getPixel(x, y);
-                if (Color.alpha(c) < 128) continue;
-                Color.colorToHSV(c, hsv);
-                if (hsv[1] < 0.15f || hsv[2] < 0.2f) continue;
-                int bin = Math.min(23, (int) (hsv[0] / 15f));
-                float w = hsv[1] * hsv[2];
-                weight[bin] += w;
-                hue[bin] += hsv[0] * w;
-                sat[bin] += hsv[1] * w;
-                val[bin] += hsv[2] * w;
-            }
-        }
-        int best = 0;
-        for (int i = 1; i < 24; i++) if (weight[i] > weight[best]) best = i;
-        if (weight[best] < 4f) return Color.rgb(83, 100, 113); // a grey picture
-        float w = weight[best];
-        return Color.HSVToColor(new float[]{hue[best] / w, Math.max(0.35f, Math.min(0.55f, sat[best] / w)),
-                Math.max(0.65f, Math.min(0.82f, val[best] / w))});
-    }
-
-    /** The video frame, laid out like the iOS app's: picture in the middle, length and speaker left, "Voice" right. */
-    static Bitmap card(Bitmap avatar, long durationMs) {
-        Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(bmp);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        float cx = W / 2f, cy = H / 2f, r = H / 4f;
-        if (avatar != null) {
-            c.drawColor(background(avatar));
-            android.graphics.BitmapShader shader = new android.graphics.BitmapShader(avatar,
-                    android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
-            android.graphics.Matrix m = new android.graphics.Matrix();
-            float scale = 2 * r / Math.min(avatar.getWidth(), avatar.getHeight());
-            m.setScale(scale, scale);
-            m.postTranslate(cx - avatar.getWidth() * scale / 2, cy - avatar.getHeight() * scale / 2);
-            shader.setLocalMatrix(m);
-            p.setShader(shader);
-            c.drawCircle(cx, cy, r, p);
-            p.setShader(null);
-        } else {
-            c.drawColor(BLUE);
-            p.setColor(Color.argb(60, 255, 255, 255));
-            c.drawCircle(cx, cy, r, p);
-            p.setColor(Color.WHITE);
-            c.drawRoundRect(new RectF(cx - 34, cy - 100, cx + 34, cy + 20), 34, 34, p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(12);
-            c.drawArc(new RectF(cx - 60, cy - 70, cx + 60, cy + 56), 0, 180, false, p);
-            c.drawLine(cx, cy + 56, cx, cy + 92, p);
-            c.drawLine(cx - 34, cy + 92, cx + 34, cy + 92, p);
-            p.setStyle(Paint.Style.FILL);
-        }
-
-        // Length and a speaker, bottom left
-        p.setColor(Color.argb(150, 255, 255, 255));
-        p.setTextSize(38);
-        long s = Math.round(durationMs / 1000.0);
-        String length = String.format(Locale.US, "%d:%02d", s / 60, s % 60);
-        float base = H - 50;
-        c.drawText(length, 40, base, p);
-        float x = 40 + p.measureText(length) + 26, y = base - 13;
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(3);
-        p.setStrokeJoin(Paint.Join.ROUND);
-        android.graphics.Path speaker = new android.graphics.Path();
-        speaker.moveTo(x, y - 7);
-        speaker.lineTo(x + 9, y - 7);
-        speaker.lineTo(x + 20, y - 17);
-        speaker.lineTo(x + 20, y + 17);
-        speaker.lineTo(x + 9, y + 7);
-        speaker.lineTo(x, y + 7);
-        speaker.close();
-        c.drawPath(speaker, p);
-        c.drawArc(new RectF(x + 12, y - 10, x + 32, y + 10), -50, 100, false, p);
-        c.drawArc(new RectF(x + 6, y - 18, x + 42, y + 18), -50, 100, false, p);
-        p.setStyle(Paint.Style.FILL);
-
-        // "Voice", bottom right
-        p.setTypeface(Typeface.DEFAULT_BOLD);
-        p.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("Voice", W - 40, base, p);
-        return bmp;
-    }
-
-    private static long audioDurationUs(File audio) {
-        MediaExtractor ex = new MediaExtractor();
-        try {
-            ex.setDataSource(audio.getAbsolutePath());
-            for (int i = 0; i < ex.getTrackCount(); i++) {
-                MediaFormat f = ex.getTrackFormat(i);
-                if (f.containsKey(MediaFormat.KEY_DURATION)) return f.getLong(MediaFormat.KEY_DURATION);
-            }
-        } catch (Throwable ignored) {
-        } finally {
-            ex.release();
-        }
-        return 0;
-    }
-
-    /** Encodes the still card as H.264 for durationUs at a low frame rate (identical frames are tiny). */
-    static void encodeCard(Bitmap bmp, long durationUs, File out) throws Exception {
-        byte[] y = new byte[W * H];
-        byte[] u = new byte[W * H / 4];
-        byte[] v = new byte[W * H / 4];
-        int[] px = new int[W * H];
-        bmp.getPixels(px, 0, W, 0, 0, W, H);
-        bmp.recycle();
-        for (int j = 0; j < H; j++) {
-            for (int i = 0; i < W; i++) {
-                int c = px[j * W + i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-                y[j * W + i] = (byte) clamp(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16);
-                if ((j & 1) == 0 && (i & 1) == 0) {
-                    int k = (j / 2) * (W / 2) + i / 2;
-                    u[k] = (byte) clamp(((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128);
-                    v[k] = (byte) clamp(((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
-                }
-            }
-        }
-
-        MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, W, H);
-        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-        format.setInteger(MediaFormat.KEY_BIT_RATE, 400_000);
-        format.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
-        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
-        MediaCodec codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
-        MediaMuxer muxer = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-        try {
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            codec.start();
-            long frameUs = 1_000_000L / FPS;
-            int frames = (int) Math.max(1, (durationUs + frameUs - 1) / frameUs);
-            int sent = 0, track = -1;
-            boolean inputDone = false;
-            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            while (true) {
-                if (!inputDone) {
-                    int in = codec.dequeueInputBuffer(10_000);
-                    if (in >= 0) {
-                        long pts = sent * frameUs;
-                        if (sent >= frames) {
-                            codec.queueInputBuffer(in, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                            inputDone = true;
-                        } else {
-                            android.media.Image img = codec.getInputImage(in);
-                            if (img == null) throw new IllegalStateException("encoder has no image input");
-                            fill(img, y, u, v);
-                            codec.queueInputBuffer(in, 0, W * H * 3 / 2, pts, 0);
-                            sent++;
-                        }
-                    }
-                }
-                int o = codec.dequeueOutputBuffer(info, 10_000);
-                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    track = muxer.addTrack(codec.getOutputFormat());
-                    muxer.start();
-                } else if (o >= 0) {
-                    ByteBuffer buf = codec.getOutputBuffer(o);
-                    if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) info.size = 0;
-                    if (info.size > 0 && buf != null && track >= 0) muxer.writeSampleData(track, buf, info);
-                    codec.releaseOutputBuffer(o, false);
-                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
-                }
-            }
-            muxer.stop();
-        } finally {
-            try {
-                codec.stop();
-            } catch (Throwable ignored) {
-            }
-            codec.release();
-            try {
-                muxer.release();
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    private static int clamp(int x) {
-        return x < 0 ? 0 : Math.min(255, x);
-    }
-
-    private static void fill(android.media.Image img, byte[] y, byte[] u, byte[] v) {
-        android.media.Image.Plane[] planes = img.getPlanes();
-        byte[][] src = {y, u, v};
-        for (int p = 0; p < 3; p++) {
-            int w = p == 0 ? W : W / 2, h = p == 0 ? H : H / 2;
-            ByteBuffer buf = planes[p].getBuffer();
-            int row = planes[p].getRowStride(), pix = planes[p].getPixelStride();
-            for (int j = 0; j < h; j++) {
-                int base = j * row;
-                if (pix == 1) {
-                    buf.position(base);
-                    buf.put(src[p], j * w, w);
-                } else {
-                    for (int i = 0; i < w; i++) buf.put(base + i * pix, src[p][j * w + i]);
-                }
-            }
-        }
-    }
-
-    /** Muxes the card video and the recorded AAC audio into one MP4, interleaved by time. */
-    static void mux(File video, File audio, File out) throws Exception {
-        MediaExtractor ve = new MediaExtractor(), ae = new MediaExtractor();
-        MediaMuxer muxer = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
-        try {
-            ve.setDataSource(video.getAbsolutePath());
-            ae.setDataSource(audio.getAbsolutePath());
-            int vt = track(ve, "video/"), at = track(ae, "audio/");
-            ve.selectTrack(vt);
-            ae.selectTrack(at);
-            int mv = muxer.addTrack(ve.getTrackFormat(vt));
-            int ma = muxer.addTrack(ae.getTrackFormat(at));
-            muxer.start();
-            ByteBuffer buf = ByteBuffer.allocate(1 << 20);
-            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            boolean vDone = false, aDone = false;
-            while (!vDone || !aDone) {
-                long vts = vDone ? Long.MAX_VALUE : ve.getSampleTime();
-                long ats = aDone ? Long.MAX_VALUE : ae.getSampleTime();
-                if (vts < 0) {
-                    vDone = true;
-                    continue;
-                }
-                if (ats < 0) {
-                    aDone = true;
-                    continue;
-                }
-                boolean useVideo = vts <= ats;
-                MediaExtractor ex = useVideo ? ve : ae;
-                info.offset = 0;
-                info.size = ex.readSampleData(buf, 0);
-                if (info.size < 0) {
-                    if (useVideo) vDone = true;
-                    else aDone = true;
-                    continue;
-                }
-                info.presentationTimeUs = ex.getSampleTime();
-                info.flags = (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
-                muxer.writeSampleData(useVideo ? mv : ma, buf, info);
-                ex.advance();
-            }
-            muxer.stop();
-        } finally {
-            ve.release();
-            ae.release();
-            try {
-                muxer.release();
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    private static int track(MediaExtractor ex, String prefix) {
-        for (int i = 0; i < ex.getTrackCount(); i++) {
-            String mime = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
-            if (mime != null && mime.startsWith(prefix)) return i;
-        }
-        throw new IllegalStateException("no " + prefix + " track");
-    }
+    // endregion
 }

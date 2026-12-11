@@ -78,6 +78,35 @@ val voiceNotePausesPatch =
             val all = mutableListOf<ClassDef>()
             classDefForEach { all += it }
 
+            // 0. X Chat's microphone: the recorder's `new AudioRecord(MIC, 22050, mono, PCM 16, size)` makes Piko's
+            // subclass instead, which reads the microphone at 48 kHz, keeps that copy for the clean-up and hands X
+            // its 22050 Hz (VoiceCapture).
+            val audioRecord = "Landroid/media/AudioRecord;"
+            val capture = "$PATCHES_DESCRIPTOR/voice/VoiceCapture;"
+            val recorders = all.filter { it.type.startsWith("Lcom/x/dms/voicenote/") }.flatMap { c ->
+                c.methods.filter { m ->
+                    m.implementation?.instructions?.any { i ->
+                        i.opcode == Opcode.NEW_INSTANCE && i.getReference<com.android.tools.smali.dexlib2.iface.reference.TypeReference>()?.type == audioRecord
+                    } == true
+                }.map { c.type to it.name }
+            }
+            if (recorders.size != 1) throw PatchException("X Chat's voice note recorder not found (${recorders.size})")
+            val record = mutableClassDefBy(recorders[0].first).methods.single { it.name == recorders[0].second && it.implementation?.instructions?.any { i -> i.opcode == Opcode.NEW_INSTANCE && i.getReference<com.android.tools.smali.dexlib2.iface.reference.TypeReference>()?.type == audioRecord } == true }
+            record.instructions.withIndex().toList().forEach { (index, ins) ->
+                when {
+                    ins.opcode == Opcode.NEW_INSTANCE &&
+                        ins.getReference<com.android.tools.smali.dexlib2.iface.reference.TypeReference>()?.type == audioRecord ->
+                        record.replaceInstruction(index, "new-instance v${(ins as OneRegisterInstruction).registerA}, $capture")
+                    (ins.opcode == Opcode.INVOKE_DIRECT || ins.opcode == Opcode.INVOKE_DIRECT_RANGE) &&
+                        ins.getReference<MethodReference>()?.let { it.definingClass == audioRecord && it.name == "<init>" && it.parameterTypes.joinToString("") == "IIIII" } == true -> {
+                        // the receiver and five ints are six registers: always the /range form
+                        val r = ins as? RegisterRangeInstruction ?: throw PatchException("AudioRecord constructor call not in range form")
+                        val call = "invoke-direct/range {v${r.startRegister} .. v${r.startRegister + r.registerCount - 1}}"
+                        record.replaceInstruction(index, "$call, $capture-><init>(IIIII)V")
+                    }
+                }
+            }
+
             // 1. Sent: X Chat's voice note encoder hands over (file uri, duration, file size) when recording stops.
             val encoder = all.firstOrNull { c -> c.methods.any { "Could not signal EOS after 100 retries" in it.strings() } }
                 ?: throw PatchException("Voice note encoder not found")

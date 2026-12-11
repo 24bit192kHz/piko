@@ -186,22 +186,51 @@ public final class VoiceNotes {
         final List<double[]> ranges;
         final double before, after;
 
-        Kept(VoiceCut.Result r) {
-            ranges = r.kept;
-            before = r.before;
-            after = r.after;
+        Kept(List<double[]> ranges, double before, double after) {
+            this.ranges = ranges;
+            this.before = before;
+            this.after = after;
         }
     }
 
     private static final Map<String, Kept> JUST_CUT = new ConcurrentHashMap<>();
-    // Longer notes are sent as recorded (the cut runs while X waits for the recording to finish).
-    private static final long MAX_SENT_MS = 5 * 60_000, MAX_DECODE_MS = 4_000, MAX_TOTAL_MS = 8_000;
-    // Time kept for encoding: past it the noise removal is dropped first, then the cut.
-    private static final long ENCODE_RESERVE_MS = 1_500;
+    // Longer notes are sent as recorded (the clean-up runs while X waits for the recording to finish).
+    private static final long MAX_SENT_MS = 5 * 60_000, MAX_DECODE_MS = 4_000, MAX_TOTAL_MS = 20_000;
+    // Time kept for encoding: past it the noise removal is dropped, and only the pauses are cut.
+    private static final long ENCODE_RESERVE_MS = 2_000;
+    /** The note sent: 48 kHz AAC-LC at 128 kbps (X's own recorder: 22050 Hz at 32 kbps). */
+    static final int SENT_BITRATE = 128_000, SENT_BITRATE_LOW_RATE = 64_000;
 
-    /** X's recorder finished the file: cut the pauses out of it in place and describe the cut file. */
+    static final VoiceEngine.Denoiser DENOISER = DfNative::denoise;
+
+    private static VoiceEngine.Options options(long budgetMs) {
+        VoiceEngine.Options o = new VoiceEngine.Options();
+        o.cut = bool(Settings.VOICE_NOTE_CUT_SENT);
+        o.denoise = bool(Settings.VOICE_NOTE_DENOISE);
+        o.budgetMs = budgetMs;
+        return o;
+    }
+
+    /** A voice post's audio: 48 kHz AAC-LC (X re-encodes uploaded video, so it gets the best copy to start from). */
+    static final int POST_BITRATE = 192_000;
+
+    /** A voice post's recording, cleaned the same way as an X Chat note sent (settings alike, no time limit). */
+    public static VoiceEngine.Result cleanPost(short[] pcm, int rate) throws Exception {
+        VoiceEngine.Result r = VoiceEngine.process(pcm, rate, options(0), vad(), DENOISER);
+        PikoUtils.logger("voice post: " + r.describe());
+        return r;
+    }
+
+    public static void encodePost(short[] pcm, int rate, File out) throws IOException {
+        VoiceAudio.encodeAac(pcm, rate, POST_BITRATE, out);
+    }
+
+    /**
+     * X's recorder finished the file: the note is cleaned (pauses, noise, level) from the 48 kHz copy of the
+     * microphone when there is one (else from X's file), written over X's file, and described anew.
+     */
     public static Object onRecorded(Object recorded) {
-        if (recorded == null || !bool(Settings.VOICE_NOTE_CUT_SENT)) return recorded;
+        if (recorded == null || !(bool(Settings.VOICE_NOTE_CUT_SENT) || bool(Settings.VOICE_NOTE_DENOISE))) return recorded;
         try {
             Class<?> cls = recorded.getClass();
             Field uriF = null, durF = null, sizeF = null;
@@ -219,32 +248,22 @@ public final class VoiceNotes {
             long recordedMs = (oldRaw & 1L) == 0 ? (oldRaw >> 1) / 1_000_000L : oldRaw >> 1;
             if (recordedMs > MAX_SENT_MS) return recorded;
             long start = SystemClock.uptimeMillis();
-            VoiceAudio.Pcm pcm = VoiceAudio.decode(path);
-            long decoded = SystemClock.uptimeMillis();
-            if (decoded - start > MAX_DECODE_MS) return recorded;
-            VoiceCut.Result r = VoiceCut.cut(vad(), pcm.data, pcm.rate);
-            long planned = SystemClock.uptimeMillis();
-            if (planned - start > MAX_TOTAL_MS) return recorded;
-            // Fail safe: a cut that would leave almost nothing is music or noise, not speech: left as recorded.
-            if (r.after < 0.6 || r.after < r.before * 0.15) return recorded;
-            boolean cut = r.before - r.after >= 0.3;
-            // Background noise: removed from the whole note (the cut was planned on the original, as clearcut does).
-            float[] clean = null;
-            if (bool(Settings.VOICE_NOTE_DENOISE)) {
-                long budget = MAX_TOTAL_MS - ENCODE_RESERVE_MS - (planned - start);
-                if (budget > 200) clean = DfNative.denoise(pcm.data, pcm.rate, (int) budget);
+            short[] pcm = VoiceCapture.takeFor(recordedMs);
+            int rate = VoiceCapture.RATE;
+            boolean hq = pcm != null;
+            if (!hq) {
+                VoiceAudio.Pcm decoded = VoiceAudio.decode(path);
+                if (SystemClock.uptimeMillis() - start > MAX_DECODE_MS) return recorded;
+                pcm = VoiceEngine.toShorts(decoded.data);
+                rate = decoded.rate;
             }
-            long denoised = SystemClock.uptimeMillis();
-            if (!cut && clean == null) return recorded;
-            if (clean != null) r = cut ? VoiceCut.cut(clean, pcm.rate, r.kept) : VoiceCut.cut(clean, pcm.rate, whole(pcm));
+            long ready = SystemClock.uptimeMillis();
+            VoiceEngine.Result r = VoiceEngine.process(pcm, rate, options(MAX_TOTAL_MS - ENCODE_RESERVE_MS - (ready - start)), vad(), DENOISER);
+            // From X's own file, a note with nothing to change is left as X made it.
+            if (!hq && !r.cut && !r.denoised && r.gainDb == 0) return recorded;
+            long cleaned = SystemClock.uptimeMillis();
             File src = new File(path), tmp = new File(path + ".piko.m4a");
-            float[] out = r.pcm;
-            int rate = pcm.rate;
-            if (rate > 22050) {
-                out = VoiceCut.resample(out, rate, 22050);
-                rate = 22050;
-            }
-            VoiceAudio.encodeAac(out, rate, tmp);
+            VoiceAudio.encodeAac(r.pcm, rate, rate >= 44100 ? SENT_BITRATE : SENT_BITRATE_LOW_RATE, tmp);
             if (tmp.length() <= 0 || !tmp.renameTo(src)) {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();
@@ -252,32 +271,23 @@ public final class VoiceNotes {
             }
             long afterMs = Math.round(r.after * 1000), beforeMs = Math.round(r.before * 1000);
             // kotlin.time.Duration: nanoseconds << 1, or milliseconds << 1 | 1 for very long ones.
-            long raw = !cut ? oldRaw : (oldRaw & 1L) == 0 ? (afterMs * 1_000_000L) << 1 : (afterMs << 1) | 1L;
+            long raw = (oldRaw & 1L) == 0 ? (afterMs * 1_000_000L) << 1 : (afterMs << 1) | 1L;
             Object size = sizeF.getType().getConstructor(long.class).newInstance(src.length());
             Constructor<?> ctor = cls.getConstructor(String.class, long.class, sizeF.getType());
             Object result = ctor.newInstance(uri, raw, size);
-            if (cut) {
+            if (r.cut) {
                 if (JUST_CUT.size() > 8) JUST_CUT.clear();
-                JUST_CUT.put(uri, new Kept(r));
+                JUST_CUT.put(uri, new Kept(r.kept, r.before, r.after));
                 rememberSent(src, beforeMs, afterMs);
             }
             long end = SystemClock.uptimeMillis();
-            PikoUtils.logger("voice note: " + (cut ? "pauses cut " + beforeMs + " -> " + afterMs + " ms" : "no pauses to cut")
-                    + (clean != null ? ", noise removed" : "") + "; decode " + (decoded - start) + " ms, detect "
-                    + (planned - decoded) + " ms, denoise " + (denoised - planned) + " ms, encode " + (end - denoised)
-                    + " ms, total " + (end - start) + " ms");
+            PikoUtils.logger("voice note sent: " + (hq ? "48 kHz copy" : "X's " + rate + " Hz file") + ", " + r.describe()
+                    + "; read " + (ready - start) + " ms, encode " + (end - cleaned) + " ms, " + src.length() + " bytes");
             return result;
         } catch (Throwable t) {
             PikoUtils.logger(t);
             return recorded;
         }
-    }
-
-    /** The whole note as one kept part (noise removed, nothing cut). */
-    private static List<double[]> whole(VoiceAudio.Pcm pcm) {
-        List<double[]> all = new ArrayList<>();
-        all.add(new double[]{0, pcm.data.length / (double) pcm.rate});
-        return all;
     }
 
     /** The recorded note's waveform: X's own levels, re-timed to the cut audio. */
@@ -579,17 +589,18 @@ public final class VoiceNotes {
                 //noinspection ResultOfMethodCallIgnored
                 dir.mkdirs();
                 boolean denoise = bool(Settings.VOICE_NOTE_DENOISE);
-                File out = new File(dir, sha1(uri + (denoise ? "#dfn3" : "")) + ".wav");
+                File out = new File(dir, sha1(uri + (denoise ? "#dfn3" : "") + "#v2") + ".wav");
                 VoiceAudio.Pcm pcm = VoiceAudio.decode(path(uri));
-                VoiceCut.Result r = VoiceCut.cut(vad(), pcm.data, pcm.rate);
+                VoiceEngine.Options o = new VoiceEngine.Options();
+                o.denoise = denoise;
+                VoiceEngine.Result r = VoiceEngine.process(VoiceEngine.toShorts(pcm.data), pcm.rate, o, vad(), DENOISER);
                 p.beforeMs = Math.round(r.before * 1000);
                 p.afterMs = Math.round(r.after * 1000);
-                if (r.before - r.after < 0.3 || r.after < 0.6) {
+                PikoUtils.logger("voice note heard: " + r.describe());
+                if (!r.cut) {
                     p.state = State.NO_PAUSES;
                 } else {
                     // without its background noise too (cut planned on the original, as clearcut does)
-                    float[] clean = denoise && r.after >= r.before * 0.15 ? DfNative.denoise(pcm.data, pcm.rate, 0) : null;
-                    if (clean != null) r = VoiceCut.cut(clean, pcm.rate, r.kept);
                     VoiceAudio.writeWav(r.pcm, pcm.rate, out);
                     trimCache(dir);
                     p.cut = out;
