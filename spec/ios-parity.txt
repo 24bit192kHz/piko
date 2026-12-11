@@ -27,7 +27,7 @@ ADS_HIDDEN_POSTS_LOG            ios: the hidden-posts log's storage (PikoHiddenL
 HIDE_GROK                       nfb:hide_grok_analyze,hide_grok_create,hide_grok_sidebar
 # Misc
 CUSTOM_SHARING_DOMAIN           nfb:sharing_domain
-MISC_FONT                       ios: no font settings on iOS (user choice: Apple's fonts)
+MISC_FONT                       ios: always Apple's system font, Android's default (PikoFonts.x maps X's Chirp to it); no font setting (user choice)
 MISC_DISABLE_SCREENSHOT_DETECTION nfb:block_screenshot_detection
 MISC_HIDE_FAB                   nfb:hide_tweet_button
 MISC_HIDE_FAB_BTN               nfb:hide_tweet_button

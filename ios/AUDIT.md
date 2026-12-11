@@ -8,6 +8,7 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 
 ## Fixed so far
 
+- **MISC_FONT (Disable chirp font)**: Fixed (m156): X for iOS drew names, counts and buttons in Chirp UI VF (post text was already the system font); PikoFonts.x hands every Chirp face back as the system font at the same weight (from the variable font's wght axis), as Android's default draws. No setting, as decided for iOS fonts. Device: every label and button in the timeline reports .AppleSystemUIFont.
 - **TIMELINE_ENABLE_VID_FORCE_HD**: Fixed (m148): was mapped to nfb auto_highest_load (images only). The core's response pass now keeps only each video's highest-bitrate mp4 (Android's TimelineEntry.timelineVideos), on the Piko screen, on by default. Device: a NASA search video plays inline from its single 1080x1920 mp4.
 - **AUTO_UPDATE / UPDATE_CHECK_NOW**: Added (PikoUpdates.m): as Updates.java, asks GitHub's latest piko-ios release when the app comes to the front (hourly, 10 min after a failure), offers Update / Not now (24 h) / Skip this version; Update hands the .ipa to SideStore or AltStore, else opens the download page. Checked on device.
 - **COUNTRY_SHOW_FLAGS**: Fixed (a570b1ad4): framed flag/region tag before the name, as CountryBadge; checked on device next to rig2.

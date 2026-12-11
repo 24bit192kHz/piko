@@ -117,7 +117,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `EXTERNAL_DOWNLOADER` | Enable external downloader | android: hands links to another Android app |  |
 | `EXTERNAL_DOWNLOADER_PACKAGE_NAME` | External downloader package name | android: hands links to another Android app |  |
 | `MISC_BLOCK_UPDATE_SCREEN` | Block update screen | piko: on the Piko screen | partial 2026-12-10: on by default (m82) → the app launches and loads home as before; the out-of-date screen was not provoked on device (forcing restricted_client_shutdown could delete local data on the signed-in test install), so only the switch override and the skipped shutdown step are in place |
-| `MISC_FONT` | Disable chirp font | ios: no font settings on iOS (user choice: Apple's fonts) |  |
+| `MISC_FONT` | Disable chirp font | ios: always Apple's system font, Android's default (PikoFonts.x maps X's Chirp to it); no font setting (user choice) | pass 2026-12-11 (m156): before, the timeline's labels/buttons used Chirp UI VF 202601 (UILabel x52, UIButtonLabel x57…); after, all report .AppleSystemUIFont (UILabel x73, UIButtonLabel x65…), names bold, post text regular (Piko dev log) |
 | `MISC_DISABLE_SCREENSHOT_DETECTION` | Disable screenshot detection | nfb:block_screenshot_detection |  |
 | `MISC_HIDE_FAB` | Hide floating action button | nfb:hide_tweet_button |  |
 | `MISC_HIDE_FAB_BTN` | Hide floating action menu buttons | nfb:hide_tweet_button |  |
