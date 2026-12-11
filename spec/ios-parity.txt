@@ -43,8 +43,6 @@ FEATURE_FLAGS                   android: X Android feature switches
 EXPORT_FLAGS                    android: X Android feature switches
 IMPORT_FLAGS                    android: X Android feature switches
 RESET_FLAGS                     android: X Android feature switches
-AUTO_UPDATE                     ios: updates come from the SideStore/AltStore source (ios/altsource.json)
-UPDATE_CHECK_NOW                ios: updates come from the SideStore/AltStore source (ios/altsource.json)
 VOICE_POST                      ios: X for iOS records voice posts itself (the feature Android copies)
 VOICE_POST_BUTTON               ios: X for iOS has its own voice post button
 # Timeline

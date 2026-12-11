@@ -1,5 +1,6 @@
 #import "PikoSettingsViewController.h"
 #import "PikoBridge.h"
+#import "PikoUpdates.h"
 #import "PikoHiddenLog.h"
 #import "PikoLoginToken.h"
 #import "PikoBackup.h"
@@ -251,6 +252,8 @@ void PikoReaderClearCache(void);
         [self confirmReset];
     } else if ([key isEqualToString:@"import_login_token"]) {
         PikoLoginTokenImport(self, [tableView cellForRowAtIndexPath:ip]);
+    } else if ([key isEqualToString:@"update_check_now"]) {
+        PikoUpdatesCheckNow();
     } else if ([key isEqualToString:@"export_login_token"]) {
         PikoLoginTokenExport(self, [tableView cellForRowAtIndexPath:ip]);
     }

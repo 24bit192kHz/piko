@@ -8,6 +8,7 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 
 ## Fixed so far
 
+- **AUTO_UPDATE / UPDATE_CHECK_NOW**: Added (PikoUpdates.m): as Updates.java, asks GitHub's latest piko-ios release when the app comes to the front (hourly, 10 min after a failure), offers Update / Not now (24 h) / Skip this version; Update hands the .ipa to SideStore or AltStore, else opens the download page. Checked on device.
 - **COUNTRY_SHOW_FLAGS**: Fixed (a570b1ad4): framed flag/region tag before the name, as CountryBadge; checked on device next to rig2.
 - **VID_NATIVE_DOWNLOADER_AUTODOWNLOAD_HIGHEST_VIDEO_RES**: Fixed: nfb download_highest_quality defaults to YES.
 - **MISC_PAUSE_SEARCH_SUGGESTIONS**: Fixed: nfb no_history defaults to YES.

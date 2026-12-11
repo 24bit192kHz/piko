@@ -23,6 +23,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"ads_hide_who_to_follow": @[@(PikoSettingBool), @YES],
         @"ads_remove_todays_news": @[@(PikoSettingBool), @YES],
         @"advanced_search": @[@(PikoSettingBool), @YES],
+        @"auto_update": @[@(PikoSettingBool), @YES],
         @"country_allowed": @[@(PikoSettingString), @""],
         @"country_allow_followers": @[@(PikoSettingBool), @YES],
         @"country_blocked": @[@(PikoSettingString), @"India, Israel, Yemen, South Asia, West Asia, Africa"],
@@ -147,6 +148,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_native_share_menu_toggle", @"desc": @"", @"key": @"native_share_menu"},
             @{@"kind": @(PikoRowMulti), @"title": @"piko_native_share_menu_items_to_hide", @"desc": @"", @"key": @"native_share_menu_to_hide", @"options": @[@[@"copy_tweet_link", @"x:T1Strings_T1Strings/COPY_LINK_ACTION_LABEL"], @[@"share_tweet_sheet_title", @"x:TwitterTweetAnatomy_TwitterTweetAnatomyStrings/SHARE_VIA_ACTION"], @[@"piko_share_image_instagram_stories", @"piko_share_image_instagram_stories"], @[@"piko_title_native_translator", @"x:XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings/TRANSLATION_BUTTON_TITLE"], @[@"piko_title_native_reader_mode", @"piko_title_native_reader_mode"]]}]},
         @{@"section": @"Misc", @"title": @"piko_title_misc", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_auto_update", @"desc": @"piko_pref_auto_update_desc", @"key": @"auto_update"},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_update_check_now", @"desc": @"piko_pref_update_check_now_desc", @"key": @"update_check_now"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_advanced_search", @"desc": @"piko_pref_advanced_search_desc", @"key": @"advanced_search"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_sent", @"desc": @"piko_pref_voice_note_cut_sent_desc", @"key": @"voice_note_cut_sent"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_button", @"desc": @"piko_pref_voice_note_cut_button_desc", @"key": @"voice_note_cut_button"},
