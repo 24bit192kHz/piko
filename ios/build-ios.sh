@@ -23,6 +23,8 @@ NFB_X="${NFB_X:-12.46.1}"   # the X version NeoFreeBird's own sideloaded IPA car
 
 P="$(cd "$(dirname "$0")/.." && pwd)"
 IOS="$P/ios"
+# gen-platforms.py writes the iOS outputs here (in piko-ios, scripts/ is a link into the piko-android submodule).
+export PIKO_IOS_ROOT="$P"
 OUT="$IOS/out"
 CACHE="$IOS/.cache/nfb-$NFB_VERSION"
 export THEOS="${THEOS:-$HOME/theos}"
