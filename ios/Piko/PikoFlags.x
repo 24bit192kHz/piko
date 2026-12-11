@@ -188,8 +188,10 @@ static NSAttributedString *PFWithoutFlag(NSAttributedString *name, NSString *fla
         if (!PFRegional(i + 2 < n ? PFCodePoint(text, i + 2) : 0)) { i += 2; continue; }
         if ([[text substringWithRange:NSMakeRange(i, 4)] isEqualToString:flag]) {
             NSUInteger start = i, end = i + 4;
+            // The space before may already be in the previous cut: ranges must not overlap.
+            NSUInteger prevEnd = cut.count ? NSMaxRange(cut.lastObject.rangeValue) : 0;
             if (end < n && [text characterAtIndex:end] == ' ') end++;
-            else if (start > 0 && [text characterAtIndex:start - 1] == ' ') start--;
+            else if (start > prevEnd && [text characterAtIndex:start - 1] == ' ') start--;
             [cut addObject:[NSValue valueWithRange:NSMakeRange(start, end - start)]];
         }
         i += 4;
