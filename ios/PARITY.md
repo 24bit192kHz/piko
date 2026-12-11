@@ -49,7 +49,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | **Fix crashes on Android 14 and older**<br>X calls list methods that only exist on Android 15 and newer (removeFirst, getLast…).  | android: Android 15 list methods |  |
 | **Fix legacy search**<br>Fixes search results failing to load ("Oops, something went wrong") in the original X UI.  | android: X for Android's old search UI |  |
 | **Force enable translate**<br>Get translate option for all posts | nfb:disable_auto_translate |  |
-| **HD uploads**<br>Uploads photos at full 4096 px resolution instead of X's compressed default, on Wi-Fi and mobile data. | nfb:upload_full_hd_videos (videos; Piko also sizes photos at 4096 px on every network tier while it is on, PikoSwitches.x) |  |
+| **HD uploads**<br>Uploads photos at full 4096 px resolution instead of X's compressed default, on Wi-Fi and mobile data. | nfb:upload_full_hd_videos |  |
 | **Handle custom twitter links**<br>Adds support for opening custom twitter links such as vxtwitter, fxtwitter, and fixupx within the app.  | piko: links in posts to Android's hosts (vxtwitter, fixvx, fxtwitter, fixupx, twittpr, xcancel and their subdomains) open in the app as the x.com link; the shared core rewrites the link entities (core/src/links.rs); android: links from other apps (on iOS only a site's own app may claim its links) | pass 2026-12-10 (m99): search "url:fxtwitter.com"; tapping "fxtwitter.com/hogehoge61/sta…" in @kabixi000's post opens @hogehoge61's post on X's own post page (before: the web view) |
 | **Hide Banner**<br>Hide new post banner | nfb:hide_timeline_prompts |  |
 | **Hide Community Notes**<br> | piko: on the Piko screen |  |
@@ -205,7 +205,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `TIMELINE_HIDE_BMK_ICON` | Hide bookmark icon in timeline | nfb:hide_bookmark_button |  |
 | `TIMELINE_SHOW_POLL_RESULTS` | Show poll results | nfb:show_poll_results |  |
 | `TIMELINE_UNSHORT_URL` | No shortened URL | piko: on the Piko screen | pass 2026-12-11 (m146): search results show a link as https://github.com/donlon/cloudflare-error-page (full address) where X shows github.com/donlon/cloudfla…; media links (pic.x.com) unchanged (core test links_show_their_full_address) |
-| `MEDIA_HD_UPLOADS` | HD uploads | nfb:upload_full_hd_videos (videos; Piko also sizes photos at 4096 px on every network tier while it is on, PikoSwitches.x) | partial 2026-12-11 (m181-m184): hooks install on X's TTMUploadConfiguration; X's Data usage screen shows "Uploads von Bildern mit hoher Qualität"; attaching a photo in the composer does not size it yet (X sizes at send), and nothing was posted, so the 4096 px upload itself is unverified |
+| `MEDIA_HD_UPLOADS` | HD uploads | nfb:upload_full_hd_videos | partial 2026-12-11 (m181-m184): hooks install on X's TTMUploadConfiguration; X's Data usage screen shows "Uploads von Bildern mit hoher Qualität"; attaching a photo in the composer does not size it yet (X sizes at send), and nothing was posted, so the 4096 px upload itself is unverified |
 | `TIMELINE_HIDE_IMMERSIVE_PLAYER` | Disable immersive player | nfb:disable_immersive_scroll |  |
 | `TIMELINE_HIDE_PROMOTE_BUTTON` | Hide promote button | piko: on the Piko screen |  |
 | `TIMELINE_HIDE_FORCE_TRANSLATE` | Force enable translate | nfb:disable_auto_translate |  |
