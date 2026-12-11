@@ -1,5 +1,7 @@
 # Piko Plus
 
+> **Moved:** [download page](https://24bit192khz.github.io/piko-plus/) · [Android: piko-android](https://github.com/24bit192kHz/piko-android) · [iOS: piko-ios](https://github.com/24bit192kHz/piko-ios). New releases are published there; the app updates to them by itself.
+
 [العربية](README.md) | **English**
 
 Twitter with its original look, the blue bird and the classic design, plus features neither the official app nor upstream Piko has. This fork is built on [Piko](https://github.com/crimera/piko) (v3.11.1) and applied to X 12.19.1. The app and its settings are in English.
