@@ -49,9 +49,9 @@ echo "== cargo: the core for aarch64-apple-ios (Piko.dylib), and with DeepFilter
 "$P/native/pikodf/fetch.sh" --model-only
 # tract's ARM kernels are assembled by cc-rs: Theos's clang and SDK stand in for xcrun.
 SDK="$(ls -d "$THEOS"/sdks/iPhoneOS*.sdk | head -1)"
-(cd "$P/core" && SDKROOT="$SDK" CC_aarch64_apple_ios="$THEOS/toolchain/linux/iphone/bin/clang" \
+(cd "$P/core" && export SDKROOT="$SDK" CC_aarch64_apple_ios="$THEOS/toolchain/linux/iphone/bin/clang" \
   AR_aarch64_apple_ios="$THEOS/toolchain/linux/iphone/bin/ar" IPHONEOS_DEPLOYMENT_TARGET=15.0 \
-  cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios -j 24 \
+  && cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios -j 24 \
   && CARGO_TARGET_DIR=target-denoise cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios -j 24 --features denoise)
 
 BUNDLE="$IOS/Piko/layout/Library/Application Support/Piko.bundle"
