@@ -43,6 +43,18 @@ CUSTOM_NOTIFICATION_TABS all x:T1Strings_T1Strings/USER_PROFILE_ALL_TAB_LABEL
 CUSTOM_NOTIFICATION_TABS mentions x:T1Strings_T1Strings/MENTIONS_LABEL
 CUSTOM_NOTIFICATION_TABS verified x:T1Strings_T1Strings/FOLLOWERS_VERIFIED_TABLE_CELL
 CUSTOM_NOTIFICATION_TABS priority x:T1Strings_T1Strings/PRIORITY_LABEL
+# CUSTOM_NAVBAR_TABS: the bottom bar's tabs (Android's piko_array_navbar_val), as X for iOS's panels
+# (T1PanelIdentity ids). Home stays (as NeoFreeBird keeps it); Connect and Conferences have no tab on
+# iOS; X Chat is the Messages tab, as DMs.
+CUSTOM_NAVBAR_TABS GUIDE panel:5
+CUSTOM_NAVBAR_TABS SPACES panel:11
+CUSTOM_NAVBAR_TABS COMMUNITIES panel:9
+CUSTOM_NAVBAR_TABS NOTIFICATIONS panel:2
+CUSTOM_NAVBAR_TABS COMMUNITY_NOTES panel:13
+CUSTOM_NAVBAR_TABS BOOKMARKS panel:6
+CUSTOM_NAVBAR_TABS DMS panel:4
+CUSTOM_NAVBAR_TABS GROK panel:14
+CUSTOM_NAVBAR_TABS MEDIA_TAB panel:26
 # CUSTOM_SIDEBAR_TABS: X for iOS's side menu panels (T1PanelIdentity ids), named as X names them.
 # X Lite, Conferences and the menu's groups have no panel; X Chat is the Messages panel and
 # Monetization the Creator one (X for iOS calls it "Monetization"); both are hidden by either name.

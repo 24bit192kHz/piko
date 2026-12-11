@@ -41,6 +41,12 @@ static UITableView *PVPTable(UIView *v) {
 __attribute__((constructor)) static void PVPInit(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         NSMutableString *out = [NSMutableString string];
+        {
+            UIViewController *root = UIApplication.sharedApplication.keyWindow.rootViewController;
+            [out appendFormat:@"=== root %@", NSStringFromClass(root.class)];
+            for (UIViewController *c in root.childViewControllers) [out appendFormat:@" child %@", NSStringFromClass(c.class)];
+            [out appendString:@"\n"];
+        }
         for (NSString *k in @[ @"download_highest_quality", @"no_history", @"upload_full_hd_videos", @"disable_immersive_scroll", @"tweet_to_image" ]) {
             NSDictionary *persisted = [NSUserDefaults.standardUserDefaults persistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
             [out appendFormat:@"=== nfb %@ = %@ (set by user: %@)\n", k, [NSUserDefaults.standardUserDefaults objectForKey:k], persisted[k] ?: @"no"];
@@ -151,6 +157,21 @@ __attribute__((constructor)) static void PVPInit(void) {
                 free(cms);
             }
         }
+        for (NSString *name in @[ @"T1TabbedAppNavigationViewController", @"_TtC14T1TwitterSwift34XTabbedAppNavigationViewController", @"T1TabView", @"_TtC14T1TwitterSwift20XTabbedAppNavigation" ]) {
+            Class cls = NSClassFromString(name);
+            [out appendFormat:@"=== tabclass %@ : %@\n", name, cls ? NSStringFromClass(class_getSuperclass(cls)) : @"(none)"];
+            for (Class c = cls; c && c != UIViewController.class && c != UIView.class && c != NSObject.class; c = class_getSuperclass(c)) {
+                unsigned n = 0;
+                Method *ms = class_copyMethodList(c, &n);
+                for (unsigned i = 0; i < n; i++) {
+                    NSString *sel = NSStringFromSelector(method_getName(ms[i]));
+                    NSString *l = sel.lowercaseString;
+                    if ([l containsString:@"panel"] || [l containsString:@"tab"] || [l containsString:@"visible"])
+                        [out appendFormat:@"  %@ - %@ %s\n", NSStringFromClass(c), sel, method_getTypeEncoding(ms[i])];
+                }
+                free(ms);
+            }
+        }
         for (NSString *name in @[ @"TTAStatusAuthorView", @"TFNLayoutableView" ]) {
             Class cls = NSClassFromString(name);
             if (!cls) continue;
@@ -170,5 +191,37 @@ __attribute__((constructor)) static void PVPInit(void) {
         NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
         [out writeToFile:[docs stringByAppendingPathComponent:@"viewprobe.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     });
+}
+#endif
+
+#ifdef PIKO_DEV
+// Dev: the panel ids X builds the bottom bar from.
+#import <objc/runtime.h>
+static void (*PVPUpdOrig)(id, SEL, id);
+static void PVPUpd(id self, SEL _cmd, id ids) {
+    NSString *line = [NSString stringWithFormat:@"%@ %@: %@\n", NSStringFromClass([self class]), NSStringFromSelector(_cmd), [[ids description] stringByReplacingOccurrencesOfString:@"\n" withString:@" "]];
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *path = [docs stringByAppendingPathComponent:@"tabprobe.txt"];
+    NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!h) { [@"" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]; h = [NSFileHandle fileHandleForWritingAtPath:path]; }
+    [h seekToEndOfFile]; [h writeData:[line dataUsingEncoding:NSUTF8StringEncoding]]; [h closeFile];
+    PVPUpdOrig(self, _cmd, ids);
+}
+static void (*PVPUpd2Orig)(id, SEL, id);
+static void PVPUpd2(id self, SEL _cmd, id ids) {
+    NSString *line = [NSString stringWithFormat:@"%@ %@: %@\n", NSStringFromClass([self class]), NSStringFromSelector(_cmd), [[ids description] stringByReplacingOccurrencesOfString:@"\n" withString:@" "]];
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *path = [docs stringByAppendingPathComponent:@"tabprobe.txt"];
+    NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!h) { [@"" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]; h = [NSFileHandle fileHandleForWritingAtPath:path]; }
+    [h seekToEndOfFile]; [h writeData:[line dataUsingEncoding:NSUTF8StringEncoding]]; [h closeFile];
+    PVPUpd2Orig(self, _cmd, ids);
+}
+__attribute__((constructor)) static void PVPTabInit(void) {
+    Class c = objc_getClass("T1TabbedAppNavigationViewController");
+    Method m = c ? class_getInstanceMethod(c, @selector(_t1_updateTabContentWithUpdatedPanelIDs:)) : NULL;
+    if (m) PVPUpdOrig = (void *)method_setImplementation(m, (IMP)PVPUpd);
+    Method m2 = c ? class_getInstanceMethod(c, @selector(recalculateVisiblePanelsWithUpdatedPanelIDs:)) : NULL;
+    if (m2) PVPUpd2Orig = (void *)method_setImplementation(m2, (IMP)PVPUpd2);
 }
 #endif

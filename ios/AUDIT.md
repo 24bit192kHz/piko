@@ -16,7 +16,7 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 - **SHARE_IMAGE_ENABLED**: Fixed: nfb tweet_to_image defaults to YES.
 - **VID_INLINE_DOWNLOAD_BUTTON**: Fixed (m132): download button last in the action bar on every post (Piko setting, was wrongly mapped to nfb direct_save); video → highest quality, photos → Photos at full size, no media → "No media found".
 - **CUSTOM_DEF_REPLY_SORTING**: Same: Android Relevance = X's own order = nfb default_reply_sort 0.
-- **CUSTOM_NAVBAR_TABS**: Not a Piko difference: Android hides no tab by default; X for iOS itself shows Grok and Communities tabs, X for Android does not.
+- **CUSTOM_NAVBAR_TABS**: Fixed (m135): Android's list default hides the Grok tab (Pref.LIST_DEFAULTS); iOS now has the setting (was wrongly mapped to nfb tab_bar_theming), same default, filtering X's tab entries by panel. X for iOS also has Communities and Profile tabs that X for Android lacks; the setting can hide them.
 - **HIDE_GROK**: Android HIDE_GROK turns off Grok buttons, prompts and the tab badge (feature flags), not the tab. Open on iOS: the Grok tab badge.
 
 ## All rows

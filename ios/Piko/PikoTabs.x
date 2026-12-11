@@ -18,6 +18,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "PikoBridge.h"
+#import "PikoMenu.h"
 
 /// A list setting's chosen values (an array, or Android's comma-joined string).
 static NSArray<NSString *> *PTChosen(NSString *key) {
@@ -223,6 +224,58 @@ static NSArray *PTSidebarClaim(NSArray *panels) {
 %end
 %end
 
+
+// CUSTOM_NAVBAR_TABS (customisation_navbar_tabs): bottom bar tabs to hide, by X for Android's names
+// (Customise.navBar), as X for iOS's panels; by default Grok's, as on Android (Pref's list default).
+// X for iOS limits its tab entries to the bar's capacity in -_t1_tabEntriesLimitedToBottomCapacity:;
+// the hidden ones leave before that, so the rest move up. Home always stays.
+static NSSet<NSNumber *> *PTNavbarHidden(void) {
+    static NSDictionary<NSString *, NSNumber *> *map;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        map = @{@"GUIDE": @5, @"SPACES": @11, @"COMMUNITIES": @9, @"NOTIFICATIONS": @2, @"COMMUNITY_NOTES": @13,
+                @"BOOKMARKS": @6, @"DMS": @4, @"X_CHAT": @4, @"GROK": @14, @"MEDIA_TAB": @26};
+    });
+    NSMutableSet *ids = [NSMutableSet set];
+    for (NSString *name in PTChosen(@"customisation_navbar_tabs")) {
+        NSNumber *n = map[[[name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] uppercaseString]];
+        if (n) [ids addObject:n];
+    }
+    return ids;
+}
+
+static long long PTEntryPanel(id entry) {
+    for (NSString *k in @[ @"panelID", @"panelIdentifier", @"panel" ]) {
+        if (![entry respondsToSelector:NSSelectorFromString(k)]) continue;
+        @try {
+            id v = [entry valueForKey:k];
+            if ([v respondsToSelector:@selector(longLongValue)]) return [v longLongValue];
+        } @catch (__unused id e) {}
+    }
+    return LLONG_MIN;
+}
+
+%group PTNavbar
+%hook T1TabbedAppNavigationViewController
+- (NSArray *)_t1_tabEntriesLimitedToBottomCapacity:(NSArray *)entries {
+#ifdef PIKO_DEV
+    NSMutableString *line = [NSMutableString stringWithString:@"tab entries:"];
+    for (id e in entries) [line appendFormat:@" %@=%lld", NSStringFromClass([e class]), PTEntryPanel(e)];
+    PikoMenuLog(line);
+#endif
+    NSSet *hidden = PTNavbarHidden();
+    if (!hidden.count || ![entries isKindOfClass:NSArray.class]) return %orig;
+    NSMutableArray *kept = [NSMutableArray array];
+    for (id e in entries) {
+        long long panel = PTEntryPanel(e);
+        if (panel != LLONG_MIN && [hidden containsObject:@(panel)]) continue;
+        [kept addObject:e];
+    }
+    return %orig(kept.count ? kept : entries);
+}
+%end
+%end
+
 %group PTSidebarLegacy
 %hook T1TabbedAppNavigationViewController
 - (NSArray *)visiblePanelIDsForAppNavigation:(id)navigation {
@@ -266,6 +319,8 @@ static BOOL PTSearchHookable(void) {
     if (PTSearchHookable()) %init(PTSearch);
     if ([objc_getClass("TTSRecentSearchesDatastore") instancesRespondToSelector:@selector(recentSearches)]) %init(PTSearchSuggestions);
     if (objc_getClass("T1NotificationsViewController")) %init(PTNotifications);
+    if ([objc_getClass("T1TabbedAppNavigationViewController") instancesRespondToSelector:@selector(_t1_tabEntriesLimitedToBottomCapacity:)])
+        %init(PTNavbar);
     if (objc_getClass("T1DashContentController")) {
         %init(PTSidebar);
         if ([objc_getClass("T1TabbedAppNavigationViewController") instancesRespondToSelector:@selector(visiblePanelIDsForAppNavigation:)])

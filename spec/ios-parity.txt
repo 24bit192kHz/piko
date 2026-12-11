@@ -68,7 +68,6 @@ PREMIUM_UNDO_POSTS              nfb:undo_tweet_timeout
 PREMIUM_NAVBAR                  nfb:tab_bar_theming
 # Customise
 CUSTOM_TIMELINE_TABS            nfb:hide_custom_timelines
-CUSTOM_NAVBAR_TABS              nfb:tab_bar_theming
 CUSTOM_DEF_REPLY_SORTING        nfb:default_reply_sort
 REPLY_SORTING_LAST_FILTER       nfb:reply_sorting
 CUSTOM_POST_FONT_SIZE           ios: iOS Dynamic Type (no font settings on iOS)
