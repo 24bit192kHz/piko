@@ -15,6 +15,7 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 - **TIMELINE_HIDE_IMMERSIVE_PLAYER**: Fixed: nfb disable_immersive_scroll defaults to YES.
 - **SHARE_IMAGE_ENABLED**: Fixed: nfb tweet_to_image defaults to YES.
 - **VID_INLINE_DOWNLOAD_BUTTON**: Fixed (m132): download button last in the action bar on every post (Piko setting, was wrongly mapped to nfb direct_save); video → highest quality, photos → Photos at full size, no media → "No media found".
+- **CUSTOM_EXPLORE_TABS**: Checked, same (m136): with all six tabs hidden both apps show the search field and Piko's advanced search, no tab strip (the first-pass row said otherwise).
 - **CUSTOM_DEF_REPLY_SORTING**: Same: Android Relevance = X's own order = nfb default_reply_sort 0.
 - **CUSTOM_NAVBAR_TABS**: Fixed (m135): Android's list default hides the Grok tab (Pref.LIST_DEFAULTS); iOS now has the setting (was wrongly mapped to nfb tab_bar_theming), same default, filtering X's tab entries by panel. X for iOS also has Communities and Profile tabs that X for Android lacks; the setting can hide them.
 - **HIDE_GROK**: Android HIDE_GROK turns off Grok buttons, prompts and the tab badge (feature flags), not the tab. Open on iOS: the Grok tab badge.
