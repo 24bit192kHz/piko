@@ -44,14 +44,15 @@ mkdir -p "$OUT" "$CACHE"
 echo "== gen-platforms"
 python3 "$P/scripts/gen-platforms.py"
 
-echo "== cargo: the core for aarch64-apple-ios (with DeepFilterNet3 for voice notes)"
+echo "== cargo: the core for aarch64-apple-ios (Piko.dylib), and with DeepFilterNet3 for voice notes (PikoDenoise.dylib)"
 # soniqo's DeepFilterNet3 graph (checked by SHA-256), compiled into the core as in Android's libpikodf.
 "$P/native/pikodf/fetch.sh" --model-only
 # tract's ARM kernels are assembled by cc-rs: Theos's clang and SDK stand in for xcrun.
 SDK="$(ls -d "$THEOS"/sdks/iPhoneOS*.sdk | head -1)"
 (cd "$P/core" && SDKROOT="$SDK" CC_aarch64_apple_ios="$THEOS/toolchain/linux/iphone/bin/clang" \
   AR_aarch64_apple_ios="$THEOS/toolchain/linux/iphone/bin/ar" IPHONEOS_DEPLOYMENT_TARGET=15.0 \
-  cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios --features denoise)
+  cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios -j 24 \
+  && CARGO_TARGET_DIR=target-denoise cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios -j 24 --features denoise)
 
 BUNDLE="$IOS/Piko/layout/Library/Application Support/Piko.bundle"
 # Voice notes: the Silero VAD weights the Android app ships (one copy, in the Android resources).
@@ -64,6 +65,11 @@ if [ "$selftest" = 1 ]; then
   (cd "$P/core" && cargo run -q --release --example selftest_expected -- "$BUNDLE/selftest/selftest.json")
   cp "$P"/core/tests/*.json "$BUNDLE/selftest/"
 fi
+
+echo "== theos: PikoDenoise.dylib"
+(cd "$IOS/PikoDenoise" && rm -rf .theos && make FINALPACKAGE=1 -j8 >/dev/null)
+DENOISE_DYLIB="$IOS/PikoDenoise/.theos/obj/PikoDenoise.dylib"
+[ -s "$DENOISE_DYLIB" ] || { echo "PikoDenoise.dylib missing"; exit 1; }
 
 echo "== theos: Piko.deb"
 (cd "$IOS/Piko" && rm -rf .theos packages && make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless PIKO_SELFTEST="$selftest" -j8 >/dev/null)
@@ -132,15 +138,14 @@ echo "== NeoFreeBird strings: English for untranslated keys"
 python3 -I "$IOS/fill-nfb-strings.py" "$ipa"
 echo "== Twitter in iOS's permission texts and bundle name"
 python3 -I "$IOS/twitter-names.py" "$ipa"
-echo "== FLEX loaded only in Debug mode (PikoLazyFlex.m)"
+echo "== FLEX loaded only in Debug mode (PikoLazyFlex.m), the denoiser only for voice notes (PikoVoice.x)"
 tmp="$(mktemp -d)"
 unzip -q "$ipa" -d "$tmp"
 fw="$tmp/Payload/Twitter.app/Frameworks"
-if [ -f "$fw/libbhFLEX.dylib" ]; then
-  mv "$fw/libbhFLEX.dylib" "$fw/libbhFLEX-lazy.dylib"
-  rm -f "$ipa"
-  (cd "$tmp" && zip -qry "$ipa" Payload)
-fi
+[ -f "$fw/libbhFLEX.dylib" ] && mv "$fw/libbhFLEX.dylib" "$fw/libbhFLEX-lazy.dylib"
+cp "$DENOISE_DYLIB" "$fw/PikoDenoise.dylib"
+rm -f "$ipa"
+(cd "$tmp" && zip -qry "$ipa" Payload)
 rm -rf "$tmp"
 if [ "$selftest" = 1 ]; then
   mv "$ipa" "${ipa%.ipa}-selftest.ipa"

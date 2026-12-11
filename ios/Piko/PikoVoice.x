@@ -10,6 +10,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import <dlfcn.h>
 #import "PikoBridge.h"
 #import "PikoCore.h"
 
@@ -117,11 +118,39 @@ static const double kPVMaxTotal = 8.0, kPVEncodeReserve = 1.5;
 
 /// VOICE_NOTE_DENOISE: the note without its background noise (DeepFilterNet3 in the shared core, the
 /// network Android runs), or NULL (off, failed, or past `budgetMs`; 0 = no limit). Free with piko_free_floats.
+typedef bool (*PVDenoiseFn)(const float *, size_t, uint32_t, uint32_t, float **, size_t *, char **);
+
+/// The denoiser (DeepFilterNet3 on tract, ~25 MB) lives in Frameworks/PikoDenoise.dylib, which no load command
+/// names: it is loaded the first time a note is cleaned, so launches never pay for it.
+static PVDenoiseFn PVDenoiser(void) {
+    static PVDenoiseFn fn;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
+        NSString *path = [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:@"PikoDenoise.dylib"];
+        void *h = dlopen(path.fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL);
+        fn = h ? (PVDenoiseFn)dlsym(h, "piko_voice_denoise") : NULL;
+        PVLog(@"denoise: loaded %@ in %.0f ms%s", path.lastPathComponent, (CFAbsoluteTimeGetCurrent() - t) * 1000,
+              fn ? "" : [NSString stringWithFormat:@" (failed: %s)", dlerror() ?: "no symbol"].UTF8String);
+        (void)t;
+    });
+    return fn;
+}
+
 static float *PVDenoise(const PVPcm *pcm, uint32_t budgetMs, size_t *outLen) {
     if (![PikoDefaults() boolForKey:@"voice_note_denoise"]) return NULL;
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+    PVDenoiseFn denoise = PVDenoiser();
+    if (!denoise) return NULL;
+    if (budgetMs) {
+        double spent = (CFAbsoluteTimeGetCurrent() - start) * 1000;
+        if (spent >= budgetMs) return NULL;
+        budgetMs -= (uint32_t)spent;
+    }
     float *out = NULL;
     char *info = NULL;
-    BOOL ok = piko_voice_denoise(pcm->samples, pcm->count, (uint32_t)pcm->rate, budgetMs, &out, outLen, &info);
+    // Both copies of the core free with the system allocator: Piko's piko_free_* release what this one made.
+    BOOL ok = denoise(pcm->samples, pcm->count, (uint32_t)pcm->rate, budgetMs, &out, outLen, &info);
     PVLog(@"denoise: %s", info ?: (ok ? "done" : "failed"));
     if (info) piko_free_string(info);
     return ok ? out : NULL;
@@ -744,7 +773,36 @@ static void PVCutRecording(AVAudioRecorder *recorder) {
 
 %end
 
+#ifdef PIKO_DEV
+// Documents/denoise-test: the noise removal on Documents/piko-voice-test.m4a (loads PikoDenoise.dylib on first use).
+static void PVDenoiseTestWatch(void) {
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *flag = [docs stringByAppendingPathComponent:@"denoise-test"];
+    [NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(__unused NSTimer *t) {
+        if (![NSFileManager.defaultManager fileExistsAtPath:flag]) return;
+        [NSFileManager.defaultManager removeItemAtPath:flag error:nil];
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            PVPcm pcm = {0};
+            if (!PVDecode([NSURL fileURLWithPath:[docs stringByAppendingPathComponent:@"piko-voice-test.m4a"]], &pcm)) {
+                PVLog(@"denoise test: no test note");
+                return;
+            }
+            CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
+            size_t n = 0;
+            float *clean = PVDenoise(&pcm, 0, &n);
+            PVLog(@"denoise test: %zu samples -> %s %zu samples in %.0f ms", pcm.count, clean ? "cleaned" : "FAILED", n,
+                  (CFAbsoluteTimeGetCurrent() - t) * 1000);
+            if (clean) piko_free_floats(clean, n);
+            PVPcmFree(&pcm);
+        });
+    }];
+}
+#endif
+
 %ctor {
+#ifdef PIKO_DEV
+    dispatch_async(dispatch_get_main_queue(), ^{ PVDenoiseTestWatch(); });
+#endif
     Class bubble = objc_getClass("_TtC6ChatUI26MessageAttachmentAudioView");
     if (bubble) %init(VoiceHeard, PVBubble = bubble);
     Class composerRecorder = objc_getClass("_TtC19ChatMessageComposer19DeviceAudioRecorder");
