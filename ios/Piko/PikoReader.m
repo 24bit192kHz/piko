@@ -37,6 +37,10 @@ void PikoReaderClearCache(void) {
 /// The page's theme class: the setting, or for "system" the app's look (X's dark look = lights out).
 static NSString *PRTheme(UITraitCollection *traits) {
     NSString *t = [PikoDefaults() stringForKey:@"native_reader_mode_theme"] ?: @"system";
+    // A class name only (a restored backup may hold anything): it goes into the page's HTML.
+    NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:
+                            @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"] invertedSet];
+    if (t.length == 0 || t.length > 32 || [t rangeOfCharacterFromSet:bad].location != NSNotFound) t = @"system";
     if (![t isEqualToString:@"system"]) return t;
     return traits.userInterfaceStyle == UIUserInterfaceStyleDark ? @"dark" : @"light";
 }
@@ -57,6 +61,13 @@ static NSString *PRTheme(UITraitCollection *traits) {
     [_target userContentController:c didReceiveScriptMessage:m];
 }
 @end
+
+/// A link from the page, handed to the system: web links only (no app schemes).
+static void PROpen(NSURL *url) {
+    NSString *scheme = url.scheme.lowercaseString;
+    if ([scheme isEqualToString:@"https"] || [scheme isEqualToString:@"http"])
+        [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+}
 
 @interface PikoReaderViewController : UIViewController <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
 @end
@@ -81,6 +92,7 @@ static NSString *PRTheme(UITraitCollection *traits) {
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
                                                                                           target:self action:@selector(close)];
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     [config.userContentController addScriptMessageHandler:[[PRRelay alloc] initWithTarget:self] name:@"piko"];
     _web = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
     _web.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -167,23 +179,27 @@ static NSString *PRTheme(UITraitCollection *traits) {
 /// Links (target=_blank) leave the page: opened by the system, as Android hands them to the browser.
 - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration
    forNavigationAction:(WKNavigationAction *)action windowFeatures:(WKWindowFeatures *)features {
-    if (action.request.URL) [UIApplication.sharedApplication openURL:action.request.URL options:@{} completionHandler:nil];
+    if (action.request.URL) PROpen(action.request.URL);
     return nil;
 }
 
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
     decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     if (action.navigationType == WKNavigationTypeLinkActivated && action.request.URL) {
-        [UIApplication.sharedApplication openURL:action.request.URL options:@{} completionHandler:nil];
+        PROpen(action.request.URL);
         decisionHandler(WKNavigationActionPolicyCancel);
         return;
     }
-    decisionHandler(WKNavigationActionPolicyAllow);
+    // Only the page itself loads here (loadHTMLString's base URL); any other navigation is refused.
+    NSURL *u = action.request.URL;
+    BOOL own = [u.absoluteString isEqualToString:@"https://twitter-thread.com/"] || [u.scheme isEqualToString:@"about"];
+    decisionHandler(own && action.targetFrame.isMainFrame ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
 }
 
 /// The page's "Copy post link" button (Android toasts X's own "copied" text, as here).
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
-    if (![message.body isKindOfClass:NSString.class]) return;
+    if (!message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSString.class]
+        || ![(NSString *)message.body hasPrefix:@"https://x.com/"]) return;
     UIPasteboard.generalPasteboard.string = message.body;
     PikoToast(PikoXText(@"T1Strings_T1Strings", @"COPIED_TO_CLIPBOARD_LABEL") ?: PikoString(@"piko_native_reader_mode_copy_post"));
 }

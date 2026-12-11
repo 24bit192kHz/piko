@@ -317,6 +317,13 @@ static BOOL PVBubblePlaying(UIView *view) {
 
 static const void *kPVButton = &kPVButton, *kPVLabelOf = &kPVLabelOf;
 
+// The bubble a duration label belongs to, held weakly (a reused label may outlive its bubble).
+@interface PVWeakBox : NSObject
+@property (nonatomic, weak) UIView *view;
+@end
+@implementation PVWeakBox
+@end
+
 static void PVDecorate(UIView *bubble);
 
 @interface UIView (PikoVoiceActions)
@@ -408,6 +415,9 @@ static void PVToggle(UIView *bubble) {
 
 /// The time label as Android shows it: "before → after" while a pause-free copy (or a note you sent
 /// without pauses) is idle, X's own countdown while it plays.
+/// Files already looked up with no record of a sent cut: their label updates skip the file read and hash.
+static NSMutableSet<NSString *> *gPVNotSent;
+
 static NSString *PVLabelText(UIView *bubble, NSString *original) {
     NSURL *url = PVBubbleURL(bubble);
     if (!url || !original) return original;
@@ -415,7 +425,11 @@ static NSString *PVLabelText(UIView *bubble, NSString *original) {
     @synchronized (PVEntries()) {
         e = PVEntries()[url.path];
     }
-    if (!e) {
+    BOOL known;
+    @synchronized (PVEntries()) {
+        known = [gPVNotSent containsObject:url.path];
+    }
+    if (!e && !known) {
         NSString *sig = PVSignature(url);
         NSString *v = sig ? [PikoDefaults() stringForKey:[@"voice_sent:" stringByAppendingString:sig]] : nil;
         NSArray *parts = [v componentsSeparatedByString:@"|"];
@@ -426,6 +440,11 @@ static NSString *PVLabelText(UIView *bubble, NSString *original) {
             e.after = [parts[1] doubleValue];
             @synchronized (PVEntries()) {
                 PVEntries()[url.path] = e;
+            }
+        } else {
+            @synchronized (PVEntries()) {
+                if (!gPVNotSent || gPVNotSent.count > 2000) gPVNotSent = [NSMutableSet set];
+                [gPVNotSent addObject:url.path];
             }
         }
     }
@@ -499,7 +518,9 @@ static const void *kPVSpeedButton = &kPVSpeedButton;
 static void PVDecorate(UIView *bubble) {
     UILabel *label = PVObjectIvar(bubble, "durationLabel");
     if (![label isKindOfClass:UILabel.class]) return;
-    objc_setAssociatedObject(label, kPVLabelOf, bubble, OBJC_ASSOCIATION_ASSIGN);
+    PVWeakBox *box = [PVWeakBox new];
+    box.view = bubble;
+    objc_setAssociatedObject(label, kPVLabelOf, box, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     NSURL *url = PVBubbleURL(bubble);
     UIButton *speed = objc_getAssociatedObject(bubble, kPVSpeedButton);
     UIButton *button = objc_getAssociatedObject(bubble, kPVButton);
@@ -692,7 +713,7 @@ static void PVLayout(UIView *bubble) {
 
 %hook UILabel
 - (void)setText:(NSString *)text {
-    UIView *bubble = objc_getAssociatedObject(self, kPVLabelOf);
+    UIView *bubble = ((PVWeakBox *)objc_getAssociatedObject(self, kPVLabelOf)).view;
     if (bubble && [PikoDefaults() boolForKey:@"voice_note_cut_button"]) {
         NSString *original = objc_getAssociatedObject(self, @selector(piko_voiceSetText:));
         if (text && ![text containsString:@"→"] && ![text containsString:@"←"]) {
@@ -743,6 +764,9 @@ static void PVCutRecording(AVAudioRecorder *recorder) {
             if ([NSFileManager.defaultManager replaceItemAtURL:url withItemAtURL:tmp backupItemName:nil options:0 resultingItemURL:nil error:&error]) {
                 NSString *sig = PVSignature(url);
                 if (sig && o == PVCut) [PikoDefaults() setObject:[NSString stringWithFormat:@"%f|%f", before, after] forKey:[@"voice_sent:" stringByAppendingString:sig]];
+                @synchronized (PVEntries()) {
+                    [gPVNotSent removeAllObjects];
+                }
             }
         }
         [NSFileManager.defaultManager removeItemAtURL:tmp error:nil];
@@ -766,8 +790,18 @@ static void PVCutRecording(AVAudioRecorder *recorder) {
         ok = YES;
     }
 #endif
-    if (ok) PVCutRecording(recorder);
-    %orig(recorder, ok);
+    if (!ok || ![PikoDefaults() boolForKey:@"voice_note_cut_sent"]) {
+        %orig(recorder, ok);
+        return;
+    }
+    // The cut (and the noise removal, seconds on a long take) runs off the main thread; X hears that
+    // the take is done once its file is final.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        PVCutRecording(recorder);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            %orig(recorder, ok);
+        });
+    });
 }
 %end
 
