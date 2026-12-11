@@ -40,7 +40,8 @@ static os_unfair_lock gGroupLock = OS_UNFAIR_LOCK_INIT;
 static NSString *gGroup;
 static __thread BOOL gInProbe;
 
-/// The group a keychain-access-groups entitlement names first (used only while the probe item can't be read).
+/// The first usable group of the keychain-access-groups entitlement, else the application identifier (used only while
+/// the probe item can't be read). Wildcard entries (TEAMID.*) and empty ones can't name an item's group.
 static NSString *PSEntitlementGroup(void) {
     Class cls = objc_getClass("LSBundleProxy");
     if (![cls respondsToSelector:@selector(bundleProxyForCurrentProcess)]) return nil;
@@ -49,9 +50,13 @@ static NSString *PSEntitlementGroup(void) {
     NSDictionary *e = proxy.entitlements;
     if (![e isKindOfClass:NSDictionary.class]) return nil;
     NSArray *groups = e[@"keychain-access-groups"];
-    id g = [groups isKindOfClass:NSArray.class] ? groups.firstObject : nil;
-    if (![g isKindOfClass:NSString.class]) g = e[@"application-identifier"];
-    return [g isKindOfClass:NSString.class] && [g length] ? g : nil;
+    if ([groups isKindOfClass:NSArray.class]) {
+        for (id g in groups) {
+            if ([g isKindOfClass:NSString.class] && [g length] && ![g containsString:@"*"]) return g;
+        }
+    }
+    id g = e[@"application-identifier"];
+    return [g isKindOfClass:NSString.class] && [g length] && ![g containsString:@"*"] ? g : nil;
 }
 
 /// The access group the signature gives new keychain items: the group of a probe item (zxPluginsInject's). Only a
@@ -71,22 +76,25 @@ static NSString *PSAccessGroup(void) {
         (__bridge id)kSecReturnAttributes: @YES,
     };
     CFTypeRef result = NULL;
-    OSStatus status = gCopy((__bridge CFDictionaryRef)query, &result);
-    if (status == errSecItemNotFound) {
-        NSMutableDictionary *add = [query mutableCopy];
-        add[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
-        status = gAdd((__bridge CFDictionaryRef)add, &result);
-        if (status == errSecDuplicateItem) {  // another process (an extension) made it meanwhile
-            if (result) { CFRelease(result); result = NULL; }
-            status = gCopy((__bridge CFDictionaryRef)query, &result);
+    @try {
+        OSStatus status = gCopy((__bridge CFDictionaryRef)query, &result);
+        if (status == errSecItemNotFound) {
+            NSMutableDictionary *add = [query mutableCopy];
+            add[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+            status = gAdd((__bridge CFDictionaryRef)add, &result);
+            if (status == errSecDuplicateItem) {  // another process (an extension) made it meanwhile
+                if (result) { CFRelease(result); result = NULL; }
+                status = gCopy((__bridge CFDictionaryRef)query, &result);
+            }
         }
+        if (status == errSecSuccess && result && CFGetTypeID(result) == CFDictionaryGetTypeID()) {
+            id read = ((__bridge NSDictionary *)result)[(__bridge id)kSecAttrAccessGroup];
+            if ([read isKindOfClass:NSString.class] && [read length]) g = [read copy];
+        }
+    } @finally {  // an exception must not leave this thread marked as probing (it would never probe again)
+        if (result) CFRelease(result);
+        gInProbe = NO;
     }
-    if (status == errSecSuccess && result && CFGetTypeID(result) == CFDictionaryGetTypeID()) {
-        id read = ((__bridge NSDictionary *)result)[(__bridge id)kSecAttrAccessGroup];
-        if ([read isKindOfClass:NSString.class] && [read length]) g = [read copy];
-    }
-    if (result) CFRelease(result);
-    gInProbe = NO;
     if (g) {
         os_unfair_lock_lock(&gGroupLock);
         if (!gGroup) gGroup = g;
@@ -258,12 +266,15 @@ static NSString *PSGroupPath(NSString *groupIdentifier) {
 
 static atomic_bool gCloudKitHooked;
 static void PSHookCloudKit(void) {
-    if (atomic_load(&gCloudKitHooked) || !objc_getClass("CKContainer") || !objc_getClass("CKEntitlements")) return;
+    // Either class alone is hooked (Logos skips a missing one): a renamed private CKEntitlements must not cost the
+    // CKContainer hook.
+    if (atomic_load(&gCloudKitHooked) || (!objc_getClass("CKContainer") && !objc_getClass("CKEntitlements"))) return;
     if (!atomic_exchange(&gCloudKitHooked, true)) %init(PikoSideloadCloudKit);
 }
 
-// First of Piko's initialisers (priority 101), before any of them can load a framework that uses the keychain.
-__attribute__((constructor(101))) static void PikoSideloadInit(void) {
+// Run from +load (below), before any of Piko's initialisers can load a framework that uses the keychain: dyld runs an
+// image's +load methods before its initialisers, while constructor priorities don't order initialisers on Mach-O.
+static void PikoSideloadInit(void) {
     // Only in a sideloaded app (Piko inside the app's own folder), and not next to zxPluginsInject. The app's folder
     // as dyld names it (from the main executable's path), so the image paths compare in the same form.
     const char *exe = _dyld_get_image_name(0);
@@ -300,3 +311,12 @@ __attribute__((constructor(101))) static void PikoSideloadInit(void) {
     %init(PikoSideload);
     PSHookCloudKit();
 }
+
+@interface PikoSideloadLoader : NSObject
+@end
+
+@implementation PikoSideloadLoader
++ (void)load {
+    PikoSideloadInit();
+}
+@end

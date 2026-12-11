@@ -50,8 +50,12 @@ echo "== cargo: the core for aarch64-apple-ios (Piko.dylib), and with DeepFilter
 "$P/native/pikodf/fetch.sh" --model-only
 # tract's ARM kernels are assembled by cc-rs: Theos's clang and SDK stand in for xcrun.
 SDK="$(ls -d "$THEOS"/sdks/iPhoneOS*.sdk | head -1)"
+# No build-machine paths in the dylibs (panic locations, C __FILE__): the cargo registry and this tree are remapped.
+CH="${CARGO_HOME:-$HOME/.cargo}"
 (cd "$P/core" && export SDKROOT="$SDK" CC_aarch64_apple_ios="$THEOS/toolchain/linux/iphone/bin/clang" \
   AR_aarch64_apple_ios="$THEOS/toolchain/linux/iphone/bin/ar" IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+  RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$CH=/cargo --remap-path-prefix=$P=/piko" \
+  CFLAGS_aarch64_apple_ios="-ffile-prefix-map=$CH=/cargo -ffile-prefix-map=$P=/piko" \
   && cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios -j 24 \
   && CARGO_TARGET_DIR=target-denoise cargo rustc --release --lib --crate-type staticlib --target aarch64-apple-ios -j 24 --features denoise)
 
@@ -165,8 +169,14 @@ if [ "$(cat "$FAST/.piko-patch" 2>/dev/null)" != "$patch_sum" ] || [ ! -f "$FAST
   git -C "$FAST" reset -q --hard "$(pin git-tag)"
   git -C "$FAST" clean -q -fd src/  # files an older patch added must not be compiled in
   git -C "$FAST" -c user.name=piko -c user.email=piko@users.noreply.github.com am -q "$IOS/nfb/piko-fast.patch"
-  # At most 24 threads: nproc (also inside FFmpeg's script) follows the CPU affinity.
-  (cd "$FAST" && taskset -c "0-$(( $(nproc) > 24 ? 23 : $(nproc) - 1 ))" ./build-fast.sh)
+  # At most 24 threads: nproc (also inside FFmpeg's script) follows the CPU affinity. The first 24 CPUs this
+  # process may use, so a mask without CPU 0 works too; without taskset, the build runs as it is.
+  cpus="$(python3 -I -c 'import os; print(",".join(map(str, sorted(os.sched_getaffinity(0))[:24])))' 2>/dev/null || true)"
+  if [ -n "$cpus" ] && command -v taskset >/dev/null; then
+    (cd "$FAST" && taskset -c "$cpus" ./build-fast.sh)
+  else
+    (cd "$FAST" && ./build-fast.sh)
+  fi
   echo "$patch_sum" > "$FAST/.piko-patch"
 fi
 
@@ -196,16 +206,25 @@ rm -rf "$fw/CydiaSubstrate.framework" "$fw/zxPluginsInject.dylib"
 app="$tmp/Payload/Twitter.app"
 exe="$(python3 -I -c 'import plistlib,sys;print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleExecutable"])' "$app/Info.plist")"
 python3 -I "$IOS/drop-load.py" "$app/$exe" zxPluginsInject.dylib libbhFLEX.dylib CydiaSubstrate
-# Every Mach-O the app carries: none may load CydiaSubstrate, zxPluginsInject or FLEX under its eager name.
-# (grep reads all of otool's output, not grep -q: see the dev-code check above.)
+# Every Mach-O the app carries (found by magic: some ship without the execute bit): none may load CydiaSubstrate,
+# zxPluginsInject or FLEX under its eager name. (grep reads all of otool's output, not grep -q: see above.)
 while IFS= read -r -d '' d; do
-  file -b "$d" | grep 'Mach-O' >/dev/null || continue
   # load commands only (otool -L also prints a dylib's own install name: libbhFLEX-lazy's is still @rpath/libbhFLEX.dylib)
   if llvm-otool -l "$d" | awk '/cmd LC_(LOAD|LOAD_WEAK|REEXPORT|LOAD_UPWARD|LAZY_LOAD)_DYLIB$/ {l = 1; next} l && $1 == "name" {print $2; l = 0}' |
       grep -E 'CydiaSubstrate|zxPluginsInject|/libbhFLEX\.dylib' >/dev/null; then
     echo "${d#$app/} still loads CydiaSubstrate, zxPluginsInject or libbhFLEX.dylib" >&2; exit 1
   fi
-done < <(find "$app" -type f \( -name '*.dylib' -o -perm -u+x \) -print0)
+done < <(python3 -I - "$app" <<'PY'
+import os, sys
+MAGIC = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"}
+for root, _, files in os.walk(sys.argv[1]):
+    for f in files:
+        p = os.path.join(root, f)
+        if os.path.islink(p): continue
+        with open(p, "rb") as fh:
+            if fh.read(4) in MAGIC: sys.stdout.write(p + "\0")
+PY
+)
 rm -f "$ipa"
 (cd "$tmp" && zip -qry "$ipa" Payload)
 rm -rf "$tmp"

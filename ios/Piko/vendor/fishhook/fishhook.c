@@ -116,9 +116,11 @@ static void perform_rebinding_with_section(struct rebindings_entry *rebindings,
                                            intptr_t slide,
                                            nlist_t *symtab,
                                            char *strtab,
-                                           uint32_t *indirect_symtab) {
+                                           uint32_t *indirect_symtab,
+                                           bool is_data_const) {
   uint32_t *indirect_symbol_indices = indirect_symtab + section->reserved1;
   void **indirect_symbol_bindings = (void **)((uintptr_t)slide + section->addr);
+  bool made_writable = false;
 
   for (uint i = 0; i < section->size / sizeof(void *); i++) {
     uint32_t symtab_index = indirect_symbol_indices[i];
@@ -147,6 +149,7 @@ static void perform_rebinding_with_section(struct rebindings_entry *rebindings,
            **/
           err = vm_protect (mach_task_self (), (uintptr_t)indirect_symbol_bindings, section->size, 0, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
           if (err == KERN_SUCCESS) {
+            made_writable = true;
             /**
              * Once we failed to change the vm protection, we
              * MUST NOT continue the following write actions!
@@ -161,6 +164,10 @@ static void perform_rebinding_with_section(struct rebindings_entry *rebindings,
       cur = cur->next;
     }
   symbol_loop:;
+  }
+  // Piko: __DATA_CONST goes back to read-only once patched (callers serialise rebinding); __DATA stays as it was.
+  if (made_writable && is_data_const) {
+    vm_protect(mach_task_self(), (uintptr_t)indirect_symbol_bindings, section->size, 0, VM_PROT_READ);
   }
 }
 
@@ -212,14 +219,15 @@ static void rebind_symbols_for_image(struct rebindings_entry *rebindings,
           strcmp(cur_seg_cmd->segname, SEG_DATA_CONST) != 0) {
         continue;
       }
+      bool is_data_const = strcmp(cur_seg_cmd->segname, SEG_DATA_CONST) == 0;
       for (uint j = 0; j < cur_seg_cmd->nsects; j++) {
         section_t *sect =
           (section_t *)(cur + sizeof(segment_command_t)) + j;
         if ((sect->flags & SECTION_TYPE) == S_LAZY_SYMBOL_POINTERS) {
-          perform_rebinding_with_section(rebindings, sect, slide, symtab, strtab, indirect_symtab);
+          perform_rebinding_with_section(rebindings, sect, slide, symtab, strtab, indirect_symtab, is_data_const);
         }
         if ((sect->flags & SECTION_TYPE) == S_NON_LAZY_SYMBOL_POINTERS) {
-          perform_rebinding_with_section(rebindings, sect, slide, symtab, strtab, indirect_symtab);
+          perform_rebinding_with_section(rebindings, sect, slide, symtab, strtab, indirect_symtab, is_data_const);
         }
       }
     }

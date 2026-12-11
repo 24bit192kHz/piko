@@ -74,7 +74,7 @@ def main():
         if cmd in DYLIB_CMDS:
             old_ord += 1
             name_off = struct.unpack_from('<I', raw, 8)[0]
-            if name_off >= size:
+            if name_off < 24 or name_off >= size:  # the name follows struct dylib_command (24 bytes)
                 fail('dylib name offset out of bounds')
             lib = raw[name_off:].split(b'\0', 1)[0].decode()
             if cmd in (LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB) and lib.rsplit('/', 1)[-1] in names:

@@ -1,8 +1,8 @@
 From 81a6c0f5253a285426720c651873856a4023ec1e Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 1/8] Piko: release build on Linux, FFmpeg loaded on first use,
- faster launch hooks
+Subject: [PATCH 01/10] Piko: release build on Linux, FFmpeg loaded on first
+ use, faster launch hooks
 
 - build-fast.sh: BHTwitter as a release build (-Os, stripped) with Theos on Linux
 - FFmpeg (ffmpeg-kit, libav*, OpenSSL) in BHTFFmpeg.dylib, dlopen'ed on first download
@@ -301,7 +301,7 @@ index 9b50d41..4d96178 100644
 From 8560d90ec5a69f8cab9e9c3125503db5d72333e6 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 2/8] build-fast.sh: own xcrun stand-in, OpenSSL pinned to
+Subject: [PATCH 02/10] build-fast.sh: own xcrun stand-in, OpenSSL pinned to
  openssl-3.6.5
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -351,7 +351,7 @@ index f2e67ec..6d2e820 100755
 From 598c03edbf4fe32012cfbc2360e10502638a54a7 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 3/8] Piko: own MSHookMessageEx, shared header globals, safer
+Subject: [PATCH 03/10] Piko: own MSHookMessageEx, shared header globals, safer
  FFmpeg loading
 
 - BHTHook.m: MSHookMessageEx on the ObjC runtime; with -ignore_auto_link CydiaSubstrate (ElleKit) is not linked
@@ -1076,7 +1076,7 @@ index 2ae11ba..59446fa 100644
 From 85943cff55e95598b760753fab4d033487e1b5cf Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 4/8] Harden raw Swift buffer reads, pin the FFmpeg archive
+Subject: [PATCH 04/10] Harden raw Swift buffer reads, pin the FFmpeg archive
 
 RemovePromotedImmersiveCards keeps the coordinator alive while its array
 buffer is edited and stops on a nil or bridged buffer (was a crash on an
@@ -1207,7 +1207,7 @@ index 6290445..1113d5c 100644
 From 35526084ad1f169702c957d2594e23a6dd456d64 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 5/8] build-fast.sh: pin OpenSSL to the tag's commit, not the
+Subject: [PATCH 05/10] build-fast.sh: pin OpenSSL to the tag's commit, not the
  tag object
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -1235,7 +1235,7 @@ index c4035a7..73403cb 100755
 From 5ff57552c5ec7987641424da69e5cf7ebdab9f90 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 6/8] build-fast.sh: create Theos's build session file for
+Subject: [PATCH 06/10] build-fast.sh: create Theos's build session file for
  named targets
 
 Theos makes .theos/build_session only as a prerequisite of `make all`; a
@@ -1268,8 +1268,8 @@ index 73403cb..403f537 100755
 From a27ab4f87df61c1d7595cbde1a0366ec5d37c343 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 7/8] Confirmations without FLEX, Debug mode loads FLEX itself,
- small fixes
+Subject: [PATCH 07/10] Confirmations without FLEX, Debug mode loads FLEX
+ itself, small fixes
 
 FLEX is only loaded in Debug mode in a Piko IPA, so ShowConfirmation's
 FLEXAlert was Nil: the like/follow/post confirmation never showed and the
@@ -1436,8 +1436,8 @@ index 7da1e15..2c15518 100644
 From f3a4a7da0c1cadbb06631b035155d532c1a38cd9 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 8/8] Yes/No labels of the confirmation alert in de, id, sv and
- uk
+Subject: [PATCH 08/10] Yes/No labels of the confirmation alert in de, id, sv
+ and uk
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -1487,6 +1487,149 @@ index 9831875..8308b04 100644
  "HIDE_VERIFIED_TWEETS" = "Приховує твіти від верифікованих користувачів із Вашої стрічки та відповідей, окрім випадків, коли автор відповів їм, або Ви читаєте цього користувача.";
 +"YES_ACTION_LABEL" = "Так";
 +"NO_ACTION_LABEL" = "Ні";
+-- 
+2.56.1
+
+
+From d86ba58675f71c0980a1218060ab8eb5535599e1 Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 01:19:49 +0300
+Subject: [PATCH 09/10] No build-machine paths in BHTFFmpeg: neutral OpenSSL
+ dirs, FFmpeg banner, file prefix maps
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build-fast.sh                        | 21 +++++++++++++++------
+ deps/ffmpeg-kit-next/build-ffmpeg.sh |  7 +++++--
+ 2 files changed, 20 insertions(+), 8 deletions(-)
+
+diff --git a/build-fast.sh b/build-fast.sh
+index 403f537..4a23772 100755
+--- a/build-fast.sh
++++ b/build-fast.sh
+@@ -3,7 +3,7 @@
+ # NeoFreeBird's releases are Theos debug builds (-O0). Needs ~/theos with the iPhoneOS26.5 SDK.
+ set -e
+ cd "$(dirname "$0")"
+-export THEOS="${THEOS:-$HOME/theos}" PATH="$PWD/.bin:$PATH" BUILD_DIR="$PWD/.ffbuild"
++export THEOS="${THEOS:-$HOME/theos}" PATH="$PWD/.bin:$PATH" BUILD_DIR="$PWD/.ffbuild" NFB_ROOT="$PWD"
+ SDK="$THEOS/sdks/iPhoneOS26.5.sdk"
+ OPENSSL_TAG=openssl-3.6.5 OPENSSL_COMMIT=c8bd5a57108599ac650bbae77fcabe3109dab2e8  # the commit of the tag (f93be98 is the tag object)
+ # xcrun stand-in (OpenSSL's ios64-xcrun target and the FFmpeg script call it): Theos's toolchain and SDK.
+@@ -14,12 +14,18 @@ T=$THEOS/toolchain/linux/iphone/bin; SDK=$THEOS/sdks/iPhoneOS26.5.sdk
+ while [ $# -gt 0 ]; do case "$1" in -sdk|--sdk) shift 2;; -f|--find) echo "$T/$2"; exit 0;; --show-sdk-path) echo "$SDK"; exit 0;; *) break;; esac; done
+ tool=$1; shift
+ case "$tool" in
+-  cc|clang|gcc) exec "$T/clang" -target arm64-apple-ios15.0 -isysroot "$SDK" "$@";;
+-  c++|clang++) exec "$T/clang++" -target arm64-apple-ios15.0 -isysroot "$SDK" "$@";;
++  cc|clang|gcc) exec "$T/clang" -target arm64-apple-ios15.0 -isysroot "$SDK" ${NFB_ROOT:+-ffile-prefix-map=$NFB_ROOT=/nfb} "$@";;
++  c++|clang++) exec "$T/clang++" -target arm64-apple-ios15.0 -isysroot "$SDK" ${NFB_ROOT:+-ffile-prefix-map=$NFB_ROOT=/nfb} "$@";;
+   *) exec "$T/$tool" "$@";;
+ esac
+ XC
+ chmod +x .bin/xcrun
++# Bump when the OpenSSL/FFmpeg build changes: their outputs are cached outside git and would be reused.
++# 2: no build-machine paths in the binaries (OpenSSL's dirs, FFmpeg's configuration banner, __FILE__).
++FFBUILD_REV=2
++if [ "$(cat "$BUILD_DIR/.rev" 2>/dev/null)" != "$FFBUILD_REV" ]; then
++  rm -rf "$BUILD_DIR" deps/ffmpeg-kit-next/build
++fi
+ if [ ! -f deps/ffmpeg-kit-next/build/lib/libffmpegkit.a ]; then
+   git submodule update --init deps/ffmpeg-kit-next/upstream deps/flex/upstream deps/CallessKit
+   # OpenSSL first, with Theos's ar/ranlib (the host's write no Mach-O index) and no loadable modules.
+@@ -27,15 +33,18 @@ if [ ! -f deps/ffmpeg-kit-next/build/lib/libffmpegkit.a ]; then
+     mkdir -p "$BUILD_DIR"; rm -rf "$BUILD_DIR/openssl"
+     git clone -q --depth 1 --branch "$OPENSSL_TAG" https://github.com/openssl/openssl.git "$BUILD_DIR/openssl"
+     [ "$(git -C "$BUILD_DIR/openssl" rev-parse HEAD)" = "$OPENSSL_COMMIT" ] || { echo "OpenSSL $OPENSSL_TAG is not the pinned commit" >&2; exit 1; }
++    # Neutral prefix and openssldir (they are compiled in as OPENSSLDIR/ENGINESDIR/MODULESDIR), installed via DESTDIR.
+     (cd "$BUILD_DIR/openssl" && IPHONEOS_DEPLOYMENT_TARGET=15.0 ./Configure ios64-xcrun no-shared no-tests no-module no-apps \
+-      --prefix="$BUILD_DIR/openssl-install" -mios-version-min=15.0 AR="$THEOS/toolchain/linux/iphone/bin/ar" \
+-      RANLIB="$THEOS/toolchain/linux/iphone/bin/ranlib" && make -j"$(nproc)" && make install_sw)
++      --prefix=/usr/local --openssldir=/etc/ssl -mios-version-min=15.0 AR="$THEOS/toolchain/linux/iphone/bin/ar" \
++      RANLIB="$THEOS/toolchain/linux/iphone/bin/ranlib" && make -j"$(nproc)" && make install_sw DESTDIR="$BUILD_DIR/openssl-stage")
++    rm -rf "$BUILD_DIR/openssl-install" && mv "$BUILD_DIR/openssl-stage/usr/local" "$BUILD_DIR/openssl-install"
+   fi
+   ./deps/ffmpeg-kit-next/build-ffmpeg.sh
++  echo "$FFBUILD_REV" > "$BUILD_DIR/.rev"
+ fi
+ # Theos's clang 17 can't use the 26.5 SDK's module maps: plain headers, UIUtilities from SubFrameworks, and the
+ # frameworks modules would have auto-linked.
+-F="-fno-modules -F$SDK/System/Library/SubFrameworks"
++F="-fno-modules -F$SDK/System/Library/SubFrameworks -ffile-prefix-map=$PWD=/nfb"
+ # Theos makes .theos/build_session only for `make all`; named targets need it to exist already.
+ mkdir -p .theos && touch .theos/build_session
+ for t in BHTwitter BHTFFmpeg; do
+diff --git a/deps/ffmpeg-kit-next/build-ffmpeg.sh b/deps/ffmpeg-kit-next/build-ffmpeg.sh
+index a57599b..31f7a1c 100755
+--- a/deps/ffmpeg-kit-next/build-ffmpeg.sh
++++ b/deps/ffmpeg-kit-next/build-ffmpeg.sh
+@@ -59,11 +59,11 @@ mkdir -p "$BUILD/bin"
+ # Wrapper compilers so build systems that mangle multi-word CC still work.
+ cat > "$BUILD/bin/ios-clang" <<EOF
+ #!/usr/bin/env bash
+-exec "$CC_BIN" -target arm64-apple-ios$MIN_IOS -isysroot "$SDK" -miphoneos-version-min=$MIN_IOS "\$@"
++exec "$CC_BIN" -target arm64-apple-ios$MIN_IOS -isysroot "$SDK" -miphoneos-version-min=$MIN_IOS -ffile-prefix-map=$BUILD=/build -ffile-prefix-map=$KIT_DIR=/kit "\$@"
+ EOF
+ cat > "$BUILD/bin/ios-clang++" <<EOF
+ #!/usr/bin/env bash
+-exec "$CXX_BIN" -target arm64-apple-ios$MIN_IOS -isysroot "$SDK" -miphoneos-version-min=$MIN_IOS "\$@"
++exec "$CXX_BIN" -target arm64-apple-ios$MIN_IOS -isysroot "$SDK" -miphoneos-version-min=$MIN_IOS -ffile-prefix-map=$BUILD=/build -ffile-prefix-map=$KIT_DIR=/kit "\$@"
+ EOF
+ chmod +x "$BUILD/bin/ios-clang" "$BUILD/bin/ios-clang++"
+ 
+@@ -144,6 +144,9 @@ if [[ ! -f "$FFMPEG_PREFIX/lib/libavcodec.a" ]]; then
+         --enable-muxer=mp4,gif \
+         --enable-filter=scale,format,null,anull,split,palettegen,paletteuse \
+         --enable-bsf=aac_adtstoasc,extract_extradata
++    # The configuration banner compiled into libavutil lists every configure argument (prefix, -I paths): no
++    # build-machine paths in the binary.
++    sed -i.orig -e "s#$BUILD#/build#g" -e "s#$KIT_DIR#/kit#g" config.h && rm -f config.h.orig
+     make -j"$JOBS"
+     make install
+     # Keep the tree for config.h (the kit build needs it), drop the objects.
+-- 
+2.56.1
+
+
+From c232be1ba2a99e3b2dbd85325bd30465d92f77a0 Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 01:33:54 +0300
+Subject: [PATCH 10/10] FFmpeg banner: toolchain paths too
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ build-fast.sh                        | 3 ++-
+ deps/ffmpeg-kit-next/build-ffmpeg.sh | 3 ++-
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/build-fast.sh b/build-fast.sh
+index 4a23772..e7c3f27 100755
+--- a/build-fast.sh
++++ b/build-fast.sh
+@@ -22,7 +22,8 @@ XC
+ chmod +x .bin/xcrun
+ # Bump when the OpenSSL/FFmpeg build changes: their outputs are cached outside git and would be reused.
+ # 2: no build-machine paths in the binaries (OpenSSL's dirs, FFmpeg's configuration banner, __FILE__).
+-FFBUILD_REV=2
++# 3: also the toolchain paths (--ar/--ranlib/--nm) in FFmpeg's banner.
++FFBUILD_REV=3
+ if [ "$(cat "$BUILD_DIR/.rev" 2>/dev/null)" != "$FFBUILD_REV" ]; then
+   rm -rf "$BUILD_DIR" deps/ffmpeg-kit-next/build
+ fi
+diff --git a/deps/ffmpeg-kit-next/build-ffmpeg.sh b/deps/ffmpeg-kit-next/build-ffmpeg.sh
+index 31f7a1c..b9c4dce 100755
+--- a/deps/ffmpeg-kit-next/build-ffmpeg.sh
++++ b/deps/ffmpeg-kit-next/build-ffmpeg.sh
+@@ -146,7 +146,8 @@ if [[ ! -f "$FFMPEG_PREFIX/lib/libavcodec.a" ]]; then
+         --enable-bsf=aac_adtstoasc,extract_extradata
+     # The configuration banner compiled into libavutil lists every configure argument (prefix, -I paths): no
+     # build-machine paths in the binary.
+-    sed -i.orig -e "s#$BUILD#/build#g" -e "s#$KIT_DIR#/kit#g" config.h && rm -f config.h.orig
++    sed -i.orig -e "s#$BUILD#/build#g" -e "s#$KIT_DIR#/kit#g" -e "s#${THEOS:-/nonexistent}#/theos#g" \
++        -e "s#$HOME#/home#g" config.h && rm -f config.h.orig
+     make -j"$JOBS"
+     make install
+     # Keep the tree for config.h (the kit build needs it), drop the objects.
 -- 
 2.56.1
 

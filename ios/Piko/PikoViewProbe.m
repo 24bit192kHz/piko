@@ -558,4 +558,30 @@ __attribute__((constructor)) static void PVPRenderHooks(void) {
         }];
     });
 }
+
+// Settings page probe: when X's settings list appears, its class chain, the navigation stack and its view tree go to
+// Documents/settingsprobe.txt (for placing the NeoFreeBird/Piko entry on X 12.50's XSettings page).
+static void (*PVPOrigDidAppear)(UIViewController *, SEL, BOOL);
+static void PVPDidAppear(UIViewController *self, SEL _cmd, BOOL animated) {
+    PVPOrigDidAppear(self, _cmd, animated);
+    NSString *name = NSStringFromClass(self.class);
+    if (![name containsString:@"Settings"]) return;
+    NSMutableString *out = [NSMutableString string];
+    [out appendFormat:@"== %@ (", name];
+    for (Class c = class_getSuperclass(self.class); c; c = class_getSuperclass(c)) [out appendFormat:@"%@ < ", NSStringFromClass(c)];
+    [out appendString:@")\nstack:"];
+    for (UIViewController *vc in self.navigationController.viewControllers) [out appendFormat:@" %@", NSStringFromClass(vc.class)];
+    [out appendFormat:@"\nparent: %@ children: %@\n", NSStringFromClass(self.parentViewController.class), [self.childViewControllers valueForKey:@"class"]];
+    PVPDump(self.view, 0, out);
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *path = [docs stringByAppendingPathComponent:@"settingsprobe.txt"];
+    NSString *old = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] ?: @"";
+    if (old.length > 2000000) old = @"";
+    [[old stringByAppendingString:out] writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+__attribute__((constructor)) static void PVPSettingsProbeInit(void) {
+    Method m = class_getInstanceMethod(UIViewController.class, @selector(viewDidAppear:));
+    PVPOrigDidAppear = (void *)method_getImplementation(m);
+    method_setImplementation(m, (IMP)PVPDidAppear);
+}
 #endif

@@ -16,7 +16,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | **Block redirecting to X Lite**<br>Blocks redirecting to the new X Android UI on launch | android: X for Android's redirect to its new UI |  |
 | **Block update screen**<br>Blocks the 'This app is out of date' update screen from being shown on launch | piko: on the Piko screen |  |
 | **Bring back twitter**<br>Bring back old twitter logo and name | ios: build-ios.sh runs NeoFreeBird's rebrand.sh --twitter-branding (Twitter name, blue bird icons, blue launch screen), then twitter-names.py (Twitter in the 43 languages' permission texts and CFBundleName); nfb:restore_twitter_names | seen 2026-12-10: blue bird icon and "Twitter" on the home screen, blue bird in the timeline header; permission alerts said "X" (fixed by twitter-names.py, not yet on device) |
-| **Change app icon**<br> | ios: NeoFreeBird's App Icon page; ios: X for iOS's side menu is SwiftUI built from Swift-only items (no entry can be added); Piko opens from NeoFreeBird's settings (long-press the bird at the top of Home) |  |
+| **Change app icon**<br> | ios: NeoFreeBird's App Icon page; ios: X for iOS's side menu is SwiftUI built from Swift-only items (no entry can be added); Piko and NeoFreeBird are the first rows of X's own Settings (PikoSettingsEntry.m), and long-pressing the bird at the top of Home opens NeoFreeBird's settings |  |
 | **Clear tracking params**<br>Removes tracking parameters when sharing links | nfb:strip_tracking_params |  |
 | **Control video auto scroll**<br>Control video auto scroll in immersive view | ios: X for iOS's immersive player already moves on to the next video when one ends (seen 2026-12-10, m83) |  |
 | **Country filter**<br>Shows a framed flag after each author's name and hides posts from accounts based in countries you choose  | piko: on the Piko screen |  |
@@ -128,7 +128,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `MISC_FEATURE_FLAGS_SEARCH` |  | android: X Android feature switches |  |
 | `MISC_ROUND_OFF_NUMBERS` | Round off numbers | nfb:show_unrounded_counts |  |
 | `MISC_DEBUG_MENU` | Enable debug menu for posts | nfb:flex_twitter |  |
-| `MISC_QUICK_SETTINGS_BUTTON` | Enable quick settings | ios: X for iOS's side menu is SwiftUI built from Swift-only items (no entry can be added); Piko opens from NeoFreeBird's settings (long-press the bird at the top of Home) |  |
+| `MISC_QUICK_SETTINGS_BUTTON` | Enable quick settings | ios: X for iOS's side menu is SwiftUI built from Swift-only items (no entry can be added); Piko and NeoFreeBird are the first rows of X's own Settings (PikoSettingsEntry.m), and long-pressing the bird at the top of Home opens NeoFreeBird's settings |  |
 | `MISC_HIDE_SOCIAL_PROOF` | Hide followed by context | piko: on the Piko screen |  |
 | `MISC_HIDE_SEARCH_SUGGESTIONS` | Hide search suggestions | piko: on the Piko screen | pass 2026-12-10: off-equivalent build without the hook (m66) → empty search field shows "Letzte Suchanfragen: nasa"; with it, default on (m67) → the empty field shows nothing; turning it off not re-checked on device (the hook only reads the setting) |
 | `MISC_PAUSE_SEARCH_SUGGESTIONS` | Pause search suggestions | nfb:no_history |  |

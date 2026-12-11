@@ -11,7 +11,7 @@ with the icon pack its release workflow uses, so the app is named "Twitter", has
 bird icons, and NeoFreeBird defaults to Twitter's names ("Tweet", "Retweet"), the blue
 launch screen and the blue bird in the top bar. Liquid Glass stays off (NeoFreeBird's default).
 
-**Settings:** long-press the bird at the top of Home → NeoFreeBird's settings → **Piko** (first row).
+**Settings:** X's Settings (side menu → Settings and privacy) → **Piko**, the first row (NeoFreeBird is the second). Long-pressing the bird at the top of Home also opens NeoFreeBird's settings, with Piko first.
 
 ## One source for both apps
 
