@@ -132,3 +132,13 @@ static NSString *PPIBare(NSString *s) {
     %orig;
 }
 %end
+
+// Android's MISC_HIDE_RECOMMENDED_USERS (hideRecommendedUsers): the accounts X recommends on a profile after you
+// follow it are left out (X shows the module only when the list has entries).
+%hook T1ProfileUserViewModel
+- (NSArray *)clusterFollowRecommendations {
+    NSUserDefaults *d = PikoDefaults();
+    BOOL hide = ![d objectForKey:@"misc_hide_recommended_users"] || [d boolForKey:@"misc_hide_recommended_users"];
+    return hide ? @[] : %orig;
+}
+%end

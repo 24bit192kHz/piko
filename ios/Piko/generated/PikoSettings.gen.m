@@ -45,6 +45,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"hide_withheld": @[@(PikoSettingBool), @YES],
         @"misc_block_update_screen": @[@(PikoSettingBool), @YES],
         @"misc_hide_comm_notes": @[@(PikoSettingBool), @NO],
+        @"misc_hide_recommended_users": @[@(PikoSettingBool), @YES],
         @"misc_hide_search_suggestions": @[@(PikoSettingBool), @YES],
         @"misc_hide_social_proof": @[@(PikoSettingBool), @NO],
         @"more_info_on_profile": @[@(PikoSettingBool), @YES],
@@ -157,6 +158,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_button", @"desc": @"piko_pref_voice_note_cut_button_desc", @"key": @"voice_note_cut_button"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_denoise", @"desc": @"piko_pref_voice_note_denoise_desc", @"key": @"voice_note_denoise"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_block_update_screen", @"desc": @"piko_pref_block_update_screen_desc", @"key": @"misc_block_update_screen"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_rec_users", @"desc": @"", @"key": @"misc_hide_recommended_users"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_social_proof", @"desc": @"piko_pref_hide_social_proof_desc", @"key": @"misc_hide_social_proof"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_search_suggestion", @"desc": @"piko_pref_search_suggestion_desc", @"key": @"misc_hide_search_suggestions"}]},
         @{@"section": @"Customise", @"title": @"piko_title_customisation", @"rows": @[

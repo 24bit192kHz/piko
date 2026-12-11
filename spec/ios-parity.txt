@@ -31,11 +31,10 @@ MISC_FONT                       ios: always Apple's system font, Android's defau
 MISC_DISABLE_SCREENSHOT_DETECTION nfb:block_screenshot_detection
 MISC_HIDE_FAB                   nfb:hide_tweet_button
 MISC_HIDE_FAB_BTN               nfb:hide_tweet_button
-MISC_HIDE_RECOMMENDED_USERS     nfb:hide_who_to_follow
 MISC_HIDE_VIEW_COUNT            nfb:hide_view_count
 MISC_ROUND_OFF_NUMBERS          nfb:show_unrounded_counts
 MISC_DEBUG_MENU                 nfb:flex_twitter
-MISC_QUICK_SETTINGS_BUTTON      ios: Piko opens from NeoFreeBird's settings (long-press the bird at the top of Home)
+MISC_QUICK_SETTINGS_BUTTON      ios: X for iOS's side menu is SwiftUI built from Swift-only items (no entry can be added); Piko opens from NeoFreeBird's settings (long-press the bird at the top of Home)
 MISC_PAUSE_SEARCH_SUGGESTIONS   nfb:no_history
 MISC_FEATURE_FLAGS              android: X Android feature switches (iOS: NeoFreeBird's Debug page)
 MISC_FEATURE_FLAGS_SEARCH       android: X Android feature switches
