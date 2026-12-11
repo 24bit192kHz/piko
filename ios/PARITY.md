@@ -169,7 +169,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `MUTE_ADD_MUTED_WORD_MENU` | "Add muted word" in the post menu | piko: on the Piko screen | pass 2026-12-10: "Add muted word" tile opens X's own muted word composer for the account (as Android opens X's composer) |
 | `MUTE_HIDE_REPLIES_TO_HIDDEN` | Hide replies to hidden posts | piko: on the Piko screen |  |
 | `HIDE_UNFOLLOWED_THREADS` | Hide threads started by people you don't follow | piko: on the Piko screen |  |
-| `HIDE_GROK` | Hide Grok | nfb:hide_grok_analyze,hide_grok_create,hide_grok_sidebar |  |
+| `HIDE_GROK` | Hide Grok | nfb:hide_grok_analyze,hide_grok_create,hide_grok_sidebar | pass 2026-12-11 (m141): X for iOS reads grok_ios_v2_dash_new_badge_enabled (tab badge), grok_ios_author_view_analyze_button_fetch_trends_enabled and grok_ios_gix_image_transfer_cta_enabled as off (Piko dev log) with NeoFreeBird's Grok switches at their default (on) |
 | `VOICE_POST_BUTTON` | Voice post button in the composer | ios: X for iOS has its own voice post button |  |
 | `VOICE_NOTE_CUT_SENT` | Remove pauses from voice notes you send | piko: on the Piko screen | partial 2026-12-10: the take is cut in place inside X Chat's recorder callback before X reads it (test clip 11.25 s → 4.92 s); sending itself not reachable on the emulator (no microphone input, X drops the empty take) |
 | `VOICE_NOTE_CUT_BUTTON` | Pause-free button on voice notes | piko: on the Piko screen | pass 2026-12-10: scissors under the time; tap cuts a 22.46 s note to 20.17 s in ~1 s, label "0:22 → 0:20", X's player opens the pause-free copy and plays it; tap again: back to the original (player opens the original), scissors dimmed |

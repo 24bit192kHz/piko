@@ -19,7 +19,7 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 - **CUSTOM_DEF_REPLY_SORTING**: Same: Android Relevance = X's own order = nfb default_reply_sort 0.
 - **CUSTOM_NAVBAR_TABS**: Fixed (m135): Android's list default hides the Grok tab (Pref.LIST_DEFAULTS); iOS now has the setting (was wrongly mapped to nfb tab_bar_theming), same default, filtering X's tab entries by panel. X for iOS also has Communities and Profile tabs that X for Android lacks; the setting can hide them.
 - **Download all (long press on the download button)**: Fixed (m140): every photo at full size and every video/GIF at its best mp4, saved to Photos together, "Download started" toast; no media → "No media found".
-- **HIDE_GROK**: Android HIDE_GROK turns off Grok buttons, prompts and the tab badge (feature flags), not the tab. Open on iOS: the Grok tab badge.
+- **HIDE_GROK**: Fixed (m141): besides NeoFreeBird's three Grok switches, the X for iOS switches matching Android's 14 grok_* flags read off while they are on (PikoSwitches.x): tab badge (grok_ios_v2_dash_new_badge_enabled), share card, ads/trend analysis, Imagine and "download Grok" prompts, Grok-bot post/reply prompts; device log shows X reading them off.
 
 ## All rows
 
@@ -159,4 +159,4 @@ Device check 2026-12-11: Android = rig2 (plus.15, settings reset to defaults), i
 
 - COUNTRY_X_LOOKUP: iOS asks only the shared cache; Android also asks X (AboutAccountQuery) for handles the cache lacks. About 5% of headers on Home stay without a flag.
 - Action bar: Android's thumbs-down is X for iOS's frown button (same action).
-- Grok tab badge (HIDE_GROK) and the other rows marked behavior-mismatch above.
+- The other first-pass rows marked behavior-mismatch above (being verified one by one).
