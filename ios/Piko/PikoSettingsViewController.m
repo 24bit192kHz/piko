@@ -141,6 +141,7 @@ static NSString *PikoAppend(NSString *desc, NSString *value) {
 /// The summary with the row's current value (after PikoValueMark) on its own line in the tint colour, so it reads as
 /// the value rather than as a stray label (as Android's preference summary sets it apart).
 static id PikoSummary(NSString *desc, UIColor *tint) {
+    if (!desc.length) return desc;  // [nil rangeOfString:] is {0, 0}, not NSNotFound
     NSRange mark = [desc rangeOfString:PikoValueMark options:NSBackwardsSearch];
     if (mark.location == NSNotFound) return desc;
     UIFont *plain = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
