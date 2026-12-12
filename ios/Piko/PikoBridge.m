@@ -306,7 +306,9 @@ static void PikoOpen(void) {
     NSDictionary *values = [NSDictionary dictionaryWithContentsOfURL:set];
     // "__reset": back to Piko's defaults first (the test sets only what it names).
     if ([values[@"__reset"] boolValue]) [PikoDefaults() removePersistentDomainForName:@"piko"];
-    [values enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { [PikoDefaults() setObject:v forKey:k]; }];
+    [values enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) {
+        if (![k hasPrefix:@"__"]) [PikoDefaults() setObject:v forKey:k];
+    }];
     if (values) [NSFileManager.defaultManager removeItemAtURL:set error:nil];
 #endif
 #ifdef PIKO_DEV

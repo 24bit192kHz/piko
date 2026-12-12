@@ -453,6 +453,11 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
     f.dateFormat = @"yyyy_MM_dd_HH_mm_ss";
     NSURL *file = [[NSURL fileURLWithPath:NSTemporaryDirectory()]
         URLByAppendingPathComponent:[NSString stringWithFormat:@"backup_%@.json", [f stringFromDate:NSDate.date]]];
+#ifdef PIKO_DEV
+    // Dev builds: a copy the test rig reads over AFC.
+    [json writeToFile:[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject
+                          stringByAppendingPathComponent:@"piko-export.json"] atomically:YES];
+#endif
     if (![json writeToURL:file atomically:YES]) {
         [self say:[NSString stringWithFormat:PikoString(@"piko_pref_export_failed"), @"Piko"]];
         return;
