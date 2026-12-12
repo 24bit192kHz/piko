@@ -8,6 +8,9 @@
 #import "PikoSettings.gen.h"
 #import "PikoLookup.h"
 #import "PikoHiddenLog.h"
+#import "PikoMenu.h"
+
+void PikoDeletedPage(NSString *postID);
 #ifdef PIKO_DEV
 #import "PikoDevLogin.h"
 #endif
@@ -469,6 +472,7 @@ static void ApplyEffects(const char *effects) {
         if ([h isKindOfClass:NSString.class]) PikoLookupRequest(h);
     }
     if ([fx[@"countriesChanged"] boolValue] || [fx[@"learned"] count]) PikoCountriesChanged();
+    if ([fx[@"deletedPage"] isKindOfClass:NSString.class]) PikoDeletedPage(fx[@"deletedPage"]);
 }
 
 /// Debug ("piko_debug" on): each GraphQL response with its request and the core's config goes to
@@ -560,6 +564,31 @@ static void PikoResponseLog(NSData *body) {
     });
 }
 
+#ifdef PIKO_DEV
+/// Dev builds: Documents/piko-fake-deleted holds a post id; its page's answers become X's answer for a deleted post
+/// (the post's entry without the post), the deleted-post page test without deleting anything.
+static NSData *DevFakeDeleted(NSString *url, NSString *variables, NSData *data) {
+    if ([url rangeOfString:@"/ConversationTimeline"].location == NSNotFound) return data;
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *fake = [[NSString stringWithContentsOfFile:[docs stringByAppendingPathComponent:@"piko-fake-deleted"]
+                                                encoding:NSUTF8StringEncoding error:nil]
+        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!fake.length || [variables rangeOfString:[NSString stringWithFormat:@"\"focal_tweet_id\":\"%@\"", fake]].location == NSNotFound ||
+        [variables rangeOfString:@"\"cursor\""].location != NSNotFound)
+        return data;
+    NSString *gone = [NSString stringWithFormat:
+        @"{\"data\":{\"threaded_conversation_with_injections_v2\":{\"id\":\"RankedRepliesProduct-Timeline\",\"instructions\":["
+        @"{\"__typename\":\"TimelineClearCache\"},{\"__typename\":\"TimelineAddEntries\",\"entries\":[{\"content\":"
+        @"{\"__typename\":\"TimelineTimelineItem\",\"client_event_info\":{\"component\":\"tweet\",\"element\":\"tweet\"},"
+        @"\"content\":{\"__typename\":\"TimelineTweet\",\"timeline_tweet_display_type\":\"Tweet\",\"tweet_results\":"
+        @"{\"rest_id\":\"%@\"}}},\"entry_id\":\"tweet-%@\",\"sort_index\":\"2\"}]},"
+        @"{\"__typename\":\"TimelineTerminateTimeline\",\"direction\":\"Top\"},"
+        @"{\"__typename\":\"TimelineTerminateTimeline\",\"direction\":\"Bottom\"}]}}}", fake, fake];
+    PikoMenuLog([@"fake deleted: " stringByAppendingString:fake]);
+    return [gone dataUsingEncoding:NSUTF8StringEncoding];
+}
+#endif
+
 NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
     if (data.length == 0) return nil;
     NSString *url = request.URL.absoluteString;
@@ -572,6 +601,10 @@ NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
     // Signed in after launch: send your id with the first response that follows.
     if (!haveMe) PikoSyncConfig();
     NSString *variables = Variables(request);
+#ifdef PIKO_DEV
+    NSData *original = data;
+    data = DevFakeDeleted(url, variables, data);
+#endif
     long long startMs = (long long)(NSDate.date.timeIntervalSince1970 * 1000);
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     int32_t changed = piko_rewrite_request(url.UTF8String, variables.UTF8String, data.bytes, data.length,
@@ -589,6 +622,9 @@ NSData *PikoRewrite(NSURLRequest *request, NSData *data) {
         ApplyEffects(effects);
         piko_free_string(effects);
     }
+#ifdef PIKO_DEV
+    if ((changed != 1 || !out) && data != original) return data;
+#endif
     if (changed != 1 || !out) return nil;
     NSData *result = [NSData dataWithBytes:out length:outLen];
     piko_free_bytes(out, outLen);
