@@ -167,6 +167,16 @@ static void PHSeenFlag(NSString *key) {
 static NSNumber *PHOverride(NSString *key) {
     NSNumber *user = PHUserFlag(key);
     if (user) return user;
+    // TIMELINE_ENABLE_VID_AUTO_ADVANCE (timeline_enable_vid_auto_advance, default off): the immersive player's
+    // auto-advance threshold, 1 (on) or -1 (off), as Android's Pref.enableVidAutoAdvance.
+    if ([key isKindOfClass:NSString.class] && [key isEqualToString:@"immersive_video_auto_advance_duration_threshold"])
+    {
+#ifdef PIKO_DEV
+        static dispatch_once_t logged;
+        dispatch_once(&logged, ^{ PikoMenuLog(@"auto-advance threshold read"); });
+#endif
+        return [PikoDefaults() boolForKey:@"timeline_enable_vid_auto_advance"] ? @1 : @-1;
+    }
     static NSDictionary<NSString *, NSArray *> *map; // switch → [value, Piko setting]
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -215,7 +225,7 @@ static BOOL PHInteresting(NSString *key) {
         if (!gPHMapKeys || !gPHGrokKeys) return;
         NSMutableSet *k = [NSMutableSet setWithArray:gPHMapKeys];
         [k addObjectsFromArray:gPHGrokKeys];
-        [k addObjectsFromArray:@[ @"ios_photo_upload_high_quality_enabled", @"photo_upload_poor_default_resolution",
+        [k addObjectsFromArray:@[ @"immersive_video_auto_advance_duration_threshold", @"ios_photo_upload_high_quality_enabled", @"photo_upload_poor_default_resolution",
                                   @"photo_upload_good_default_resolution", @"photo_upload_great_default_resolution",
                                   @"photo_upload_high_quality_images_upload_default_resolution" ]];
         NSMutableArray *p = [NSMutableArray array];

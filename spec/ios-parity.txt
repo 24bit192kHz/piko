@@ -49,7 +49,6 @@ TIMELINE_SHOW_POLL_RESULTS      nfb:show_poll_results
 MEDIA_HD_UPLOADS                nfb:upload_full_hd_videos
 TIMELINE_HIDE_IMMERSIVE_PLAYER  nfb:disable_immersive_scroll
 TIMELINE_HIDE_FORCE_TRANSLATE   nfb:disable_auto_translate
-TIMELINE_ENABLE_VID_AUTO_ADVANCE ios: X for iOS's immersive player already moves on to the next video when one ends (seen 2026-12-10, m83)
 TIMELINE_SHOW_SENSITIVE_MEDIA   nfb:disable_sensitive_tweet_warnings
 # Premium
 PREMIUM_UNDO_POSTS              nfb:undo_tweet_timeout
