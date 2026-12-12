@@ -4,6 +4,7 @@
 #import <objc/runtime.h>
 #import "PikoBridge.h"
 #import "PikoMenu.h"
+#import "PikoObjectBrowser.h"
 
 @interface TFNActionItem : NSObject
 + (instancetype)actionItemWithTitle:(NSString *)title imageName:(NSString *)imageName action:(void (^)(void))action;
@@ -378,6 +379,16 @@ NSArray *PikoPostMenuItems(PikoPost *post) {
         [items addObject:PPItem(@"piko_share_image_title", @"photo.on.rectangle", ^{
             PPAfterSheet(^{
                 if (source) PPShareAsImage(source);
+            });
+        })];
+    }
+    // Android's "Piko debug" item (piko_debug on): the post's object in the object browser.
+    if ([d boolForKey:@"piko_debug"] && post.viewModel && !PPHidden(@"piko_debug")) {
+        id model = post.viewModel;
+        [items addObject:PPItem(@"piko_debug", @"flask", ^{
+            PPAfterSheet(^{
+                UIViewController *browser = PikoObjectBrowser(model);
+                if (browser) [PPTop() presentViewController:browser animated:YES completion:nil];
             });
         })];
     }

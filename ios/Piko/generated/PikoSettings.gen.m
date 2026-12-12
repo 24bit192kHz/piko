@@ -24,6 +24,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"ads_remove_todays_news": @[@(PikoSettingBool), @YES],
         @"advanced_search": @[@(PikoSettingBool), @YES],
         @"auto_update": @[@(PikoSettingBool), @YES],
+        @"browse_object": @[@(PikoSettingBool), @YES],
         @"country_allowed": @[@(PikoSettingString), @""],
         @"country_allow_followers": @[@(PikoSettingBool), @YES],
         @"country_blocked": @[@(PikoSettingString), @"India, Israel, Yemen, South Asia, West Asia, Africa"],
