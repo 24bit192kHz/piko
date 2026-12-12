@@ -28,3 +28,5 @@ FOUNDATION_EXPORT NSBundle *PikoBundle(void);
 FOUNDATION_EXPORT void *PikoNFBSymbol(const char *name);
 /// Called when X has the first page of the Home timeline (PikoRewrite).
 FOUNDATION_EXPORT void PikoSpeedHomeLoaded(void);
+/// The server response log (LOG_RES), shared from the Logging section.
+FOUNDATION_EXPORT NSURL *PikoResponseLogURL(void);

@@ -44,6 +44,8 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"deleted_quotes": @[@(PikoSettingBool), @YES],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
+        @"logging_response": @[@(PikoSettingBool), @NO],
+        @"logging_response_overwrite_file": @[@(PikoSettingBool), @NO],
         @"media_carousel": @[@(PikoSettingBool), @YES],
         @"media_carousel_small": @[@(PikoSettingBool), @YES],
         @"misc_block_update_screen": @[@(PikoSettingBool), @YES],
@@ -229,6 +231,9 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_badge_nav_bar", @"desc": @"piko_pref_hide_badge_nav_bar_desc", @"key": @"timeline_hide_navbar_badge"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_post_inline_metrics", @"desc": @"piko_pref_hide_post_inline_metrics_desc", @"key": @"timeline_hide_post_inline_metrics"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_post_detailed_metrics", @"desc": @"piko_pref_hide_post_detailed_metrics_desc", @"key": @"timeline_hide_post_detailed_metrics"}]},
+        @{@"section": @"Logging", @"title": @"piko_title_logging", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_server_response_logging", @"desc": @"piko_pref_server_response_logging_desc", @"key": @"logging_response"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_server_response_logging_file_overwrite", @"desc": @"piko_pref_server_response_logging_file_overwrite_desc", @"key": @"logging_response_overwrite_file"}]},
         @{@"section": @"Export", @"title": @"piko_title_backup", @"rows": @[
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_import_settings", @"desc": @"piko_pref_app_restart_rec", @"key": @"import_pref"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_export_settings", @"desc": @"", @"key": @"export_pref"},

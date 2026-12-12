@@ -239,6 +239,11 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
             ] atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 3)]];
             title = PikoString(@"piko_pref_version_info");
         }
+        if ([s[@"section"] isEqualToString:@"Logging"]) {
+            // Android writes the log to Download/Piko, where a file manager opens it; here it is shared.
+            [rows addObject:@{ @"kind": @(PikoRowButton), @"title": @"x:T1Strings_T1Strings/SHARE_ACTION_LABEL",
+                               @"value": PikoResponseLogURL().lastPathComponent, @"key": @"share_response_log" }];
+        }
         if (rows.count) [out addObject:@{ @"title": title, @"rows": rows }];
     }
     for (NSString *method in methods) {
@@ -449,6 +454,15 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
         PikoLoginTokenImport(self, [tableView cellForRowAtIndexPath:ip]);
     } else if ([key isEqualToString:@"update_check_now"]) {
         PikoUpdatesCheckNow();
+    } else if ([key isEqualToString:@"share_response_log"]) {
+        NSURL *log = PikoResponseLogURL();
+        if (![NSFileManager.defaultManager fileExistsAtPath:log.path]) {
+            PikoToast([NSString stringWithFormat:@"%@: 0 B", log.lastPathComponent]);
+            return;
+        }
+        UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[ log ] applicationActivities:nil];
+        share.popoverPresentationController.sourceView = [tableView cellForRowAtIndexPath:ip] ?: self.view;
+        [self presentViewController:share animated:YES completion:nil];
     } else if (row[@"value"]) {
         // Android: tapping a version copies it.
         UIPasteboard.generalPasteboard.string = row[@"value"];

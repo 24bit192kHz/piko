@@ -56,19 +56,17 @@ PREMIUM_NAVBAR                  nfb:showCustomTabBarVC:
 # Customise
 CUSTOM_DEF_REPLY_SORTING        nfb:default_reply_sort
 REPLY_SORTING_LAST_FILTER       ios: Android's remembered sort; iOS sets the sort X opens with via NeoFreeBird's default reply sort (Customisation)
-CUSTOM_POST_FONT_SIZE           ios: iOS Dynamic Type (no font settings on iOS)
+CUSTOM_POST_FONT_SIZE           ios: X for iOS's own Font size slider (Settings > Accessibility, display, and languages > Display), the post text size
 CHANGE_APP_ICON                 ios: NeoFreeBird's App Icon page
 # Native features
 READER_MODE_KEY                 android: intent extra of Android's reader activity
 SHARE_IMAGE_ENABLED             nfb:tweet_to_image
 # Fonts (no font settings on iOS: user choice)
-ADD_FONT                        ios: no font settings on iOS
-DELETE_FONT                     ios: no font settings on iOS
-ADD_EMOJI_FONT                  ios: no font settings on iOS
-DELETE_EMOJI_FONT               ios: no font settings on iOS
+ADD_FONT                        ios: NeoFreeBird's custom font pickers (custom_fonts, regular and bold, in Customization) use an installed font; iOS cannot load a .ttf file into the app
+DELETE_FONT                     ios: turning custom_fonts off (or re-picking) clears the font; there is no font file to delete
+ADD_EMOJI_FONT                  ios: not supported, Apple Color Emoji is kept (no emoji font hook on iOS)
+DELETE_EMOJI_FONT               ios: not supported, Apple Color Emoji is kept (no emoji font hook on iOS)
 # Backup, logging, about
-LOG_RES                         android: response logging for debugging
-LOG_RES_OVRD                    android: response logging for debugging
 PATCH_INFO                      ios: the About section of the Piko screen
 APP_VERSION                     ios: the About section of the Piko screen
 PIKO_PATCHES                    android: list of applied patches
