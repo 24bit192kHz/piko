@@ -124,8 +124,8 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `MISC_HIDE_RECOMMENDED_USERS` | Hide recommended users | piko: on the Piko screen |  |
 | `MISC_HIDE_COMM_NOTES` | Hide community notes | piko: on the Piko screen |  |
 | `MISC_HIDE_VIEW_COUNT` | Hide view count | nfb:hide_view_count |  |
-| `MISC_FEATURE_FLAGS` |  | android: X Android feature switches (iOS: NeoFreeBird's Debug page) |  |
-| `MISC_FEATURE_FLAGS_SEARCH` |  | android: X Android feature switches |  |
+| `MISC_FEATURE_FLAGS` |  | ios: the Feature flags page (PikoFeatureFlags.m), applied by PikoSwitches.x |  |
+| `MISC_FEATURE_FLAGS_SEARCH` |  | ios: the switch names X reads (PikoSwitches.x), for the Feature flags search |  |
 | `MISC_ROUND_OFF_NUMBERS` | Round off numbers | nfb:!show_unrounded_counts |  |
 | `MISC_DEBUG_MENU` | Enable debug menu for posts | nfb:flex_twitter |  |
 | `MISC_QUICK_SETTINGS_BUTTON` | Enable quick settings | ios: X for iOS's side menu is SwiftUI built from Swift-only items (no entry can be added); Piko is the first row of X's own Settings (PikoSettingsEntry.m), and long-pressing the bird at the top of Home opens it too |  |
@@ -244,13 +244,13 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `EXPORT_PREF` | Export Piko settings | piko: on the Piko screen |  |
 | `NOT_INTERESTED_CLEAR` | Clear remembered authors | ios: after Piko picks "This post isn't relevant", X for iOS's row never names the author, so there is no list of authors to forget; X's own Undo stays in the row |  |
 | `UPDATE_CHECK_NOW` | Check for updates now | piko: on the Piko screen | pass 2026-12-11 (m147): Misc → Check for updates now toasts "Checking for updates…" and offers 1.0.0 even after the automatic prompt |
-| `EXPORT_FLAGS` | Export flags | android: X Android feature switches |  |
+| `EXPORT_FLAGS` | Export flags | piko: on the Piko screen |  |
 | `IMPORT_PREF` | Import Piko settings | piko: on the Piko screen |  |
-| `IMPORT_FLAGS` | Import flags | android: X Android feature switches |  |
+| `IMPORT_FLAGS` | Import flags | piko: on the Piko screen |  |
 | `PATCH_INFO` | Patch Information | ios: the About section of the Piko screen |  |
 | `RESET_PREF` | Reset Piko settings | piko: on the Piko screen |  |
-| `RESET_FLAGS` | Reset flags | android: X Android feature switches |  |
-| `FEATURE_FLAGS` | Add feature flags | android: X Android feature switches |  |
+| `RESET_FLAGS` | Reset flags | piko: on the Piko screen |  |
+| `FEATURE_FLAGS` | Add feature flags | piko: on the Piko screen |  |
 | `ADD_FONT` | Add font | ios: no font settings on iOS |  |
 | `DELETE_FONT` | Delete font | ios: no font settings on iOS |  |
 | `ADD_EMOJI_FONT` | Add emoji font | ios: no font settings on iOS |  |

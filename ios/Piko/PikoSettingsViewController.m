@@ -10,6 +10,7 @@
 #import "PikoSettings.gen.h"
 #import "PikoNFB.h"
 #import "PikoMenu.h"
+#import "PikoFeatureFlags.h"
 #import <objc/runtime.h>
 
 @interface PikoSettingsViewController () <UIDocumentPickerDelegate, UISearchResultsUpdating>
@@ -455,6 +456,14 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
         PikoToast(copied ? [NSString stringWithFormat:@"%@: %@", copied, row[@"value"]] : row[@"value"]);
     } else if ([key isEqualToString:@"piko_changelogs_title"]) {
         PikoOpenChangelogs();
+    } else if ([key isEqualToString:@"feature_flags"]) {
+        [self.navigationController pushViewController:PikoFeatureFlagsEditor() animated:YES];
+    } else if ([key isEqualToString:@"import_flags"]) {
+        PikoFeatureFlagsImport(self);
+    } else if ([key isEqualToString:@"export_flags"]) {
+        PikoFeatureFlagsExport(self, [tableView cellForRowAtIndexPath:ip]);
+    } else if ([key isEqualToString:@"reset_flags"]) {
+        PikoFeatureFlagsReset(self);
     } else if ([key isEqualToString:@"export_login_token"]) {
         PikoLoginTokenExport(self, [tableView cellForRowAtIndexPath:ip]);
     }

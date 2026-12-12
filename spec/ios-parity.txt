@@ -36,12 +36,8 @@ MISC_ROUND_OFF_NUMBERS          nfb:!show_unrounded_counts
 MISC_DEBUG_MENU                 nfb:flex_twitter
 MISC_QUICK_SETTINGS_BUTTON      ios: X for iOS's side menu is SwiftUI built from Swift-only items (no entry can be added); Piko is the first row of X's own Settings (PikoSettingsEntry.m), and long-pressing the bird at the top of Home opens it too
 MISC_PAUSE_SEARCH_SUGGESTIONS   nfb:no_history
-MISC_FEATURE_FLAGS              android: X Android feature switches (iOS: NeoFreeBird's Debug page)
-MISC_FEATURE_FLAGS_SEARCH       android: X Android feature switches
-FEATURE_FLAGS                   android: X Android feature switches
-EXPORT_FLAGS                    android: X Android feature switches
-IMPORT_FLAGS                    android: X Android feature switches
-RESET_FLAGS                     android: X Android feature switches
+MISC_FEATURE_FLAGS              ios: the Feature flags page (PikoFeatureFlags.m), applied by PikoSwitches.x
+MISC_FEATURE_FLAGS_SEARCH       ios: the switch names X reads (PikoSwitches.x), for the Feature flags search
 VOICE_POST                      ios: X for iOS records voice posts itself (the feature Android copies)
 VOICE_POST_BUTTON               ios: X for iOS has its own voice post button
 # Timeline

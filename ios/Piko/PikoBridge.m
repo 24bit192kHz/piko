@@ -283,6 +283,8 @@ static void PikoRegisterNFBDefaults(void) {
         @"tweet_to_image": @YES,            // SHARE_IMAGE_ENABLED
         @"direct_save": @YES,               // Android saves downloads without asking
         @"default_reply_sort": @1,          // REPLY_SORTING_LAST_FILTER: Android starts on Relevance
+        @"undo_tweet_timeout": @0,          // NATIVE_UNDO_POSTS: off on Android until turned on (then 10 s)
+        @"sharing_domain": @"x.com",        // CUSTOM_SHARING_DOMAIN: Android shares x.com links by default
     }];
 }
 

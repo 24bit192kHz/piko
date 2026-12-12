@@ -185,6 +185,11 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_social_proof", @"desc": @"piko_pref_hide_social_proof_desc", @"key": @"misc_hide_social_proof"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_search_suggestion", @"desc": @"piko_pref_search_suggestion_desc", @"key": @"misc_hide_search_suggestions"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_pause_search_suggestion", @"desc": @"piko_pref_pause_search_suggestion_desc", @"key": @"misc_pause_search_suggestions", @"nfb": @[@"no_history"]}]},
+        @{@"section": @"FeatureFlags", @"title": @"piko_title_feature_flags", @"rows": @[
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_feature_flags", @"desc": @"", @"key": @"feature_flags"},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_import_flags", @"desc": @"piko_pref_app_restart_rec", @"key": @"import_flags"},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_export_flags", @"desc": @"", @"key": @"export_flags"},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_pref_reset_flags", @"desc": @"", @"key": @"reset_flags"}]},
         @{@"section": @"Customise", @"title": @"piko_title_customisation", @"rows": @[
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_profiletabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_profile_tabs", @"options": @[@[@"tweets", @"x:T1Strings_T1Strings/TWEETS_LABEL"], @[@"tweets_replies", @"x:T1Strings_T1Strings/USER_PROFILE_REPLIES_TAB_LABEL"], @[@"subs", @"x:T1Strings_T1Strings/SUPER_FOLLOW_PROFILE_TIMELINE_TITLE"], @[@"highlights", @"x:T1Strings_T1Strings/USER_PROFILE_HIGHLIGHTS_LABEL"], @[@"articles", @"x:T1Strings_T1Strings/USER_PROFILE_ARTICLES_LABEL"], @[@"media", @"x:T1Strings_T1Strings/PREFERENCES_AX_MEDIA_SECTION_HEADER"]]},
             @{@"kind": @(PikoRowList), @"title": @"piko_pref_customisation_timelinetabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_timeline_tabs", @"options": @[@[@"show_both", @"piko_pref_customisation_timelinetabs_both"], @[@"hide_forYou", @"piko_pref_customisation_timelinetabs_foryou"], @[@"hide_following", @"piko_pref_customisation_timelinetabs_following"]]},
