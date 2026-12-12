@@ -19,8 +19,8 @@
 # Env: THEOS (default ~/theos), cyan on PATH, the aarch64-apple-ios Rust target.
 set -euo pipefail
 
-NFB_VERSION="${NFB_VERSION:-7.4.0}"
-NFB_X="${NFB_X:-12.46.1}"   # the X version NeoFreeBird's own sideloaded IPA carries
+NFB_VERSION="${NFB_VERSION:-7.4.2}"
+NFB_X="${NFB_X:-12.51}"   # the X version NeoFreeBird's own sideloaded IPA carries
 
 P="$(cd "$(dirname "$0")/.." && pwd)"
 IOS="$P/ios"

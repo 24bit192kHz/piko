@@ -1,7 +1,7 @@
-From 81a6c0f5253a285426720c651873856a4023ec1e Mon Sep 17 00:00:00 2001
+From 0d595072cd1bce512b12c91f98f41ea6162addbf Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 01/11] Piko: release build on Linux, FFmpeg loaded on first
+Subject: [PATCH 01/12] Piko: release build on Linux, FFmpeg loaded on first
  use, faster launch hooks
 
 - build-fast.sh: BHTwitter as a release build (-Os, stripped) with Theos on Linux
@@ -19,7 +19,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/Core/BHTFFmpeg.m                          | 22 +++++++++++++++++
  src/Core/BHTFFmpegStub.c                      |  1 +
  src/Core/BHTManager.m                         |  3 ++-
- src/Core/BHTSettingsTransfer.m                |  2 +-
+ src/Core/BHTSettingsTransfer.m                |  6 ++---
  src/Hooks/Branding/Branding.m                 | 10 ++++++++
  .../MediaDownloads/DownloadInlineButton.h     |  2 +-
  .../MediaDownloads/DownloadInlineButton.m     |  5 ++--
@@ -28,7 +28,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/Hooks/ReplySorting/ReplySorting.m         | 13 ++++++++++
  src/Hooks/WebLinks/WebLinks.h                 |  2 +-
  src/Hooks/WebLinks/WebLinks.m                 |  2 ++
- 15 files changed, 96 insertions(+), 8 deletions(-)
+ 15 files changed, 98 insertions(+), 10 deletions(-)
  create mode 100755 build-fast.sh
  create mode 100644 src/Core/BHTFFmpeg.h
  create mode 100644 src/Core/BHTFFmpeg.m
@@ -153,15 +153,19 @@ index f97c9ef..32c4715 100644
          [mediaInformationSession getMediaInformation];
      return mediaInformation;
 diff --git a/src/Core/BHTSettingsTransfer.m b/src/Core/BHTSettingsTransfer.m
-index 3d7d540..00cff67 100644
+index 2b286f5..7ad1bcc 100644
 --- a/src/Core/BHTSettingsTransfer.m
 +++ b/src/Core/BHTSettingsTransfer.m
-@@ -33,7 +33,7 @@ static NSString* const kVisibleTabsKey = @"bh_tabs_visible";
+@@ -33,9 +33,9 @@ static NSString* const kVisibleTabsKey = @"bh_tabs_visible";
  static NSString* const kAppIconKey = @"bh_last_selected_app_icon";
  static NSString* const kPrimaryIconSentinel = @"PrimaryIcon";
  
--static NSArray* skippedKeys = @[@"custom_send_sound_name"];
-+#define skippedKeys (@[@"custom_send_sound_name"])
+-static NSArray* skippedKeys = @[@"custom_send_sound_name",
+-                                @"custom_refresh_pull_sound_name",
+-                                @"custom_refresh_pop_sound_name"];
++#define skippedKeys (@[@"custom_send_sound_name", \
++                      @"custom_refresh_pull_sound_name", \
++                      @"custom_refresh_pop_sound_name"])
  
  // The tab registry (every tab seen on this device) is deliberately absent: it
  // is captured metadata, not a choice, and is rebuilt on launch.
@@ -197,7 +201,7 @@ index a910dde..fb00c31 100644
  
  NS_ASSUME_NONNULL_BEGIN
 diff --git a/src/Hooks/MediaDownloads/DownloadInlineButton.m b/src/Hooks/MediaDownloads/DownloadInlineButton.m
-index 9d5782e..1b19d34 100644
+index c82c25b..695b9ea 100644
 --- a/src/Hooks/MediaDownloads/DownloadInlineButton.m
 +++ b/src/Hooks/MediaDownloads/DownloadInlineButton.m
 @@ -1,3 +1,4 @@
@@ -205,7 +209,7 @@ index 9d5782e..1b19d34 100644
  //
  //  DownloadInlineButton.m
  //  NeoFreeBird
-@@ -77,7 +78,7 @@ static UIViewController* TopMostController(void) {
+@@ -149,7 +150,7 @@ static void LookupHLSResolutions(NSURL* url, BOOL hasMP4,
                                                                   NSUUID.UUID
                                                                       .UUIDString,
                                                                   ext]];
@@ -214,7 +218,7 @@ index 9d5782e..1b19d34 100644
                  executeAsync:[NSString stringWithFormat:@"%@ %@", args, outFile.path]
                  withCompleteCallback:^(FFmpegSession* session) {
                      ReturnCode* returnCode = [session getReturnCode];
-@@ -87,7 +88,7 @@ static UIViewController* TopMostController(void) {
+@@ -159,7 +160,7 @@ static void LookupHLSResolutions(NSURL* url, BOOL hasMP4,
                              [UINotificationFeedbackGenerator new];
                          [feedback prepare];
  
@@ -249,10 +253,10 @@ index 7e4ce5a..48d7131 100644
      if (url == nil) {
          return NO;
 diff --git a/src/Hooks/ReplySorting/ReplySorting.m b/src/Hooks/ReplySorting/ReplySorting.m
-index b8b8e18..fd38e33 100644
+index 6dd5a09..00cb093 100644
 --- a/src/Hooks/ReplySorting/ReplySorting.m
 +++ b/src/Hooks/ReplySorting/ReplySorting.m
-@@ -118,5 +118,18 @@ void InstallReplySortingStateHook(void) {
+@@ -146,5 +146,18 @@ void InstallReplySortingStateHook(void) {
          "$s14TFSTwitterCore17ReplySortingStateC11rankingModeAC"
          "14GraphQLScalars015TimelineRankingG5InputO_tcfc");
  
@@ -298,10 +302,10 @@ index 9b50d41..4d96178 100644
 2.56.1
 
 
-From 8560d90ec5a69f8cab9e9c3125503db5d72333e6 Mon Sep 17 00:00:00 2001
+From a9e5c2ebe10f8e911b6715dd312f5eb5cbf06701 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 02/11] build-fast.sh: own xcrun stand-in, OpenSSL pinned to
+Subject: [PATCH 02/12] build-fast.sh: own xcrun stand-in, OpenSSL pinned to
  openssl-3.6.5
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -348,10 +352,10 @@ index f2e67ec..6d2e820 100755
 2.56.1
 
 
-From 598c03edbf4fe32012cfbc2360e10502638a54a7 Mon Sep 17 00:00:00 2001
+From 0d576c1f723d009e2a97d152b50ec3df4d569338 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 03/11] Piko: own MSHookMessageEx, shared header globals, safer
+Subject: [PATCH 03/12] Piko: own MSHookMessageEx, shared header globals, safer
  FFmpeg loading
 
 - BHTHook.m: MSHookMessageEx on the ObjC runtime; with -ignore_auto_link CydiaSubstrate (ElleKit) is not linked
@@ -369,8 +373,6 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  build-fast.sh                                 |  3 +--
  src/Core/BHTFFmpeg.m                          | 24 +++++++++++++++----
  src/Core/BHTHook.m                            | 17 +++++++++++++
- src/Hooks/AppLifecycle/AppLifecycle.h         |  6 ++---
- src/Hooks/AppLifecycle/AppLifecycle.m         |  5 ++++
  src/Hooks/AppLifecycle/AppLifecycle.x         |  2 ++
  src/Hooks/Avatars/Avatars.h                   |  8 +++----
  src/Hooks/Avatars/Avatars.m                   |  6 +++++
@@ -378,12 +380,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/Hooks/Branding/Branding.m                 | 11 ++++++---
  src/Hooks/Chat/Chat.h                         |  4 ++--
  src/Hooks/Chat/Chat.m                         |  4 ++++
- src/Hooks/Confirmations/Confirmations.h       |  2 +-
  src/Hooks/Confirmations/Confirmations.m       |  3 +++
  src/Hooks/HomeBars/HomeBars.h                 |  6 ++---
  src/Hooks/HomeBars/HomeBars.m                 |  5 ++++
- src/Hooks/ImmersivePlayer/ImmersivePlayer.h   |  4 ++--
- src/Hooks/ImmersivePlayer/ImmersivePlayer.m   |  4 ++++
  src/Hooks/LocationLabels/LocationLabels.h     | 14 +++++------
  src/Hooks/LocationLabels/LocationLabels.m     |  9 +++++++
  .../MediaDownloads/DownloadInlineButton.m     | 15 +++++++++++-
@@ -402,9 +401,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/Hooks/Theme/Theme.m                       |  3 +++
  src/Hooks/Timeline/Timeline.h                 |  4 ++--
  src/Hooks/Timeline/Timeline.m                 |  4 ++++
- src/Hooks/WebReply/WebReply.h                 |  4 ++--
- src/Hooks/WebReply/WebReply.m                 |  4 ++++
- 39 files changed, 175 insertions(+), 52 deletions(-)
+ 32 files changed, 154 insertions(+), 44 deletions(-)
  create mode 100644 src/Core/BHTHook.m
 
 diff --git a/Makefile b/Makefile
@@ -510,38 +507,6 @@ index 0000000..e227bec
 +        if (result) *result = old;
 +    }
 +}
-diff --git a/src/Hooks/AppLifecycle/AppLifecycle.h b/src/Hooks/AppLifecycle/AppLifecycle.h
-index 8485797..059903f 100644
---- a/src/Hooks/AppLifecycle/AppLifecycle.h
-+++ b/src/Hooks/AppLifecycle/AppLifecycle.h
-@@ -1,9 +1,9 @@
- #import "../HookHelpers.h"
- 
- static NSString* const testAlertVersionKey = @"nfb_test_alert_last_seen_version";
--static BOOL testAlertScheduled = NO;
--static BOOL padlockAuthenticated = NO;
--static AuthViewController* padlockController = nil;
-+extern BOOL testAlertScheduled;
-+extern BOOL padlockAuthenticated;
-+extern AuthViewController* padlockController;
- UIWindow* activeKeyWindow(void);
- void showPadlockOverlay(void);
- void removePadlockOverlay(void);
-diff --git a/src/Hooks/AppLifecycle/AppLifecycle.m b/src/Hooks/AppLifecycle/AppLifecycle.m
-index 2e09457..dd05865 100644
---- a/src/Hooks/AppLifecycle/AppLifecycle.m
-+++ b/src/Hooks/AppLifecycle/AppLifecycle.m
-@@ -1,5 +1,10 @@
- #import "AppLifecycle.h"
- 
-+// Defined once here (a static in the header gave every file its own copy).
-+BOOL testAlertScheduled = NO;
-+BOOL padlockAuthenticated = NO;
-+AuthViewController* padlockController = nil;
-+
- // The launch animation reveals the app through a growing X-shaped mask
- // (revealMaskLayer / holePathInView); this keeps only the logo zoom
- 
 diff --git a/src/Hooks/AppLifecycle/AppLifecycle.x b/src/Hooks/AppLifecycle/AppLifecycle.x
 index 7e507aa..8bedfe3 100644
 --- a/src/Hooks/AppLifecycle/AppLifecycle.x
@@ -669,21 +634,8 @@ index 3cd7dce..6d389f8 100644
  void applyChatScreenTint(UIView* view) {
      if ([BHTSettings boolForKey:@"tab_bar_theming"]) {
          view.tintColor = CurrentAccentColor();
-diff --git a/src/Hooks/Confirmations/Confirmations.h b/src/Hooks/Confirmations/Confirmations.h
-index adf19cc..15b0d05 100644
---- a/src/Hooks/Confirmations/Confirmations.h
-+++ b/src/Hooks/Confirmations/Confirmations.h
-@@ -1,7 +1,7 @@
- #import <AVFoundation/AVFoundation.h>
- #import "../HookHelpers.h"
- 
--static BOOL awaitingBlockAlert = NO;
-+extern BOOL awaitingBlockAlert;
- 
- BOOL UndoTweetEnabled(void);
- BOOL FastBlockEnabled(void);
 diff --git a/src/Hooks/Confirmations/Confirmations.m b/src/Hooks/Confirmations/Confirmations.m
-index e2ee525..ea61da7 100644
+index 2609dc6..e26e5f4 100644
 --- a/src/Hooks/Confirmations/Confirmations.m
 +++ b/src/Hooks/Confirmations/Confirmations.m
 @@ -1,5 +1,8 @@
@@ -727,34 +679,6 @@ index 4de3afa..8ae62ec 100644
  // Applies a toggle without relaunching. Hiding rewrites the UNCHANGED pinned
  // list purely to republish — updatePinnedTimelines: persists server-side, so
  // anything else would unpin for real; the delegate hook below swaps in the
-diff --git a/src/Hooks/ImmersivePlayer/ImmersivePlayer.h b/src/Hooks/ImmersivePlayer/ImmersivePlayer.h
-index 692927f..418b08c 100644
---- a/src/Hooks/ImmersivePlayer/ImmersivePlayer.h
-+++ b/src/Hooks/ImmersivePlayer/ImmersivePlayer.h
-@@ -1,7 +1,7 @@
- #import "../HookHelpers.h"
- 
--static const void* kBHTRestoredTimestampKey = &kBHTRestoredTimestampKey;
--static const void* kBHTTwoFingerTapKey = &kBHTTwoFingerTapKey;
-+extern const void* kBHTRestoredTimestampKey;
-+extern const void* kBHTTwoFingerTapKey;
- 
- // Field indexes in ImmersiveCardState's declaration order.
- enum {
-diff --git a/src/Hooks/ImmersivePlayer/ImmersivePlayer.m b/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
-index 6a8ad28..6290445 100644
---- a/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
-+++ b/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
-@@ -1,5 +1,9 @@
- #import "ImmersivePlayer.h"
- 
-+// Defined once here (a static in the header gave every file its own copy).
-+const void* kBHTRestoredTimestampKey = &kBHTRestoredTimestampKey;
-+const void* kBHTTwoFingerTapKey = &kBHTTwoFingerTapKey;
-+
- static const uint8_t* immersiveCardStateMetadata(void) {
-     static const uint8_t* metadata;
-     static dispatch_once_t once;
 diff --git a/src/Hooks/LocationLabels/LocationLabels.h b/src/Hooks/LocationLabels/LocationLabels.h
 index 49367ae..60bcb25 100644
 --- a/src/Hooks/LocationLabels/LocationLabels.h
@@ -802,10 +726,10 @@ index 98111ed..0d9e270 100644
  static NSString* normalizedScreenName(id value) {
      if (![value isKindOfClass:[NSString class]]) return nil;
 diff --git a/src/Hooks/MediaDownloads/DownloadInlineButton.m b/src/Hooks/MediaDownloads/DownloadInlineButton.m
-index 1b19d34..11a8960 100644
+index 695b9ea..7ff1830 100644
 --- a/src/Hooks/MediaDownloads/DownloadInlineButton.m
 +++ b/src/Hooks/MediaDownloads/DownloadInlineButton.m
-@@ -71,6 +71,19 @@ static UIViewController* TopMostController(void) {
+@@ -143,6 +143,19 @@ static void LookupHLSResolutions(NSURL* url, BOOL hasMP4,
              localizedStringForKey:@"DOWNLOAD_LIVE_ACTIVITY_DOWNLOADING"];
          void (^ffmpegDownload)(NSString*, NSString*, double, void (^)(void)) = ^(
              NSString* args, NSString* ext, double durationMs, void (^completion)(void)) {
@@ -825,7 +749,7 @@ index 1b19d34..11a8960 100644
              showHUD(downloadingText);
              NSURL* outFile = [[NSURL fileURLWithPath:NSTemporaryDirectory()]
                  URLByAppendingPathComponent:[NSString
-@@ -78,7 +91,7 @@ static UIViewController* TopMostController(void) {
+@@ -150,7 +163,7 @@ static void LookupHLSResolutions(NSURL* url, BOOL hasMP4,
                                                                   NSUUID.UUID
                                                                       .UUIDString,
                                                                   ext]];
@@ -888,10 +812,10 @@ index 98f2557..369694f 100644
  
  @implementation BHTPostInteractionTitleLabel
 diff --git a/src/Hooks/ReplySorting/ReplySorting.m b/src/Hooks/ReplySorting/ReplySorting.m
-index fd38e33..8a0429d 100644
+index 00cb093..6d346bb 100644
 --- a/src/Hooks/ReplySorting/ReplySorting.m
 +++ b/src/Hooks/ReplySorting/ReplySorting.m
-@@ -118,6 +118,7 @@ void InstallReplySortingStateHook(void) {
+@@ -146,6 +146,7 @@ void InstallReplySortingStateHook(void) {
          "$s14TFSTwitterCore17ReplySortingStateC11rankingModeAC"
          "14GraphQLScalars015TimelineRankingG5InputO_tcfc");
  
@@ -956,7 +880,7 @@ index 063d959..3d1f0aa 100644
      return [BHTSettings boolForKey:@"ipad_split_view"];
  }
 diff --git a/src/Hooks/Theme/BHTDimPalette.h b/src/Hooks/Theme/BHTDimPalette.h
-index ad42946..ce2f511 100644
+index a9c0e47..442d925 100644
 --- a/src/Hooks/Theme/BHTDimPalette.h
 +++ b/src/Hooks/Theme/BHTDimPalette.h
 @@ -1,9 +1,9 @@
@@ -974,7 +898,7 @@ index ad42946..ce2f511 100644
  @protocol TAEColorPalette;
  
 diff --git a/src/Hooks/Theme/BHTDimPalette.m b/src/Hooks/Theme/BHTDimPalette.m
-index 1e567b4..18f8234 100644
+index b2c9ecf..2bf85ea 100644
 --- a/src/Hooks/Theme/BHTDimPalette.m
 +++ b/src/Hooks/Theme/BHTDimPalette.m
 @@ -1,4 +1,10 @@
@@ -1014,7 +938,7 @@ index 096ece7..6a5d561 100644
  
  @interface UIColor (BHTDynamicColorIdentifier)
 diff --git a/src/Hooks/Timeline/Timeline.h b/src/Hooks/Timeline/Timeline.h
-index 2ea96c3..0b9927c 100644
+index 38651c5..698dd43 100644
 --- a/src/Hooks/Timeline/Timeline.h
 +++ b/src/Hooks/Timeline/Timeline.h
 @@ -1,7 +1,7 @@
@@ -1028,7 +952,7 @@ index 2ea96c3..0b9927c 100644
  // 2 no); if follows still get hidden, flip this to the value logged for a
  // known-followed account.
 diff --git a/src/Hooks/Timeline/Timeline.m b/src/Hooks/Timeline/Timeline.m
-index d2f0d52..49a8195 100644
+index a16dabe..e9b8b6f 100644
 --- a/src/Hooks/Timeline/Timeline.m
 +++ b/src/Hooks/Timeline/Timeline.m
 @@ -1,5 +1,9 @@
@@ -1041,42 +965,14 @@ index d2f0d52..49a8195 100644
  static BOOL StringSuggestsProfile(id value) {
      if (![value isKindOfClass:[NSString class]]) {
          return NO;
-diff --git a/src/Hooks/WebReply/WebReply.h b/src/Hooks/WebReply/WebReply.h
-index c0d7428..d02868d 100644
---- a/src/Hooks/WebReply/WebReply.h
-+++ b/src/Hooks/WebReply/WebReply.h
-@@ -1,7 +1,7 @@
- #import "../HookHelpers.h"
- 
--static const void* KeepReplyInWebViewKey = &KeepReplyInWebViewKey;
--static const void* ReplyWebViewDismissingKey = &ReplyWebViewDismissingKey;
-+extern const void* KeepReplyInWebViewKey;
-+extern const void* ReplyWebViewDismissingKey;
- 
- // Injected into the reply webview: hooks fetch/XHR to capture the new post's ID from
- // the web CreateTweet response, since there's no native completion callback to read.
-diff --git a/src/Hooks/WebReply/WebReply.m b/src/Hooks/WebReply/WebReply.m
-index 2ae11ba..59446fa 100644
---- a/src/Hooks/WebReply/WebReply.m
-+++ b/src/Hooks/WebReply/WebReply.m
-@@ -1,5 +1,9 @@
- #import "WebReply.h"
- 
-+// Defined once here (a static in the header gave every file its own copy).
-+const void* KeepReplyInWebViewKey = &KeepReplyInWebViewKey;
-+const void* ReplyWebViewDismissingKey = &ReplyWebViewDismissingKey;
-+
- static void openStatusNatively(NSString* statusID) {
-     if (statusID.length == 0) {
-         return;
 -- 
 2.56.1
 
 
-From 85943cff55e95598b760753fab4d033487e1b5cf Mon Sep 17 00:00:00 2001
+From 5f9e2d8bd5e22af609065c7741cfd43071ace22a Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 04/11] Harden raw Swift buffer reads, pin the FFmpeg archive
+Subject: [PATCH 04/12] Harden raw Swift buffer reads, pin the FFmpeg archive
 
 RemovePromotedImmersiveCards keeps the coordinator alive while its array
 buffer is edited and stops on a nil or bridged buffer (was a crash on an
@@ -1163,10 +1059,10 @@ index dc75fb3..22c5671 100644
      // non-native representations. Only mutate an exclusively owned buffer.
      const uintptr_t nonNativeBits = UINT64_C(0xc000000000000001);
 diff --git a/src/Hooks/HookHelpers.m b/src/Hooks/HookHelpers.m
-index f45e63f..210db89 100644
+index 6475984..9bb824b 100644
 --- a/src/Hooks/HookHelpers.m
 +++ b/src/Hooks/HookHelpers.m
-@@ -162,6 +162,9 @@ bool NFBLiquidGlassEnabled(void) {
+@@ -187,6 +187,9 @@ bool NFBLiquidGlassEnabled(void) {
  }
  
  BOOL boolIvar(id object, const char* name, BOOL fallback) {
@@ -1176,7 +1072,7 @@ index f45e63f..210db89 100644
      Ivar ivar = class_getInstanceVariable(object_getClass(object), name);
      if (!ivar) {
          return fallback;
-@@ -170,6 +173,9 @@ BOOL boolIvar(id object, const char* name, BOOL fallback) {
+@@ -195,6 +198,9 @@ BOOL boolIvar(id object, const char* name, BOOL fallback) {
  }
  
  void setBoolIvar(id object, const char* name, BOOL value) {
@@ -1187,10 +1083,10 @@ index f45e63f..210db89 100644
      if (ivar) {
          *(BOOL*)((uint8_t*)(__bridge void*)object + ivar_getOffset(ivar)) = value;
 diff --git a/src/Hooks/ImmersivePlayer/ImmersivePlayer.m b/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
-index 6290445..1113d5c 100644
+index db9f9e9..343e705 100644
 --- a/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
 +++ b/src/Hooks/ImmersivePlayer/ImmersivePlayer.m
-@@ -52,7 +52,8 @@ static BOOL progressLabelAlphaFromState(id pluginView, CGFloat* outAlpha) {
+@@ -71,7 +71,8 @@ static BOOL progressLabelAlphaFromState(id pluginView, CGFloat* outAlpha) {
  
      uint8_t* state =
          (uint8_t*)(__bridge void*)pluginView + ivar_getOffset(stateIvar);
@@ -1204,10 +1100,10 @@ index 6290445..1113d5c 100644
 2.56.1
 
 
-From 35526084ad1f169702c957d2594e23a6dd456d64 Mon Sep 17 00:00:00 2001
+From 700949b347ee75bfa788512edf5a62379579701d Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 05/11] build-fast.sh: pin OpenSSL to the tag's commit, not the
+Subject: [PATCH 05/12] build-fast.sh: pin OpenSSL to the tag's commit, not the
  tag object
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -1232,10 +1128,10 @@ index c4035a7..73403cb 100755
 2.56.1
 
 
-From 5ff57552c5ec7987641424da69e5cf7ebdab9f90 Mon Sep 17 00:00:00 2001
+From cbe55c7850274901c8442e83308f9912d0059ccc Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 06/11] build-fast.sh: create Theos's build session file for
+Subject: [PATCH 06/12] build-fast.sh: create Theos's build session file for
  named targets
 
 Theos makes .theos/build_session only as a prerequisite of `make all`; a
@@ -1265,10 +1161,10 @@ index 73403cb..403f537 100755
 2.56.1
 
 
-From a27ab4f87df61c1d7595cbde1a0366ec5d37c343 Mon Sep 17 00:00:00 2001
+From 2a543e740b4857899ea163443f078e2f45d5c647 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 07/11] Confirmations without FLEX, Debug mode loads FLEX
+Subject: [PATCH 07/12] Confirmations without FLEX, Debug mode loads FLEX
  itself, small fixes
 
 FLEX is only loaded in Debug mode in a Piko IPA, so ShowConfirmation's
@@ -1284,9 +1180,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  src/Core/BHTFFmpeg.m                          |  3 +-
  src/Core/BHTHook.m                            | 10 +++--
  src/Hooks/Branding/Branding.m                 | 10 +++--
- src/Hooks/Confirmations/Confirmations.m       | 37 +++++++++++--------
+ src/Hooks/Confirmations/Confirmations.m       | 38 ++++++++++---------
  .../Pages/DebugSettingsViewController.m       | 16 +++++++-
- 5 files changed, 52 insertions(+), 24 deletions(-)
+ 5 files changed, 52 insertions(+), 25 deletions(-)
 
 diff --git a/src/Core/BHTFFmpeg.m b/src/Core/BHTFFmpeg.m
 index e99c78e..1034965 100644
@@ -1349,12 +1245,20 @@ index 03505c2..eec371a 100644
      });
  }
 diff --git a/src/Hooks/Confirmations/Confirmations.m b/src/Hooks/Confirmations/Confirmations.m
-index ea61da7..8a927d5 100644
+index e26e5f4..f5cf916 100644
 --- a/src/Hooks/Confirmations/Confirmations.m
 +++ b/src/Hooks/Confirmations/Confirmations.m
-@@ -30,21 +30,26 @@ void PlayCustomSendSound(void) {
- // Set while a block confirmation alert is expected, so the alert can be
- // answered without being shown (Fast block/mute, below).
+@@ -1,7 +1,6 @@
+ #import "Confirmations.h"
+ 
+ // Defined once here (a static in the header gave every file its own copy).
+-BOOL awaitingBlockAlert = NO;
+ 
+ // A timeout of 0 disables undo; any positive value is the delay in seconds.
+ BOOL UndoTweetEnabled(void) {
+@@ -27,21 +26,26 @@ void PlayCustomSendSound(void) {
+     }
+ }
  
 +// A plain UIAlertController: FLEX (whose FLEXAlert this used) is only loaded in Debug mode, and without it the
 +// alert never showed and the like/follow/post never happened.
@@ -1433,10 +1337,10 @@ index 7da1e15..2c15518 100644
 2.56.1
 
 
-From f3a4a7da0c1cadbb06631b035155d532c1a38cd9 Mon Sep 17 00:00:00 2001
+From 59c8100d51f025aebd2aeaaa66390808cef1e4e6 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 08/11] Yes/No labels of the confirmation alert in de, id, sv
+Subject: [PATCH 08/12] Yes/No labels of the confirmation alert in de, id, sv
  and uk
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -1491,10 +1395,10 @@ index 9831875..8308b04 100644
 2.56.1
 
 
-From d86ba58675f71c0980a1218060ab8eb5535599e1 Mon Sep 17 00:00:00 2001
+From 79279df6d071307a127be8d5fa1b86cbb1f653a0 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 01:19:49 +0300
-Subject: [PATCH 09/11] No build-machine paths in BHTFFmpeg: neutral OpenSSL
+Subject: [PATCH 09/12] No build-machine paths in BHTFFmpeg: neutral OpenSSL
  dirs, FFmpeg banner, file prefix maps
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -1591,10 +1495,10 @@ index a57599b..31f7a1c 100755
 2.56.1
 
 
-From c232be1ba2a99e3b2dbd85325bd30465d92f77a0 Mon Sep 17 00:00:00 2001
+From 6147d0d9a0794eccb6beda6f7b5aa8bc6b038e9e Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 01:33:54 +0300
-Subject: [PATCH 10/11] FFmpeg banner: toolchain paths too
+Subject: [PATCH 10/12] FFmpeg banner: toolchain paths too
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -1634,10 +1538,10 @@ index 31f7a1c..b9c4dce 100755
 2.56.1
 
 
-From fdf7c78e71c536d9f04edbbb9490c3512d0a4f33 Mon Sep 17 00:00:00 2001
+From cdbe60f460fbc295df4f0b1483c28729844b36fe Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 02:45:25 +0300
-Subject: [PATCH 11/11] Settings pages: setToggleKey:on: for hosts that show a
+Subject: [PATCH 11/12] Settings pages: setToggleKey:on: for hosts that show a
  page's settings in their own screen
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -1678,6 +1582,39 @@ index 91418a1..6669b6b 100644
  - (void)updateAndAnimateChangesForKey:(NSString*)key {
      NSArray* oldVisibleToggles = self.visibleToggles;
      [self updateVisibleToggles];
+-- 
+2.56.1
+
+
+From 8cdd6fe3bbb0892091d77734fb7bb127086805bc Mon Sep 17 00:00:00 2001
+From: piko <piko@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 10:52:20 +0300
+Subject: [PATCH 12/12] No "install from our GitHub" alert inside Piko
+
+The alert sends Piko's users to NeoFreeBird's GitHub for support of a build
+NeoFreeBird doesn't make.
+---
+ src/Hooks/AppLifecycle/AppLifecycle.m | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/src/Hooks/AppLifecycle/AppLifecycle.m b/src/Hooks/AppLifecycle/AppLifecycle.m
+index e769557..f63e8be 100644
+--- a/src/Hooks/AppLifecycle/AppLifecycle.m
++++ b/src/Hooks/AppLifecycle/AppLifecycle.m
+@@ -1,3 +1,4 @@
++#import <objc/runtime.h>
+ #import "AppLifecycle.h"
+ 
+ static NSString* const testAlertVersionKey = @"nfb_test_alert_last_seen_version";
+@@ -84,6 +85,8 @@ NSString* testAlertVersion(void) {
+ }
+ 
+ void scheduleTestAlertIfNeeded(void) {
++    // Inside Piko (which ships this build): its own releases and support, not NeoFreeBird's GitHub.
++    if (objc_getClass("PikoSettingsViewController")) return;
+     if (testAlertScheduled ||
+         [[NSUserDefaults.standardUserDefaults stringForKey:testAlertVersionKey]
+             isEqualToString:testAlertVersion()]) return;
 -- 
 2.56.1
 
