@@ -245,6 +245,8 @@
 "piko_pref_country_show_flags_desc" = "Shows the flag of the country an account is based in after its name. Accounts that only show a region get the EU flag or a region tag (LAT, NAM, AME, SAS, SEA, CAS, NAS, EAS, ASI, OCE, WAS, AFR, EUR).";
 "piko_pref_country_x_lookup" = "Ask X about unknown accounts";
 "piko_pref_country_x_lookup_desc" = "For accounts the shared cache doesn't know, asks X's \"About this account\" while you use the app: at most 30 every 15 minutes.";
+"piko_pref_crash_reports" = "Send crash reports";
+"piko_pref_crash_reports_desc" = "If the app crashes, send the error and app version on next launch so it can be fixed. Nothing about you, your account or your posts is included.";
 "piko_pref_ctj_section" = "Hide \"Community to join\" section";
 "piko_pref_cts_section" = "Hide \"Creators to subscribe\" section";
 "piko_pref_custom_share_domain" = "Custom sharing domain";

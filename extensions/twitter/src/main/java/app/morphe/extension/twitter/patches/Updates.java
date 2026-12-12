@@ -84,6 +84,7 @@ public final class Updates {
     public static void init(Application app) {
         if (installed || app == null) return;
         installed = true;
+        CrashReports.init(app);
         try {
             // A finished update's download is no longer needed.
             File old = apkFile(app);

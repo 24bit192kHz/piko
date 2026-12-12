@@ -46,6 +46,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"external_downloader": @[@(PikoSettingBool), @YES],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
+        @"logging_crash_reports": @[@(PikoSettingBool), @YES],
         @"logging_response": @[@(PikoSettingBool), @NO],
         @"logging_response_overwrite_file": @[@(PikoSettingBool), @NO],
         @"media_carousel": @[@(PikoSettingBool), @YES],
@@ -240,6 +241,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_post_inline_metrics", @"desc": @"piko_pref_hide_post_inline_metrics_desc", @"key": @"timeline_hide_post_inline_metrics"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_post_detailed_metrics", @"desc": @"piko_pref_hide_post_detailed_metrics_desc", @"key": @"timeline_hide_post_detailed_metrics"}]},
         @{@"section": @"Logging", @"title": @"piko_title_logging", @"rows": @[
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_crash_reports", @"desc": @"piko_pref_crash_reports_desc", @"key": @"logging_crash_reports"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_server_response_logging", @"desc": @"piko_pref_server_response_logging_desc", @"key": @"logging_response"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_server_response_logging_file_overwrite", @"desc": @"piko_pref_server_response_logging_file_overwrite_desc", @"key": @"logging_response_overwrite_file"}]},
         @{@"section": @"Export", @"title": @"piko_title_backup", @"rows": @[

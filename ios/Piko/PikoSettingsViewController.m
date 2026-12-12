@@ -617,16 +617,3 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
 }
 
 @end
-
-#ifdef PIKO_DEV
-// Dev builds: an uncaught exception's reason and stack go to Documents/piko-crash.txt before the app dies.
-static void PikoDevException(NSException *e) {
-    NSString *dir = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    NSString *text = [NSString stringWithFormat:@"%@\n%@: %@\n%@\n", NSDate.date, e.name, e.reason,
-                      [e.callStackSymbols componentsJoinedByString:@"\n"]];
-    [text writeToFile:[dir stringByAppendingPathComponent:@"piko-crash.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
-}
-__attribute__((constructor)) static void PikoDevExceptionInit(void) {
-    NSSetUncaughtExceptionHandler(PikoDevException);
-}
-#endif
