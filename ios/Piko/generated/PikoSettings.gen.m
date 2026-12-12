@@ -91,6 +91,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"voice_note_cut_button": @[@(PikoSettingBool), @YES],
         @"voice_note_cut_sent": @[@(PikoSettingBool), @YES],
         @"voice_note_denoise": @[@(PikoSettingBool), @YES],
+        @"voice_post_composer_button": @[@(PikoSettingBool), @YES],
         };
     });
     return all;
@@ -174,6 +175,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_auto_update", @"desc": @"piko_pref_auto_update_desc", @"key": @"auto_update"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_update_check_now", @"desc": @"piko_pref_update_check_now_desc", @"key": @"update_check_now"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_advanced_search", @"desc": @"piko_pref_advanced_search_desc", @"key": @"advanced_search"},
+            @{@"kind": @(PikoRowButton), @"title": @"piko_voice_post_title", @"desc": @"piko_voice_post_desc", @"key": @"voice_post_record"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_post_button", @"desc": @"piko_pref_voice_post_button_desc", @"key": @"voice_post_composer_button"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_sent", @"desc": @"piko_pref_voice_note_cut_sent_desc", @"key": @"voice_note_cut_sent"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_cut_button", @"desc": @"piko_pref_voice_note_cut_button_desc", @"key": @"voice_note_cut_button"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_voice_note_denoise", @"desc": @"piko_pref_voice_note_denoise_desc", @"key": @"voice_note_denoise"},

@@ -11,6 +11,7 @@
 #import "PikoNFB.h"
 #import "PikoMenu.h"
 #import "PikoFeatureFlags.h"
+#import "PikoVoicePost.h"
 #import <objc/runtime.h>
 
 @interface PikoSettingsViewController () <UIDocumentPickerDelegate, UISearchResultsUpdating>
@@ -470,6 +471,8 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
         PikoToast(copied ? [NSString stringWithFormat:@"%@: %@", copied, row[@"value"]] : row[@"value"]);
     } else if ([key isEqualToString:@"piko_changelogs_title"]) {
         PikoOpenChangelogs();
+    } else if ([key isEqualToString:@"voice_post_record"]) {
+        PikoVoicePostOpen();
     } else if ([key isEqualToString:@"feature_flags"]) {
         [self.navigationController pushViewController:PikoFeatureFlagsEditor() animated:YES];
     } else if ([key isEqualToString:@"import_flags"]) {

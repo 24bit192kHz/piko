@@ -38,8 +38,6 @@ MISC_QUICK_SETTINGS_BUTTON      ios: X for iOS's side menu is SwiftUI built from
 MISC_PAUSE_SEARCH_SUGGESTIONS   nfb:no_history
 MISC_FEATURE_FLAGS              ios: the Feature flags page (PikoFeatureFlags.m), applied by PikoSwitches.x
 MISC_FEATURE_FLAGS_SEARCH       ios: the switch names X reads (PikoSwitches.x), for the Feature flags search
-VOICE_POST                      ios: X for iOS records voice posts itself (the feature Android copies)
-VOICE_POST_BUTTON               ios: X for iOS has its own voice post button
 # Timeline
 NOT_INTERESTED_CLEAR            ios: after Piko picks "This post isn't relevant", X for iOS's row never names the author, so there is no list of authors to forget; X's own Undo stays in the row
 TIMELINE_HIDE_LIVETHREADS       nfb:hide_spaces

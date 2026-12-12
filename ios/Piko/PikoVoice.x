@@ -12,6 +12,7 @@
 #import <objc/message.h>
 #import <dlfcn.h>
 #import "PikoBridge.h"
+#import "PikoVoicePost.h"
 #import "PikoCore.h"
 
 #ifdef PIKO_DEV
@@ -806,6 +807,68 @@ static void PVCutRecording(AVAudioRecorder *recorder) {
 %end
 
 %end
+
+#pragma mark - Voice posts (PikoVoicePost.m)
+
+float *PikoVoicePostClean(NSURL *src, size_t *count, double *rate, double *before, BOOL *cut, BOOL *denoised, NSArray<NSNumber *> **joins) {
+    PVPcm pcm = {0};
+    if (!PVDecode(src, &pcm) || !pcm.count) {
+        PVPcmFree(&pcm);
+        return NULL;
+    }
+    *rate = pcm.rate;
+    *before = pcm.count / pcm.rate;
+    *cut = *denoised = NO;
+    // 1. Pauses, planned on the take as it is; a cut that leaves almost nothing (music, noise) or saves little is dropped.
+    double *kept = NULL;
+    size_t keptLen = 0;
+    if ([PikoDefaults() boolForKey:@"voice_note_cut_sent"] && *before > 0.6 && PVModel() &&
+        piko_voice_plan(pcm.samples, pcm.count, (uint32_t)pcm.rate, &kept, &keptLen)) {
+        double after = 0;
+        for (size_t i = 0; i + 1 < keptLen; i += 2) after += kept[i + 1] - kept[i];
+        if (after >= 0.6 && after >= *before * 0.15 && *before - after >= 0.3) *cut = YES;
+    }
+    // 2. Background noise (VOICE_NOTE_DENOISE), from the whole take, no time limit.
+    size_t cleanLen = 0;
+    float *clean = PVDenoise(&pcm, 0, &cleanLen);
+    if (clean && cleanLen) *denoised = YES;
+    const float *source = *denoised ? clean : pcm.samples;
+    size_t sourceLen = *denoised ? cleanLen : pcm.count;
+    // 3. The kept parts joined.
+    float *out = NULL;
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+    if (*cut) {
+        float *spliced = NULL;
+        double *segs = NULL;
+        size_t splicedLen = 0, segsLen = 0;
+        if (piko_voice_splice(source, sourceLen, (uint32_t)pcm.rate, kept, keptLen, &spliced, &splicedLen, &segs, &segsLen) && splicedLen) {
+            out = malloc(sizeof(float) * splicedLen);
+            if (out) memcpy(out, spliced, sizeof(float) * splicedLen);
+            *count = splicedLen;
+            for (size_t i = 3; i + 2 < segsLen; i += 3) [starts addObject:@(segs[i + 2])];
+        } else {
+            *cut = NO;
+        }
+        if (spliced) piko_free_floats(spliced, splicedLen);
+        if (segs) piko_free_doubles(segs, segsLen);
+    }
+    if (!out) {
+        out = malloc(sizeof(float) * sourceLen);
+        if (out) memcpy(out, source, sizeof(float) * sourceLen);
+        *count = sourceLen;
+    }
+    if (kept) piko_free_doubles(kept, keptLen);
+    if (clean) piko_free_floats(clean, cleanLen);
+    PVLog(@"voice post: %.2f s -> %.2f s, cut %d, denoised %d", *before, *count / pcm.rate, *cut, *denoised);
+    PVPcmFree(&pcm);
+    if (joins) *joins = starts;
+    return out;
+}
+
+BOOL PikoVoicePostEncode(const float *samples, size_t count, double rate, NSURL *dst) {
+    return PVEncode(samples, count, rate, @{AVFormatIDKey : @(kAudioFormatMPEG4AAC), AVEncoderBitRateKey : @192000}, dst) ||
+           PVEncode(samples, count, rate, @{AVFormatIDKey : @(kAudioFormatMPEG4AAC)}, dst);
+}
 
 #ifdef PIKO_DEV
 // Documents/denoise-test: the noise removal on Documents/piko-voice-test.m4a (loads PikoDenoise.dylib on first use).
