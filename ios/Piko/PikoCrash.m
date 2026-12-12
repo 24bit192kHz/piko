@@ -252,11 +252,12 @@ __attribute__((constructor)) static void PikoCrashInit(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)),
                        dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ @autoreleasepool { SendPending(); } });
 #ifdef PIKO_DEV
-        // Test builds only: PIKO_CRASH_TEST=exception|signal crashes the app 20 s after launch.
+        // Test builds only: PIKO_CRASH_TEST=exception|abort|trap crashes the app 20 s after launch.
         NSString *test = NSProcessInfo.processInfo.environment[@"PIKO_CRASH_TEST"];
         if (test.length)
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                if ([test isEqualToString:@"signal"]) raise(SIGSEGV);
+                if ([test isEqualToString:@"abort"]) abort();
+                if ([test isEqualToString:@"trap"]) __builtin_trap();
                 [NSException raise:NSRangeException format:@"test crash for @someone at https://x.com/i/status/1844066291625361812"];
             });
 #endif
