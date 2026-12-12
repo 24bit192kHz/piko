@@ -40,6 +40,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"customisation_search_tabs": @[@(PikoSettingString), @[@"0", @"1", @"13", @"2", @"3", @"5", @"7"]],
         @"customisation_search_type_ahead": @[@(PikoSettingString), @""],
         @"customisation_sidebar_tabs": @[@(PikoSettingString), @[@"Premium", @"Grok", @"Money", @"XLite", @"Jobs"]],
+        @"customisation_timeline_tabs": @[@(PikoSettingString), @"show_both"],
         @"deleted_quotes": @[@(PikoSettingBool), @YES],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
@@ -69,6 +70,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"not_interested_button": @[@(PikoSettingBool), @YES],
         @"piko_debug": @[@(PikoSettingBool), @NO],
         @"premium_enable_force_pip": @[@(PikoSettingBool), @NO],
+        @"share_image_autocleanup": @[@(PikoSettingBool), @YES],
         @"timeline_disable_auto_scroll": @[@(PikoSettingBool), @YES],
         @"timeline_enable_vid_force_hd": @[@(PikoSettingBool), @YES],
         @"timeline_hide_community_badge": @[@(PikoSettingBool), @NO],
@@ -82,6 +84,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"timeline_unshort_url": @[@(PikoSettingBool), @YES],
         @"vid_inline_download_button": @[@(PikoSettingBool), @YES],
         @"vid_native_downloader_show_copy_icon": @[@(PikoSettingBool), @YES],
+        @"vid_subfolder": @[@(PikoSettingString), @"Twitter"],
         @"voice_note_cut_button": @[@(PikoSettingBool), @YES],
         @"voice_note_cut_sent": @[@(PikoSettingBool), @YES],
         @"voice_note_denoise": @[@(PikoSettingBool), @YES],
@@ -104,6 +107,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_undo_posts", @"desc": @"piko_pref_undo_posts_desc", @"key": @"premium_undo_posts", @"nfb": @[@"undo_tweet_timeout"]},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_enable_force_pip", @"desc": @"piko_pref_enable_force_pip_desc", @"key": @"premium_enable_force_pip"},
             @{@"kind": @(PikoRowButton), @"title": @"tab_customization_screen_title", @"desc": @"", @"key": @"premium_custom_navbar", @"nfb": @[@"showCustomTabBarVC:"]}]},
+        @{@"section": @"Download", @"title": @"piko_title_download", @"rows": @[
+            @{@"kind": @(PikoRowText), @"title": @"piko_pref_download_folder", @"desc": @"piko_pref_download_folder_desc", @"key": @"vid_subfolder"}]},
         @{@"section": @"Ads", @"title": @"piko_title_ads", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_promoted_posts", @"desc": @"", @"key": @"ads_hide_promoted_posts"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_paid_partnership", @"desc": @"piko_pref_hide_paid_partnership_desc", @"key": @"ads_hide_paid_partnership"},
@@ -143,7 +148,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_title_native_downloader_toggle", @"desc": @"", @"key": @"vid_native_downloader", @"nfb": @[@"download_videos"]},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_native_downloader_autodownload_highest_video_res", @"desc": @"piko_pref_native_downloader_autodownload_highest_video_res_desc", @"key": @"vid_native_downloader_autodownload_highest_video_res", @"nfb": @[@"download_highest_quality"]},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_native_downloader_show_copy_icon", @"desc": @"", @"key": @"vid_native_downloader_show_copy_icon"},
-            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_native_downloader_inline_button", @"desc": @"piko_pref_native_downloader_inline_button_desc", @"key": @"vid_inline_download_button"}]},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_native_downloader_inline_button", @"desc": @"piko_pref_native_downloader_inline_button_desc", @"key": @"vid_inline_download_button"},
+            @{@"kind": @(PikoRowText), @"title": @"piko_pref_download_folder", @"desc": @"piko_pref_download_folder_desc", @"key": @"vid_subfolder"}]},
         @{@"section": @"Native", @"title": @"piko_title_native_translator", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_native_translator_toggle", @"desc": @"", @"key": @"native_translator"},
             @{@"kind": @(PikoRowList), @"title": @"piko_native_translator_provider", @"desc": @"", @"key": @"native_translator_providers", @"options": @[@[@"0", @"piko_native_translator_google"], @[@"1", @"piko_native_translator_google_v2"], @[@"2", @"piko_native_translator_fxtwitter"]]},
@@ -156,7 +162,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowList), @"title": @"x:XArticles_XArticlesStrings/ARTICLE_READER_TEXT_SETTINGS_THEME_SECTION_TITLE", @"desc": @"", @"key": @"native_reader_mode_theme", @"options": @[@[@"system", @"x:T1Strings_T1Strings/DARK_MODE_SYSTEM"], @[@"light", @"piko_array_light_mode"], @[@"dim", @"x:XArticles_XArticlesStrings/ARTICLE_READER_TEXT_SETTINGS_THEME_DIM"], @[@"dark", @"x:XArticles_XArticlesStrings/ARTICLE_READER_TEXT_SETTINGS_THEME_BLACK"]]},
             @{@"kind": @(PikoRowButton), @"title": @"piko_native_reader_mode_cache_delete", @"desc": @"", @"key": @"reader_mode_cache"}]},
         @{@"section": @"Native", @"title": @"piko_share_image_title", @"rows": @[
-            @{@"kind": @(PikoRowSwitch), @"title": @"piko_share_image_toggle", @"desc": @"", @"key": @"share_image_enabled", @"nfb": @[@"tweet_to_image"]}]},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_share_image_toggle", @"desc": @"", @"key": @"share_image_enabled", @"nfb": @[@"tweet_to_image"]},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_share_image_autocleanup", @"desc": @"piko_share_image_autocleanup_desc", @"key": @"share_image_autocleanup"}]},
         @{@"section": @"Native", @"title": @"piko_title_native_share_menu", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_native_share_menu_toggle", @"desc": @"", @"key": @"native_share_menu"},
             @{@"kind": @(PikoRowMulti), @"title": @"piko_native_share_menu_items_to_hide", @"desc": @"", @"key": @"native_share_menu_to_hide", @"options": @[@[@"copy_tweet_link", @"x:T1Strings_T1Strings/COPY_LINK_ACTION_LABEL"], @[@"share_tweet_sheet_title", @"x:TwitterTweetAnatomy_TwitterTweetAnatomyStrings/SHARE_VIA_ACTION"], @[@"piko_share_image_instagram_stories", @"piko_share_image_instagram_stories"], @[@"piko_title_native_translator", @"x:XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings/TRANSLATION_BUTTON_TITLE"], @[@"piko_title_native_reader_mode", @"piko_title_native_reader_mode"]]}]},
@@ -180,6 +187,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_pause_search_suggestion", @"desc": @"piko_pref_pause_search_suggestion_desc", @"key": @"misc_pause_search_suggestions", @"nfb": @[@"no_history"]}]},
         @{@"section": @"Customise", @"title": @"piko_title_customisation", @"rows": @[
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_profiletabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_profile_tabs", @"options": @[@[@"tweets", @"x:T1Strings_T1Strings/TWEETS_LABEL"], @[@"tweets_replies", @"x:T1Strings_T1Strings/USER_PROFILE_REPLIES_TAB_LABEL"], @[@"subs", @"x:T1Strings_T1Strings/SUPER_FOLLOW_PROFILE_TIMELINE_TITLE"], @[@"highlights", @"x:T1Strings_T1Strings/USER_PROFILE_HIGHLIGHTS_LABEL"], @[@"articles", @"x:T1Strings_T1Strings/USER_PROFILE_ARTICLES_LABEL"], @[@"media", @"x:T1Strings_T1Strings/PREFERENCES_AX_MEDIA_SECTION_HEADER"]]},
+            @{@"kind": @(PikoRowList), @"title": @"piko_pref_customisation_timelinetabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_timeline_tabs", @"options": @[@[@"show_both", @"piko_pref_customisation_timelinetabs_both"], @[@"hide_forYou", @"piko_pref_customisation_timelinetabs_foryou"], @[@"hide_following", @"piko_pref_customisation_timelinetabs_following"]]},
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_exploretabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_explore_tabs", @"options": @[@[@"for_you", @"x:XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings/HOME_TIMELINE_TITLE"], @[@"trending", @"x:T1Strings_T1Strings/TRENDS_TITLE"], @[@"fun", @"=Fun"], @[@"news", @"x:XSports_XSports/NFL_TEAM_NOTIFICATIONS_COLUMN_NEWS"], @[@"sports", @"x:XSettings_XSettingsStrings/SETTINGS_EXPLORE_SPORTS_ROW_TITLE"], @[@"entertainment", @"x:XChatLibraries.framework/ChatCore_ChatStrings/CHAT_GROK_BOT_CARD_FINANCE_CATEGORY_ENTERTAINMENT"]]},
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_sidebartabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_sidebar_tabs", @"options": @[@[@"Profile", @"panel:8"], @[@"Premium", @"panel:15"], @[@"Grok", @"panel:14"], @[@"Money", @"panel:17"], @[@"Notifications", @"panel:2"], @[@"DMs", @"panel:4"], @[@"Communities", @"panel:9"], @[@"ExploreImmersive", @"panel:26"], @[@"Bookmarks", @"panel:6"], @[@"Jobs", @"panel:16"], @[@"Lists", @"panel:7"], @[@"BirdwatchNotes", @"panel:13"], @[@"Spaces", @"panel:11"], @[@"CreatorStudio", @"panel:12"], @[@"PendingFollowers", @"panel:22"], @[@"Analytics", @"panel:19"]]},
             @{@"kind": @(PikoRowMulti), @"title": @"piko_pref_customisation_navbartabs", @"desc": @"piko_pref_app_restart_rec", @"key": @"customisation_navbar_tabs", @"options": @[@[@"GUIDE", @"panel:5"], @[@"SPACES", @"panel:11"], @[@"COMMUNITIES", @"panel:9"], @[@"NOTIFICATIONS", @"panel:2"], @[@"COMMUNITY_NOTES", @"panel:13"], @[@"BOOKMARKS", @"panel:6"], @[@"DMS", @"panel:4"], @[@"GROK", @"panel:14"], @[@"MEDIA_TAB", @"panel:26"]]},

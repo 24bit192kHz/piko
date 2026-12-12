@@ -5,9 +5,11 @@
 #import "PikoLoginToken.h"
 #import "PikoBackup.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <Photos/Photos.h>
 #import <objc/message.h>
 #import "PikoSettings.gen.h"
 #import "PikoNFB.h"
+#import "PikoMenu.h"
 #import <objc/runtime.h>
 
 @interface PikoSettingsViewController () <UIDocumentPickerDelegate, UISearchResultsUpdating>
@@ -225,7 +227,18 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
             NSDictionary *r = PikoResolve(row);
             if (r) [rows addObject:r];
         }
-        if (rows.count) [out addObject:@{ @"title": PikoString(s[@"title"]), @"rows": rows }];
+        NSString *title = PikoString(s[@"title"]);
+        if ([s[@"section"] isEqualToString:@"About"]) {
+            // Android's Patch Information page (SettingsAboutFragment): Version info, then its debug switch.
+            NSString *x = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"";
+            [rows insertObjects:@[
+                @{ @"kind": @(PikoRowButton), @"title": @"piko_pref_app_version", @"value": x, @"key": @"piko_pref_app_version" },
+                @{ @"kind": @(PikoRowButton), @"title": @"piko_title_piko_patches", @"value": @PIKO_VERSION, @"key": @"piko_title_piko_patches" },
+                @{ @"kind": @(PikoRowButton), @"title": @"piko_changelogs_title", @"key": @"piko_changelogs_title" },
+            ] atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 3)]];
+            title = PikoString(@"piko_pref_version_info");
+        }
+        if (rows.count) [out addObject:@{ @"title": title, @"rows": rows }];
     }
     for (NSString *method in methods) {
         for (NSString *page in PikoNFBPagesForSection(method)) {
@@ -281,7 +294,7 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
 - (NSString *)descOf:(NSDictionary *)row {
     if (row[@"category"]) return row[@"category"][@"summary"] ? PikoString(row[@"category"][@"summary"]) : nil;
     NSDictionary *entry = row[@"nfbEntry"];
-    NSString *desc = row[@"extra"] ? PikoNFBDetail(entry) : ([row[@"desc"] length] ? PikoString(row[@"desc"]) : nil);
+    NSString *desc = row[@"extra"] ? PikoNFBDetail(entry) : ([row[@"desc"] length] ? PikoString(row[@"desc"]) : row[@"value"]);
     if (entry && !PikoNFBIsToggle(entry)) desc = PikoAppend(desc, [_nfb subtitle:entry page:row[@"nfbPage"]]);
     return desc;
 }
@@ -409,6 +422,11 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
         [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x) {
             [PikoDefaults() setObject:wa.textFields.firstObject.text ?: @"" forKey:key];
             [weakSelf.tableView reloadData];
+            // The download subfolder is a Photos album (PikoAlbum.m), which needs full Photos access: asked for here,
+            // where the user names it, never while downloading.
+            if ([key isEqualToString:@"vid_subfolder"] && wa.textFields.firstObject.text.length &&
+                [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite] == PHAuthorizationStatusNotDetermined)
+                [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(__unused PHAuthorizationStatus st) {}];
         }]];
         [self presentViewController:a animated:YES completion:nil];
     } else if (kind == PikoRowMulti || kind == PikoRowList) {
@@ -430,6 +448,13 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
         PikoLoginTokenImport(self, [tableView cellForRowAtIndexPath:ip]);
     } else if ([key isEqualToString:@"update_check_now"]) {
         PikoUpdatesCheckNow();
+    } else if (row[@"value"]) {
+        // Android: tapping a version copies it.
+        UIPasteboard.generalPasteboard.string = row[@"value"];
+        NSString *copied = PikoXText(@"T1Strings_T1Strings", @"COPIED_TO_CLIPBOARD_LABEL");
+        PikoToast(copied ? [NSString stringWithFormat:@"%@: %@", copied, row[@"value"]] : row[@"value"]);
+    } else if ([key isEqualToString:@"piko_changelogs_title"]) {
+        PikoOpenChangelogs();
     } else if ([key isEqualToString:@"export_login_token"]) {
         PikoLoginTokenExport(self, [tableView cellForRowAtIndexPath:ip]);
     }

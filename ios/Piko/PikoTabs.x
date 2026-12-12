@@ -330,3 +330,89 @@ static BOOL PTSearchHookable(void) {
     }
 
 }
+
+// CUSTOM_TIMELINE_TABS (customisation_timeline_tabs): show_both, hide_forYou or hide_following, as
+// Android's Pref.timelineTab. X for iOS's Home container is the data source of its tab strip; the
+// hidden page (scribe section "home" = For You; "latest" or "ranked_following" = Following, by its sort) is left out
+// of it, and every
+// index the strip reports back is mapped to the container's own. The strip reads its tabs once, so
+// the choice is fixed per container until X reloads its tabs (Android: "App restart is recommended").
+static BOOL sHomeRaw;
+static char kPTHomeTabs;
+static NSArray<NSString *> *PTHomeHidden(void) {
+    NSString *v = [PikoDefaults() stringForKey:@"customisation_timeline_tabs"];
+    if ([v isEqualToString:@"hide_forYou"]) return @[ @"home" ];
+    if ([v isEqualToString:@"hide_following"]) return @[ @"latest", @"ranked_following" ];
+    return nil;
+}
+/// The container's indices of the strip's tabs, or nil for all of them.
+static NSArray<NSNumber *> *PTHomeTabs(id self, id svc) {
+    if (sHomeRaw) return nil;
+    sHomeRaw = YES;
+    NSInteger n = ((NSInteger (*)(id, SEL, id))objc_msgSend)(self, @selector(numberOfTabsIn:), svc);
+    // Cached as @[@(n), tabs or NSNull]: worked out again only when X's own count changes.
+    NSArray *cache = objc_getAssociatedObject(self, &kPTHomeTabs);
+    if (!cache || [cache[0] integerValue] != n) {
+        NSArray<NSString *> *hide = PTHomeHidden();
+        NSMutableArray *kept = [NSMutableArray array];
+        for (NSInteger i = 0; hide && i < n; i++) {
+            id vc = ((id (*)(id, SEL, id, NSInteger))objc_msgSend)(self, @selector(segmentedViewController:pageViewControllerAtIndex:), svc, i);
+            id section = [vc respondsToSelector:@selector(scribeSection)] ? ((id (*)(id, SEL))objc_msgSend)(vc, @selector(scribeSection)) : nil;
+            if (![hide containsObject:section ?: @""]) [kept addObject:@(i)];
+        }
+        BOOL use = hide && kept.count && (NSInteger)kept.count != n;
+#ifdef PIKO_DEV
+        NSMutableArray *secs = [NSMutableArray array];
+        for (NSInteger i = 0; hide && i < n; i++) {
+            id vc = ((id (*)(id, SEL, id, NSInteger))objc_msgSend)(self, @selector(segmentedViewController:pageViewControllerAtIndex:), svc, i);
+            [secs addObject:[NSString stringWithFormat:@"%@:%@", NSStringFromClass([vc class]),
+                [vc respondsToSelector:@selector(scribeSection)] ? ((id (*)(id, SEL))objc_msgSend)(vc, @selector(scribeSection)) : @"-"]];
+        }
+        PikoMenuLog([NSString stringWithFormat:@"hometabs n=%ld hide=%@ kept=%@ secs=%@", (long)n, hide, kept, secs]);
+#endif
+        cache = @[@(n), use ? [kept copy] : NSNull.null];
+        objc_setAssociatedObject(self, &kPTHomeTabs, cache, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    sHomeRaw = NO;
+    return cache[1] == NSNull.null ? nil : cache[1];
+}
+/// The strip's index → the container's.
+static NSInteger PTHomeIn(id self, id svc, NSInteger i) {
+    NSArray *tabs = PTHomeTabs(self, svc);
+    return tabs && i >= 0 && i < (NSInteger)tabs.count ? [tabs[i] integerValue] : i;
+}
+
+%group PTHome
+%hook _TtC32TwitterHomeFeatureImplementation35HomeTimelineContainerViewController
+- (NSInteger)numberOfTabsIn:(id)svc {
+    NSArray *tabs = PTHomeTabs(self, svc);
+    return tabs ? (NSInteger)tabs.count : %orig;
+}
+- (id)segmentedViewController:(id)svc pageViewControllerAtIndex:(NSInteger)i { return %orig(svc, PTHomeIn(self, svc, i)); }
+- (id)segmentedViewController:(id)svc descriptorAtIndex:(NSInteger)i { return %orig(svc, PTHomeIn(self, svc, i)); }
+- (BOOL)segmentedViewController:(id)svc shouldSelectViewControllerAtIndex:(NSInteger)i { return %orig(svc, PTHomeIn(self, svc, i)); }
+- (void)segmentedViewController:(id)svc didTapTabAtIndex:(NSInteger)i { %orig(svc, PTHomeIn(self, svc, i)); }
+- (void)segmentedViewController:(id)svc didLongPressAtIndex:(NSInteger)i { %orig(svc, PTHomeIn(self, svc, i)); }
+- (BOOL)segmentedViewController:(id)svc isUnreadIndicatorTabAtIndex:(NSInteger)i { return %orig(svc, PTHomeIn(self, svc, i)); }
+- (BOOL)segmentedViewController:(id)svc isPrewarmableTabAtIndex:(NSInteger)i { return %orig(svc, PTHomeIn(self, svc, i)); }
+- (id)segmentedViewController:(id)svc menuForTabAtIndex:(NSInteger)i { return %orig(svc, PTHomeIn(self, svc, i)); }
+- (void)segmentedViewController:(id)svc willSelectViewController:(id)vc atIndex:(NSInteger)i indexChanged:(BOOL)c {
+    %orig(svc, vc, PTHomeIn(self, svc, i), c);
+}
+- (void)segmentedViewController:(id)svc didSelectViewController:(id)vc atIndex:(NSInteger)i previousIndex:(NSInteger)p trigger:(NSInteger)t {
+    %orig(svc, vc, PTHomeIn(self, svc, i), PTHomeIn(self, svc, p), t);
+}
+- (void)segmentedViewController:(id)svc didScrollToFractionalIndex:(double)f {
+    NSArray *tabs = PTHomeTabs(self, svc);
+    if (tabs && f >= 0) {
+        NSInteger lo = MIN((NSInteger)floor(f), (NSInteger)tabs.count - 1), hi = MIN(lo + 1, (NSInteger)tabs.count - 1);
+        double a = [tabs[lo] doubleValue], b = [tabs[hi] doubleValue];
+        f = a + (f - lo) * (b - a);
+    }
+    %orig(svc, f);
+}
+%end
+%end
+%ctor {
+    if (objc_getClass("_TtC32TwitterHomeFeatureImplementation35HomeTimelineContainerViewController")) %init(PTHome);
+}

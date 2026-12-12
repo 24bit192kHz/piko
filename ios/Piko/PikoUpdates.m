@@ -160,3 +160,9 @@ __attribute__((constructor)) static void PikoUpdatesInit(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ Maybe(); });
     }];
 }
+
+void PikoOpenChangelogs(void) {
+    // Android shows the release notes in a dialog; here, the releases page.
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"https://github.com/%@/releases", kRepo]];
+    [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+}

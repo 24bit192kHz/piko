@@ -9,8 +9,7 @@
 #   gap: <what>        missing on iOS for now
 #
 # Downloads
-VID_PUBLIC_FOLDER               ios: downloads go to Photos
-VID_SUBFOLDER                   ios: downloads go to Photos
+VID_PUBLIC_FOLDER               ios: downloads go to Photos (no top-level folders there); the subfolder is a Photos album
 VID_MEDIA_HANDLE                ios: Photos has no file names
 VID_NATIVE_DOWNLOADER_FILENAME  ios: Photos has no file names
 EXTERNAL_DOWNLOADER             android: hands links to another Android app
@@ -60,7 +59,6 @@ TIMELINE_SHOW_SENSITIVE_MEDIA   nfb:disable_sensitive_tweet_warnings
 PREMIUM_UNDO_POSTS              nfb:undo_tweet_timeout
 PREMIUM_NAVBAR                  nfb:showCustomTabBarVC:
 # Customise
-CUSTOM_TIMELINE_TABS            gap: hiding the For You or Following tab; NeoFreeBird only hides pinned lists (hide_custom_timelines, in Timeline)
 CUSTOM_DEF_REPLY_SORTING        nfb:default_reply_sort
 REPLY_SORTING_LAST_FILTER       ios: Android's remembered sort; iOS sets the sort X opens with via NeoFreeBird's default reply sort (Customisation)
 CUSTOM_POST_FONT_SIZE           ios: iOS Dynamic Type (no font settings on iOS)
@@ -68,7 +66,6 @@ CHANGE_APP_ICON                 ios: NeoFreeBird's App Icon page
 # Native features
 READER_MODE_KEY                 android: intent extra of Android's reader activity
 SHARE_IMAGE_ENABLED             nfb:tweet_to_image
-SHARE_IMAGE_AUTOCLEANUP         android: cleans the shared image file
 # Fonts (no font settings on iOS: user choice)
 ADD_FONT                        ios: no font settings on iOS
 DELETE_FONT                     ios: no font settings on iOS

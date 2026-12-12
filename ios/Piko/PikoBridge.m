@@ -281,6 +281,8 @@ static void PikoRegisterNFBDefaults(void) {
         @"upload_full_hd_videos": @YES,     // MEDIA_HD_UPLOADS
         @"disable_immersive_scroll": @YES,  // TIMELINE_HIDE_IMMERSIVE_PLAYER
         @"tweet_to_image": @YES,            // SHARE_IMAGE_ENABLED
+        @"direct_save": @YES,               // Android saves downloads without asking
+        @"default_reply_sort": @1,          // REPLY_SORTING_LAST_FILTER: Android starts on Relevance
     }];
 }
 
@@ -293,6 +295,22 @@ static char gPikoInitKey;
 void PikoWaitReady(void) {
     // On the opening queue itself the core is being opened: no waiting there.
     if (gPikoReady && !dispatch_get_specific(&gPikoInitKey)) dispatch_group_wait(gPikoReady, DISPATCH_TIME_FOREVER);
+}
+
+/// SHARE_IMAGE_AUTOCLEANUP (share_image_autocleanup): as Android deletes its shared-post captures older than a day at
+/// launch, the post images NeoFreeBird shares or saves (NSTemporaryDirectory/<UUID>.png) go after 24 hours.
+static void PikoSweepSharedImages(void) {
+    if (![PikoDefaults() boolForKey:@"share_image_autocleanup"]) return;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *tmp = [NSURL fileURLWithPath:NSTemporaryDirectory()];
+    NSDate *cutoff = [NSDate dateWithTimeIntervalSinceNow:-24 * 3600];
+    for (NSURL *f in [fm contentsOfDirectoryAtURL:tmp includingPropertiesForKeys:@[ NSURLContentModificationDateKey ] options:0 error:nil]) {
+        NSString *name = f.lastPathComponent;
+        if (![name.pathExtension.lowercaseString isEqualToString:@"png"] || ![[NSUUID alloc] initWithUUIDString:name.stringByDeletingPathExtension]) continue;
+        NSDate *m = nil;
+        [f getResourceValue:&m forKey:NSURLContentModificationDateKey error:nil];
+        if (m && [m compare:cutoff] == NSOrderedAscending) [fm removeItemAtURL:f error:nil];
+    }
 }
 
 /// Opens the core: Piko's settings and their defaults, the country store, the first config. Off the main thread
@@ -325,6 +343,7 @@ static void PikoOpen(void) {
 #endif
     piko_init([dir URLByAppendingPathComponent:@"piko_countries.db"].path.UTF8String);
     PikoSyncConfig();
+    PikoSweepSharedImages();
 }
 
 void PikoStart(void) {

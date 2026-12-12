@@ -428,6 +428,8 @@ def main():
         for r in rows:
             used.update(x for x in (r[1], r[2]) if x)
     used.update(l for opts in parse_options().values() for _, l in opts if not l.startswith(("x:", "=", "panel:")))
+    # The About page's Version info rows (Android's SettingsAboutFragment), built by the settings screen.
+    used.update(("piko_pref_version_info", "piko_pref_app_version", "piko_title_piko_patches", "piko_changelogs_title"))
     # X's own Android strings Piko's iOS screens reuse, from the "bring back Twitter" set (iOS keeps Twitter's names):
     # the share sheet's title.
     bring_back = {"share_tweet_sheet_title"}
