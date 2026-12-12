@@ -1,6 +1,6 @@
 Package: app.piko.ios
 Name: Piko
-Version: 3.11.1.19
+Version: 3.11.1.20
 Architecture: iphoneos-arm
 Description: Piko's filters for X (ads, countries, muted words, unfollowed threads), from the same rules as Piko for Android. Pairs with NeoFreeBird.
 Maintainer: piko
