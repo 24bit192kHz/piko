@@ -6,7 +6,8 @@ export default defineConfig({
     name: "piko-crash",
     entrypoint,
     compatibilityDate: "2026-12-01",
-    workersDev: true,
+    workersDev: false,
+    domains: ["piko-crash.24bit.cfd"],
     previewUrls: false,
     // No request logs: client addresses must never be kept.
     observability: { enabled: false },

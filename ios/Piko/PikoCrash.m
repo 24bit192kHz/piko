@@ -4,7 +4,9 @@
 // URLs, file paths, IDs, addresses. The Worker re-applies the same redaction before storing anything.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <dlfcn.h>
 #import <execinfo.h>
+#import <mach-o/loader.h>
 #import <fcntl.h>
 #import <signal.h>
 #import <string.h>
@@ -91,6 +93,28 @@ static void OnException(NSException *e) {
     if (gPrevException) gPrevException(e);
 }
 
+// "<load address> <UUID>" of Piko.dylib, so its frames can be sent as offsets inside the dylib
+// (identical for everyone on the same build) and symbolicated against that build's dSYM.
+static NSString *ImageLine(void) {
+    Dl_info info;
+    if (!dladdr((const void *)&ImageLine, &info) || !info.dli_fbase) return @"0 -";
+    const struct mach_header_64 *h = info.dli_fbase;
+    const uint8_t *lc = (const uint8_t *)(h + 1);
+    NSString *uuid = @"-";
+    for (uint32_t i = 0; i < h->ncmds; i++) {
+        const struct load_command *c = (const struct load_command *)lc;
+        if (c->cmd == LC_UUID) {
+            const uint8_t *u = ((const struct uuid_command *)c)->uuid;
+            NSMutableString *m = [NSMutableString string];
+            for (int k = 0; k < 16; k++) [m appendFormat:@"%02X", u[k]];
+            uuid = m;
+            break;
+        }
+        lc += c->cmdsize;
+    }
+    return [NSString stringWithFormat:@"%lx %@", (unsigned long)info.dli_fbase, uuid];
+}
+
 static NSString *DeviceModel(void) {
     NSString *sim = NSProcessInfo.processInfo.environment[@"SIMULATOR_MODEL_IDENTIFIER"];
     if (sim.length) return sim;
@@ -155,25 +179,38 @@ static NSString *Safe(NSString *s) {
     return t.length ? t : @"unknown";
 }
 
-// Pending file: piko, app, os, kind, name, reason, then one frame per line.
+// Pending file: piko, app, os, "<Piko.dylib base> <UUID>", kind, name, reason, then one frame per line.
 static NSDictionary *BuildReport(NSString *text) {
     NSArray<NSString *> *lines = [text componentsSeparatedByString:@"\n"];
-    if (lines.count < 6) return nil;
-    NSString *kind = lines[3];
+    if (lines.count < 7) return nil;
+    NSArray *image = [lines[3] componentsSeparatedByString:@" "];
+    unsigned long long base = strtoull([image.firstObject UTF8String], NULL, 16);
+    NSString *build = image.count > 1 ? image[1] : @"-";
+    NSRegularExpression *own = [NSRegularExpression regularExpressionWithPattern:@"^(\\d{1,3})\\s+Piko\\.dylib\\s+0x([0-9a-f]+)\\s" options:0 error:nil];
+    NSString *kind = lines[4];
     if (![kind isEqualToString:@"exception"] && ![kind isEqualToString:@"signal"]) return nil;
     NSMutableArray *frames = [NSMutableArray array];
     NSRegularExpression *ws = [NSRegularExpression regularExpressionWithPattern:@"\\s+" options:0 error:nil];
-    for (NSUInteger i = 6; i < lines.count && frames.count < 64; i++) {
+    for (NSUInteger i = 7; i < lines.count && frames.count < 64; i++) {
+        NSTextCheckingResult *m = base ? [own firstMatchInString:lines[i] options:0 range:NSMakeRange(0, lines[i].length)] : nil;
+        if (m) {
+            unsigned long long addr = strtoull([[lines[i] substringWithRange:[m rangeAtIndex:2]] UTF8String], NULL, 16);
+            if (addr >= base && addr - base < 0x10000000) {
+                [frames addObject:[NSString stringWithFormat:@"%@ Piko.dylib +0x%llx", [lines[i] substringWithRange:[m rangeAtIndex:1]], addr - base]];
+                continue;
+            }
+        }
         NSString *f = Scrub(Cut(lines[i], 400), NO);
         f = [[ws stringByReplacingMatchesInString:f options:0 range:NSMakeRange(0, f.length) withTemplate:@" "]
             stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         if (f.length) [frames addObject:Cut(f, 200)];
     }
-    NSString *name = Cut(Scrub(Cut(lines[4], 400), YES), 120);
+    NSString *name = Cut(Scrub(Cut(lines[5], 400), YES), 120);
     return @{
         @"v": @1, @"platform": @"ios", @"piko": Safe(lines[0]), @"app": Safe(lines[1]), @"os": Safe(lines[2]),
         @"device": Safe(DeviceModel()), @"kind": kind, @"name": name.length ? name : @"unknown",
-        @"reason": Cut(Scrub(Cut(lines[5], 2000), YES), 300), @"frames": frames,
+        @"reason": Cut(Scrub(Cut(lines[6], 2000), YES), 300), @"frames": frames,
+        @"build": [[NSPredicate predicateWithFormat:@"SELF MATCHES '[0-9A-F]{32}'"] evaluateWithObject:build] ? build : @"-",
     };
 }
 
@@ -236,7 +273,7 @@ __attribute__((constructor)) static void PikoCrashInit(void) {
             [NSString stringWithFormat:@"%lld-%d.txt", (long long)(NSDate.date.timeIntervalSince1970 * 1000), getpid()]];
         strlcpy(gPath, path.fileSystemRepresentation, sizeof(gPath));
         NSString *app = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"";
-        NSString *head = [NSString stringWithFormat:@"%@\n%@\n%@\n", @PIKO_VERSION, app, UIDevice.currentDevice.systemVersion];
+        NSString *head = [NSString stringWithFormat:@"%@\n%@\n%@\n%@\n", @PIKO_VERSION, app, UIDevice.currentDevice.systemVersion, ImageLine()];
         strlcpy(gHead, head.UTF8String, sizeof(gHead));
         gHeadLen = strlen(gHead);
 

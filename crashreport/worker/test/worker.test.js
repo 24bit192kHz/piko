@@ -48,6 +48,14 @@ test("stores a clean report and no address", async () => {
   assert.ok(!JSON.stringify(v).includes("203.0.113.9"));
 });
 
+test("keeps Piko offsets and build id", () => {
+  const r = clean({ ...base, build: "5C888A4A904E3F4A84815D707967B467", frames: ["3 Piko.dylib +0x107644", "4 Piko.dylib +0x107644 extra 1234567"] });
+  assert.equal(r.build, "5C888A4A904E3F4A84815D707967B467");
+  assert.equal(r.frames[0], "3 Piko.dylib +0x107644");
+  assert.equal(r.frames[1], "4 Piko.dylib +0x? extra <n>");
+  assert.equal(clean({ ...base, build: "nope" }), "build");
+});
+
 test("rejects bad requests", async () => {
   const e = env();
   assert.equal((await worker.fetch(req(base, {}, "/"), e)).status, 404);

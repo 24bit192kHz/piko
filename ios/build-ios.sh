@@ -85,6 +85,12 @@ fi
 PIKO_DEB="$(ls "$IOS"/Piko/packages/*.deb | head -1)"
 PIKO_VERSION="$(sed -n 's/^Version: //p' "$IOS/Piko/control")"
 echo "   $PIKO_DEB"
+# Crash reports name Piko.dylib frames by offset + build UUID; keep this build's symbols to read them
+# (crashreport/triage.mjs). Outside the repo: never published.
+SYMS="${PIKO_SYMS:-$HOME/test/piko-release/syms/ios}"
+PIKO_UUID="$(llvm-dwarfdump --uuid "$IOS/Piko/.theos/obj/arm64/Piko.dylib.dSYM" | awk '{print $2}' | tr -d -)"
+mkdir -p "$SYMS/$PIKO_UUID" && rm -rf "$SYMS/$PIKO_UUID/Piko.dylib.dSYM" && cp -r "$IOS/Piko/.theos/obj/arm64/Piko.dylib.dSYM" "$SYMS/$PIKO_UUID/" && echo "$PIKO_VERSION" > "$SYMS/$PIKO_UUID/version"
+echo "   symbols: $SYMS/$PIKO_UUID"
 
 pin() { # name: its pinned value for this NeoFreeBird version (ios/nfb-pins.txt)
   awk -v v="$NFB_VERSION" -v n="$1" '$1 == v && $2 == n { print $3 }' "$IOS/nfb-pins.txt"

@@ -22,7 +22,10 @@ export function scrub(s, { tokens = false } = {}) {
 }
 
 const VER = /^[A-Za-z0-9 ._,()+-]{1,40}$/;
-const FIELDS = ["v", "platform", "app", "piko", "os", "device", "kind", "name", "reason", "frames"];
+const FIELDS = ["v", "platform", "app", "piko", "os", "device", "kind", "name", "reason", "frames", "build"];
+// A frame inside Piko.dylib as an offset in the dylib: the same for everyone on a build, so kept as is.
+export const OWN_FRAME = /^\d{1,3} Piko\.dylib \+0x[0-9a-f]{1,8}$/;
+const BUILD = /^(-|[0-9A-F]{32})$/;
 
 // Returns the cleaned report, or a string naming the first problem.
 export function clean(r) {
@@ -34,6 +37,7 @@ export function clean(r) {
   for (const k of ["app", "piko", "os", "device"]) if (typeof r[k] !== "string" || !VER.test(r[k])) return k;
   if (typeof r.name !== "string" || r.name.length < 1 || r.name.length > 200) return "name";
   if (r.reason !== undefined && typeof r.reason !== "string") return "reason";
+  if (r.build !== undefined && (typeof r.build !== "string" || !BUILD.test(r.build))) return "build";
   if (!Array.isArray(r.frames) || r.frames.length > 64 || r.frames.some((f) => typeof f !== "string")) return "frames";
   return {
     v: 1,
@@ -45,6 +49,7 @@ export function clean(r) {
     kind: r.kind,
     name: scrub(r.name, { tokens: true }).slice(0, 120),
     reason: scrub((r.reason || "").slice(0, 2000), { tokens: true }).slice(0, 300),
-    frames: r.frames.map((f) => scrub(f.slice(0, 400)).replace(/\s+/g, " ").trim().slice(0, 200)),
+    frames: r.frames.map((f) => (OWN_FRAME.test(f) ? f : scrub(f.slice(0, 400)).replace(/\s+/g, " ").trim().slice(0, 200))),
+    ...(r.build ? { build: r.build } : {}),
   };
 }
