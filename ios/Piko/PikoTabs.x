@@ -232,7 +232,8 @@ static NSArray *PTSidebarClaim(NSArray *panels) {
 // CUSTOM_NAVBAR_TABS (customisation_navbar_tabs): bottom bar tabs to hide, by X for Android's names
 // (Customise.navBar), as X for iOS's panels; by default Grok's, as on Android (Pref's list default).
 // X for iOS limits its tab entries to the bar's capacity in -_t1_tabEntriesLimitedToBottomCapacity:;
-// the hidden ones leave before that, so the rest move up. Home always stays.
+// the hidden ones leave before that, so the rest move up. Home always stays. X for Android has no profile
+// tab (the profile is in the side menu), so X for iOS's (panel 8, the picture at the right) always goes.
 static NSSet<NSNumber *> *PTNavbarHidden(void) {
     static NSDictionary<NSString *, NSNumber *> *map;
     static dispatch_once_t once;
@@ -240,7 +241,7 @@ static NSSet<NSNumber *> *PTNavbarHidden(void) {
         map = @{@"GUIDE": @5, @"SPACES": @11, @"COMMUNITIES": @9, @"NOTIFICATIONS": @2, @"COMMUNITY_NOTES": @13,
                 @"BOOKMARKS": @6, @"DMS": @4, @"X_CHAT": @4, @"GROK": @14, @"MEDIA_TAB": @26};
     });
-    NSMutableSet *ids = [NSMutableSet set];
+    NSMutableSet *ids = [NSMutableSet setWithObject:@8];
     for (NSString *name in PTChosen(@"customisation_navbar_tabs")) {
         NSNumber *n = map[[[name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] uppercaseString]];
         if (n) [ids addObject:n];

@@ -148,7 +148,10 @@ NFB_SRC="$CACHE/src"
 PACK_URL="$(sed -n 's/.*default: "\(https:[^"]*\.zip\)".*/\1/p' "$NFB_SRC/.github/workflows/release.yml" | head -1)"
 fetch "$PACK_URL" icons.zip
 twitter_ipa="${ipa/Piko-NeoFreeBird/Piko-Twitter}"
-PATH="/usr/bin:$PATH" "$NFB_SRC/rebrand.sh" --twitter-branding --resource-pack "$CACHE/icons.zip" -o "$twitter_ipa" "$ipa"
+# The pack draws verified accounts with the Twitter Blue bird; Piko keeps X's blue check, as Piko for Android.
+cp "$CACHE/icons.zip" "$CACHE/icons-piko.zip"
+zip -q -d "$CACHE/icons-piko.zip" svgs/verified.svg svgs/verified_blue.svg svgs/verified_stroke.svg
+PATH="/usr/bin:$PATH" "$NFB_SRC/rebrand.sh" --twitter-branding --resource-pack "$CACHE/icons-piko.zip" -o "$twitter_ipa" "$ipa"
 rm -f "$ipa"
 ipa="$twitter_ipa"
 echo "== NeoFreeBird strings: English for untranslated keys"
