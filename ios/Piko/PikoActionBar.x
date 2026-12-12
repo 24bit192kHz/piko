@@ -271,6 +271,33 @@ static BOOL PNHide(void) { return [PikoDefaults() boolForKey:@"timeline_hide_nud
 %end
 %end
 
+// Bigger touch targets: X's action bar is 18.7 pt tall and its buttons about 31 x 25 pt, far under Apple's
+// 44 pt. A touch in the bar's band (10 pt above and below it) that hits no button goes to the nearest one by
+// its column, so each button owns its whole share of the row.
+%group BigTargets
+%hook TTAStatusInlineActionsView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *me = (UIView *)self;
+    UIView *hit = %orig;
+    if (hit && hit != me) return hit;
+    if (!me.userInteractionEnabled || me.hidden || point.y < -10 || point.y > me.bounds.size.height + 10 ||
+        point.x < 0 || point.x > me.bounds.size.width)
+        return hit;
+    Class button = objc_getClass("TTAStatusInlineActionButton");
+    UIView *best = nil;
+    CGFloat distance = CGFLOAT_MAX;
+    for (UIView *b in me.subviews) {
+        if (b.hidden || b.alpha < 0.01 || !b.userInteractionEnabled || ![b isKindOfClass:button]) continue;
+        CGFloat d = fabs(point.x - CGRectGetMidX(b.frame));
+        if (d < distance) distance = d, best = b;
+    }
+    if (!best) return hit;
+    CGPoint mid = CGPointMake(CGRectGetMidX(best.bounds), CGRectGetMidY(best.bounds));
+    return [best hitTest:mid withEvent:event] ?: hit;
+}
+%end
+%end
+
 /// X for iOS 11.x's encodings of the three layout methods; anything else and the hook stays off.
 static BOOL PNHookable(void) {
     Class c = objc_getClass("TTAStatusAuthorViewLayoutDelegate");
@@ -292,6 +319,7 @@ static BOOL PNHookable(void) {
 
 %ctor {
     if (PNHookable()) %init(NudgeButton);
+    if (objc_getClass("TTAStatusInlineActionsView") && objc_getClass("TTAStatusInlineActionButton")) %init(BigTargets);
     Class feedback = objc_getClass("TTAStatusInlineFeedbackOptionsButton");
     if (feedback && objc_getClass("TTAStatusInlineActionButton")) %init(NotInterested, PNIFeedbackButton = feedback);
 }

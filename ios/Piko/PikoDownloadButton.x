@@ -53,6 +53,7 @@ static NSArray *PDBMedia(id viewModel) {
     }
     for (id o in candidates) {
         NSArray *media = PDBValue(PDBValue(o, @"entities"), @"media");
+        if (![media isKindOfClass:NSArray.class] || !media.count) media = PDBValue(o, @"representedMediaEntities");
         if (![media isKindOfClass:NSArray.class] || !media.count) continue;
 #ifdef PIKO_DEV
         PikoMenuLog([NSString stringWithFormat:@"download: %lu media from %@ (model %@)", (unsigned long)media.count,
@@ -254,6 +255,148 @@ BOOL PikoDownloadPost(id viewModel) {
 }
 %end
 
+// Hold to download (iOS): holding a post's video, GIF or album opens X's own media menu with "Download media"
+// first (the quality sheet for videos, photos straight to Photos). It keeps the action bar to X's own buttons,
+// so each keeps a usable touch target; the action-bar button stays a setting.
+static BOOL PDBHoldOn(void) {
+    id nfb = [NSUserDefaults.standardUserDefaults objectForKey:@"download_videos"];
+    return !nfb || [nfb boolValue];
+}
+
+/// The post a media view belongs to: its own view model, else the one its post's action bar shows.
+static id PDBPostOf(UIView *v) {
+    Class actions = objc_getClass("TTAStatusInlineActionsView");
+    for (UIView *s = v; s; s = s.superview) {
+        for (NSString *k in @[ @"viewModel", @"statusViewModel" ]) {
+            id m = PDBValue(s, k);
+            if (m && PDBMedia(m).count) return m;
+        }
+        for (UIView *c in s.subviews) {
+            if (![c isKindOfClass:actions]) continue;
+            for (UIView *b in c.subviews) {
+                id m = PDBValue(b, @"viewModel");
+                if (m) return m;
+            }
+        }
+        if ([s isKindOfClass:UITableViewCell.class] || [s isKindOfClass:UICollectionViewCell.class]) break;
+    }
+    return nil;
+}
+
+// X's own hold menu on media (UIContextMenuInteraction: Tweet Video, Copy Video Link, Save Photo, …).
+static NSMutableDictionary<NSString *, NSValue *> *gPDBMenuOrig;
+
+/// X's media views in a post: photos and videos (T1StatusPhotoVideoForwardView), GIFs and older layouts.
+static UIView *PDBMediaContainer(UIView *v) {
+    static NSArray<Class> *kinds;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableArray *k = [NSMutableArray array];
+        for (NSString *n in @[ @"T1StatusPhotoVideoForwardView", @"T1InlineMediaContainerView", @"T1InlineMediaView", @"T1InlineVideoView" ]) {
+            Class c = objc_getClass(n.UTF8String);
+            if (c) [k addObject:c];
+        }
+        kinds = k;
+    });
+    for (UIView *s = v; s; s = s.superview) {
+        for (Class c in kinds)
+            if ([s isKindOfClass:c]) return s;
+        if ([s isKindOfClass:UITableViewCell.class] || [s isKindOfClass:UICollectionViewCell.class]) break;
+    }
+    return nil;
+}
+
+static UIContextMenuConfiguration *PDBMenuConfig(id self, SEL _cmd, UIContextMenuInteraction *interaction, CGPoint location) {
+    IMP orig = NULL;
+    for (Class c = object_getClass(self); c && !orig; c = class_getSuperclass(c))
+        orig = [gPDBMenuOrig[NSStringFromClass(c)] pointerValue];
+    UIContextMenuConfiguration *config =
+        orig ? ((UIContextMenuConfiguration * (*)(id, SEL, id, CGPoint))orig)(self, _cmd, interaction, location) : nil;
+    if (!config || !PDBHoldOn()) return config;
+    // X serves the menu from the list (TFNTableView), so the media is the view under the finger.
+    UIView *under = [interaction.view hitTest:location withEvent:nil];
+    UIView *media = PDBMediaContainer(under ?: interaction.view);
+#ifdef PIKO_DEV
+    NSMutableString *chain = [NSMutableString string];
+    for (UIView *v = under; v && chain.length < 600; v = v.superview) [chain appendFormat:@" < %@", NSStringFromClass(v.class)];
+    PikoMenuLog([NSString stringWithFormat:@"menu config %@ media=%d post=%d%@", NSStringFromClass(object_getClass(self)), media != nil, (media ? PDBPostOf(media) : nil) != nil, chain]);
+#endif
+    id post = media ? PDBPostOf(media) : nil;
+    NSArray *found = post ? PDBMedia(post) : nil;
+    BOOL moving = NO;
+    for (id m in found) { NSInteger t = [PDBValue(m, @"mediaType") integerValue]; if (t == 2 || t == 3) moving = YES; }
+    // X's own menu already saves a single photo ("Save Photo"); add ours for videos, GIFs and albums.
+    if (!found.count || (!moving && found.count < 2)) return config;
+    // UIKit keeps the providers in ivars without public getters (and refuses key-value access to them).
+    UIContextMenuActionProvider actions = nil;
+    UIContextMenuContentPreviewProvider preview = nil;
+    unsigned int n = 0;
+    Ivar *ivars = class_copyIvarList(UIContextMenuConfiguration.class, &n);
+#ifdef PIKO_DEV
+    NSMutableString *names = [NSMutableString string];
+#endif
+    for (unsigned int i = 0; i < n; i++) {
+        const char *name = ivar_getName(ivars[i]);
+#ifdef PIKO_DEV
+        [names appendFormat:@" %s", name];
+#endif
+        if (!strcmp(name, "_actionProvider")) actions = object_getIvar(config, ivars[i]);
+        else if (!strcmp(name, "_previewProvider")) preview = object_getIvar(config, ivars[i]);
+    }
+    free(ivars);
+#ifdef PIKO_DEV
+    PikoMenuLog([NSString stringWithFormat:@"menu config ivars%@", names]);
+#endif
+    UIContextMenuActionProvider wrapped = ^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+        UIMenu *menu = actions ? actions(suggested) : [UIMenu menuWithChildren:suggested];
+        UIAction *download = [UIAction actionWithTitle:PikoString(@"piko_pref_native_downloader_alert_title")
+                                                 image:[UIImage systemImageNamed:@"arrow.down.circle"]
+                                            identifier:nil
+                                               handler:^(__unused UIAction *a) {
+            if (!PikoDownloadPost(post)) PikoToast(PikoString(@"piko_pref_native_downloader_no_media"));
+        }];
+        return [menu menuByReplacingChildren:[@[ download ] arrayByAddingObjectsFromArray:menu.children ?: @[]]];
+    };
+    // A new configuration with X's identifier (the row) and preview: its action list can't be swapped in place.
+    UIContextMenuConfiguration *mine = [UIContextMenuConfiguration configurationWithIdentifier:config.identifier
+                                                                               previewProvider:preview
+                                                                                actionProvider:wrapped];
+#ifdef PIKO_DEV
+    PikoMenuLog([NSString stringWithFormat:@"menu config wrapped actions=%d preview=%d", actions != nil, preview != nil]);
+#endif
+    return mine ?: config;
+}
+
+/// Wraps the menu method of each class that serves context menus, the first time one is made.
+static void PDBHookMenuDelegate(id delegate) {
+    SEL sel = @selector(contextMenuInteraction:configurationForMenuAtLocation:);
+    Class cls = object_getClass(delegate);
+    Method m = cls ? class_getInstanceMethod(cls, sel) : NULL;
+    if (!m) return;
+    @synchronized(NSObject.class) {
+        if (!gPDBMenuOrig) gPDBMenuOrig = [NSMutableDictionary dictionary];
+        NSString *name = NSStringFromClass(cls);
+        IMP old = method_getImplementation(m);
+        if (gPDBMenuOrig[name] || old == (IMP)PDBMenuConfig) return;
+        gPDBMenuOrig[name] = [NSValue valueWithPointer:(const void *)old];
+#ifdef PIKO_DEV
+        PikoMenuLog([NSString stringWithFormat:@"menu delegate hooked %@", name]);
+#endif
+        if (!class_addMethod(cls, sel, (IMP)PDBMenuConfig, method_getTypeEncoding(m)))
+            method_setImplementation(m, (IMP)PDBMenuConfig);
+    }
+}
+
+%group MediaMenu
+%hook UIContextMenuInteraction
+- (instancetype)initWithDelegate:(id)delegate {
+    if (delegate) PDBHookMenuDelegate(delegate);
+    return %orig;
+}
+%end
+%end
+
 %ctor {
     if (objc_getClass("TTAStatusInlineShareButton") && objc_getClass("TTAStatusInlineActionsView")) %init;
+    %init(MediaMenu);
 }
