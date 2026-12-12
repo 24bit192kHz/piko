@@ -182,8 +182,12 @@ static UIImage *PikoCategoryIcon(NSString *android) {
     _search = [[UISearchController alloc] initWithSearchResultsController:nil];
     _search.searchResultsUpdater = (id<UISearchResultsUpdating>)self;
     _search.obscuresBackgroundDuringPresentation = NO;
-    self.navigationItem.searchController = _search;
-    self.navigationItem.hidesSearchBarWhenScrolling = NO;
+    _search.hidesNavigationBarDuringPresentation = NO;
+    // At the top of the list, as on Android: X's navigation bar doesn't draw a navigationItem.searchController.
+    _search.searchBar.placeholder = PikoString(@"piko_settings_search_hint");
+    _search.searchBar.searchBarStyle = UISearchBarStyleMinimal;
+    [_search.searchBar sizeToFit];
+    self.tableView.tableHeaderView = _search.searchBar;
     self.definesPresentationContext = YES;
 }
 

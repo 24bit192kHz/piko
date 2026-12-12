@@ -57,20 +57,31 @@ NSString *PikoXText(NSString *where, NSString *key) {
     return [v isKindOfClass:NSString.class] && [v length] ? v : nil;
 }
 
+/// One of Piko's string tables, read from the file: NSBundle's lookup is hooked by NeoFreeBird's "Twitter names"
+/// option, which renames words in every bundle but its own ("Premium" became "Blue" on the Piko screen). Piko's
+/// texts are Android's, so they skip that renaming.
+static NSDictionary<NSString *, NSString *> *PikoTable(NSString *localization) {
+    NSString *p = localization ? [PikoBundle() pathForResource:@"Piko" ofType:@"strings" inDirectory:nil
+                                               forLocalization:localization] : nil;
+    NSDictionary *d = p ? [NSDictionary dictionaryWithContentsOfFile:p] : nil;
+    return [d isKindOfClass:NSDictionary.class] ? d : @{};
+}
+
 NSString *PikoString(NSString *key) {
     if (key.length == 0) return @"";
-    NSBundle *bundle = PikoBundle();
-    NSString *s = [bundle localizedStringForKey:key value:nil table:@"Piko"];
-    if (s.length && ![s isEqualToString:key]) return s;
-    // A string not translated yet: English, as on Android.
-    static NSBundle *english;
+    static NSDictionary<NSString *, NSString *> *mine, *english;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSString *p = [bundle pathForResource:@"en" ofType:@"lproj"];
-        english = p ? [NSBundle bundleWithPath:p] : nil;
+        NSBundle *bundle = PikoBundle();
+        NSString *lang = [NSBundle preferredLocalizationsFromArray:bundle.localizations
+                                                    forPreferences:NSLocale.preferredLanguages].firstObject;
+        mine = PikoTable(lang);
+        english = PikoTable(@"en");  // a string not translated yet: English, as on Android
     });
-    s = [english localizedStringForKey:key value:nil table:@"Piko"];
-    return s.length ? s : key;
+    id s = mine[key];
+    if ([s isKindOfClass:NSString.class] && [s length]) return s;
+    s = english[key];
+    return [s isKindOfClass:NSString.class] && [s length] ? s : key;
 }
 
 #pragma mark - Self-test (test builds only)
