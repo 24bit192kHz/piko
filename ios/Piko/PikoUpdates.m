@@ -19,13 +19,13 @@ static BOOL gBusy, gShowing;
 
 NSString *PikoUpdatesCurrentVersion(void) { return @PIKO_VERSION; }
 
+// "3.11.1-plus.17" (the release tag) and "3.11.1.17" (this build) both give 3, 11, 1, 17: words are skipped.
 static NSArray<NSNumber *> *Parts(NSString *v) {
     NSMutableArray *out = [NSMutableArray array];
     for (NSString *p in [v componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@".-+"]]) {
         NSScanner *s = [NSScanner scannerWithString:p];
         NSInteger n;
-        if ([s scanInteger:&n]) [out addObject:@(n)];
-        else break;
+        if ([s scanInteger:&n] && s.isAtEnd) [out addObject:@(n)];
     }
     return out;
 }
