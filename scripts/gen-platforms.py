@@ -35,6 +35,7 @@ IOS_SUPPORTED = ROOT / "spec/ios-supported.txt"
 IOS_PARITY = ROOT / "spec/ios-parity.txt"
 IOS_OPTIONS = ROOT / "spec/ios-options.txt"
 OUT_JAVA = EXT / "core/CoreConfig.java"
+UPDATES_JAVA = EXT / "patches/Updates.java"
 # The iOS app's tree: this repository's ios/, or the piko-ios checkout that has this one as its
 # submodule (build-ios.sh sets PIKO_IOS_ROOT). Without an ios/ folder only the Android outputs are written.
 IOS_ROOT = Path(os.environ.get("PIKO_IOS_ROOT") or ROOT)
@@ -460,6 +461,11 @@ def main():
     props = dict(re.findall(r"^(\w+)\s*=\s*(\S+)", GRADLE_PROPS.read_text(), re.M))
     if HAS_IOS and CONTROL.exists() and "plus" in props:
         files[CONTROL] = re.sub(r"^Version: .*$", f"Version: {props['version']}.{props['plus']}", CONTROL.read_text(), flags=re.M)
+    # Android's in-app updater compares GitHub's latest tag with this (v<version>-plus.<plus>).
+    if "plus" in props and UPDATES_JAVA.exists():
+        files[UPDATES_JAVA] = re.sub(r'(static String current\(\) \{\s*return ")[^"]*(";)',
+                                     lambda m: f"{m.group(1)}{props['version']}-plus.{props['plus']}{m.group(2)}",
+                                     UPDATES_JAVA.read_text())
 
     if not HAS_IOS:
         files = {p: t for p, t in files.items() if not p.is_relative_to(IOS_ROOT / "ios")}
