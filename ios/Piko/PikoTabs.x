@@ -154,7 +154,11 @@ static NSArray<NSNumber *> *PTNotifTabs(id self, id svc) {
     NSArray *hide = PTChosen(@"customisation_notification_tabs");
     if (!hide.count) return nil;
     NSMutableSet *ids = [NSMutableSet set];
-    for (NSString *t in hide) [ids addObject:[t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]];
+    for (NSString *t in hide) {
+        NSString *bare = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        [ids addObject:bare];
+        [ids addObject:[@"ntab:" stringByAppendingString:bare]];  // X for iOS's sections are "ntab:<id>"
+    }
     sNotifRaw = YES;
     NSInteger n = ((NSInteger (*)(id, SEL, id))objc_msgSend)(self, @selector(numberOfTabsIn:), svc);
     NSMutableArray *kept = [NSMutableArray array];
