@@ -42,7 +42,9 @@ def main():
     a = ap.parse_args()
 
     ipa = Path(a.ipa)
-    tag = f"ios-v{a.version}"
+    # <version>.<plus> is released under Android's tag for the same release, v<version>-plus.<plus>.
+    parts = a.version.split(".")
+    tag = f"v{'.'.join(parts[:3])}-plus.{parts[3]}" if len(parts) == 4 else f"ios-v{a.version}"
     version = {
         "version": a.version,
         "buildVersion": f"{a.version}+x{a.x_version}",

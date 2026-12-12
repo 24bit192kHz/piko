@@ -11,7 +11,9 @@ with the icon pack its release workflow uses, so the app is named "Twitter", has
 bird icons, and NeoFreeBird defaults to Twitter's names ("Tweet", "Retweet"), the blue
 launch screen and the blue bird in the top bar. Liquid Glass stays off (NeoFreeBird's default).
 
-**Settings:** X's Settings (side menu → Settings and privacy) → **Piko**, the first row (NeoFreeBird is the second). Long-pressing the bird at the top of Home also opens NeoFreeBird's settings, with Piko first.
+**Settings:** X's Settings (side menu → Settings and privacy) → **Piko**, the first row; long-pressing the bird at the top of Home opens it too. It is one screen, laid out like Piko for Android: its categories (Premium, Download, Ads, Native features, Misc, Customisation, Timeline, Logging, Backup, About), its rows in its order, and a search over all of them. NeoFreeBird is the engine underneath and has no screen of its own: an Android setting it does sits at that Android row (stored where NeoFreeBird reads it), and its other options are in the matching category under their NeoFreeBird page's name. A build without NeoFreeBird just has no such rows.
+
+**One settings file for both apps:** Backup → Export writes Android's own backup JSON. NeoFreeBird's settings go in under the Android key when there is one (Android reads them as its own) and as `ios_<key>` otherwise (Android stores those untouched and hands them back in its own export). Import accepts the files of either app; Android's keys win over `ios_` ones.
 
 ## One source for both apps
 
@@ -104,8 +106,10 @@ NeoFreeBird is never rebuilt: its official release is downloaded once per versio
 5. Log in through NeoFreeBird's web login (X's own login screen fails on sideloaded
    builds: App Attest).
 
-Updates: publish the IPA as a GitHub release `ios-v<version>` and push the new
-`altsource.json`; SideStore shows the update.
+Versions: one release number for both apps, in `gradle.properties` (`version` and `plus`). Android is
+released as `v<version>-plus.<plus>`; iOS gets version `<version>.<plus>` (`gen-platforms.py` writes it into
+`Piko/control`, `--check` fails when it is stale) and is published under the same tag in piko-ios, with the new
+`altsource.json`; SideStore and Piko's own update check show the update.
 
 ## How it works
 

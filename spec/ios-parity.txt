@@ -2,7 +2,8 @@
 # iOS covers it. gen-platforms.py fails on any Android setting listed in neither file, so a
 # new Android setting needs a decision here before either app builds.
 #
-#   nfb:<key>[,<key>]  NeoFreeBird's own setting does it (key as in its BHTManager)
+#   nfb:<key>[,<key>]  NeoFreeBird's own setting does it (key as in its BHTSettings registry; !key = inverted,
+#                      action: = the registry button with that action), shown at the Android row's place
 #   ios: <why>         iOS or the iOS port does it another way, or it has no iOS meaning
 #   android: <why>     Android plumbing: storage keys, section headers, X Android internals
 #   gap: <what>        missing on iOS for now
@@ -32,9 +33,9 @@ MISC_DISABLE_SCREENSHOT_DETECTION nfb:block_screenshot_detection
 MISC_HIDE_FAB                   nfb:hide_tweet_button
 MISC_HIDE_FAB_BTN               nfb:hide_tweet_button
 MISC_HIDE_VIEW_COUNT            nfb:hide_view_count
-MISC_ROUND_OFF_NUMBERS          nfb:show_unrounded_counts
+MISC_ROUND_OFF_NUMBERS          nfb:!show_unrounded_counts
 MISC_DEBUG_MENU                 nfb:flex_twitter
-MISC_QUICK_SETTINGS_BUTTON      ios: X for iOS's side menu is SwiftUI built from Swift-only items (no entry can be added); Piko and NeoFreeBird are the first rows of X's own Settings (PikoSettingsEntry.m), and long-pressing the bird at the top of Home opens NeoFreeBird's settings
+MISC_QUICK_SETTINGS_BUTTON      ios: X for iOS's side menu is SwiftUI built from Swift-only items (no entry can be added); Piko is the first row of X's own Settings (PikoSettingsEntry.m), and long-pressing the bird at the top of Home opens it too
 MISC_PAUSE_SEARCH_SUGGESTIONS   nfb:no_history
 MISC_FEATURE_FLAGS              android: X Android feature switches (iOS: NeoFreeBird's Debug page)
 MISC_FEATURE_FLAGS_SEARCH       android: X Android feature switches
@@ -57,11 +58,11 @@ TIMELINE_ENABLE_VID_AUTO_ADVANCE ios: X for iOS's immersive player already moves
 TIMELINE_SHOW_SENSITIVE_MEDIA   nfb:disable_sensitive_tweet_warnings
 # Premium
 PREMIUM_UNDO_POSTS              nfb:undo_tweet_timeout
-PREMIUM_NAVBAR                  nfb:tab_bar_theming
+PREMIUM_NAVBAR                  nfb:showCustomTabBarVC:
 # Customise
-CUSTOM_TIMELINE_TABS            nfb:hide_custom_timelines
+CUSTOM_TIMELINE_TABS            gap: hiding the For You or Following tab; NeoFreeBird only hides pinned lists (hide_custom_timelines, in Timeline)
 CUSTOM_DEF_REPLY_SORTING        nfb:default_reply_sort
-REPLY_SORTING_LAST_FILTER       nfb:reply_sorting
+REPLY_SORTING_LAST_FILTER       ios: Android's remembered sort; iOS sets the sort X opens with via NeoFreeBird's default reply sort (Customisation)
 CUSTOM_POST_FONT_SIZE           ios: iOS Dynamic Type (no font settings on iOS)
 CHANGE_APP_ICON                 ios: NeoFreeBird's App Icon page
 # Native features

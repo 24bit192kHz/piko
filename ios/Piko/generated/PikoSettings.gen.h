@@ -13,5 +13,11 @@ FOUNDATION_EXPORT void PikoSettingsRegisterDefaults(NSUserDefaults *defaults);
 /// (a multi-select row also has @"options": @[@[value, label]], its value an array of values),
 /// the same sections, rows and order as the Android app, limited to what the iOS app does.
 FOUNDATION_EXPORT NSArray<NSDictionary *> *PikoSettingsLayout(void);
+/// Android's settings root: @[@{@"title", @"summary" (optional), @"icon" (Android's), @"sections": @[method]}],
+/// one category per row; a category's screen holds the layout sections whose @"section" is listed.
+FOUNDATION_EXPORT NSArray<NSDictionary *> *PikoSettingsRoot(void);
+/// Android settings NeoFreeBird does on iOS (spec/ios-parity.txt nfb:): Android key → @[NeoFreeBird key,
+/// "!key" (inverted) or "action:" (a NeoFreeBird button)]. Their rows carry the same list as @"nfb".
+FOUNDATION_EXPORT NSDictionary<NSString *, NSArray<NSString *> *> *PikoSettingsNFB(void);
 /// The core's settings JSON (the spec's settings; the derived ones are added by the caller).
 FOUNDATION_EXPORT NSMutableDictionary *PikoCoreConfig(NSUserDefaults *defaults);

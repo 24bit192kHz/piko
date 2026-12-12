@@ -1,7 +1,7 @@
 From 81a6c0f5253a285426720c651873856a4023ec1e Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 01/10] Piko: release build on Linux, FFmpeg loaded on first
+Subject: [PATCH 01/11] Piko: release build on Linux, FFmpeg loaded on first
  use, faster launch hooks
 
 - build-fast.sh: BHTwitter as a release build (-Os, stripped) with Theos on Linux
@@ -301,7 +301,7 @@ index 9b50d41..4d96178 100644
 From 8560d90ec5a69f8cab9e9c3125503db5d72333e6 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 02/10] build-fast.sh: own xcrun stand-in, OpenSSL pinned to
+Subject: [PATCH 02/11] build-fast.sh: own xcrun stand-in, OpenSSL pinned to
  openssl-3.6.5
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -351,7 +351,7 @@ index f2e67ec..6d2e820 100755
 From 598c03edbf4fe32012cfbc2360e10502638a54a7 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 03/10] Piko: own MSHookMessageEx, shared header globals, safer
+Subject: [PATCH 03/11] Piko: own MSHookMessageEx, shared header globals, safer
  FFmpeg loading
 
 - BHTHook.m: MSHookMessageEx on the ObjC runtime; with -ignore_auto_link CydiaSubstrate (ElleKit) is not linked
@@ -1076,7 +1076,7 @@ index 2ae11ba..59446fa 100644
 From 85943cff55e95598b760753fab4d033487e1b5cf Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 04/10] Harden raw Swift buffer reads, pin the FFmpeg archive
+Subject: [PATCH 04/11] Harden raw Swift buffer reads, pin the FFmpeg archive
 
 RemovePromotedImmersiveCards keeps the coordinator alive while its array
 buffer is edited and stops on a nil or bridged buffer (was a crash on an
@@ -1207,7 +1207,7 @@ index 6290445..1113d5c 100644
 From 35526084ad1f169702c957d2594e23a6dd456d64 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 05/10] build-fast.sh: pin OpenSSL to the tag's commit, not the
+Subject: [PATCH 05/11] build-fast.sh: pin OpenSSL to the tag's commit, not the
  tag object
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -1235,7 +1235,7 @@ index c4035a7..73403cb 100755
 From 5ff57552c5ec7987641424da69e5cf7ebdab9f90 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 06/10] build-fast.sh: create Theos's build session file for
+Subject: [PATCH 06/11] build-fast.sh: create Theos's build session file for
  named targets
 
 Theos makes .theos/build_session only as a prerequisite of `make all`; a
@@ -1268,7 +1268,7 @@ index 73403cb..403f537 100755
 From a27ab4f87df61c1d7595cbde1a0366ec5d37c343 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 07/10] Confirmations without FLEX, Debug mode loads FLEX
+Subject: [PATCH 07/11] Confirmations without FLEX, Debug mode loads FLEX
  itself, small fixes
 
 FLEX is only loaded in Debug mode in a Piko IPA, so ShowConfirmation's
@@ -1436,7 +1436,7 @@ index 7da1e15..2c15518 100644
 From f3a4a7da0c1cadbb06631b035155d532c1a38cd9 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 00:57:08 +0300
-Subject: [PATCH 08/10] Yes/No labels of the confirmation alert in de, id, sv
+Subject: [PATCH 08/11] Yes/No labels of the confirmation alert in de, id, sv
  and uk
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -1494,7 +1494,7 @@ index 9831875..8308b04 100644
 From d86ba58675f71c0980a1218060ab8eb5535599e1 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 01:19:49 +0300
-Subject: [PATCH 09/10] No build-machine paths in BHTFFmpeg: neutral OpenSSL
+Subject: [PATCH 09/11] No build-machine paths in BHTFFmpeg: neutral OpenSSL
  dirs, FFmpeg banner, file prefix maps
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -1594,7 +1594,7 @@ index a57599b..31f7a1c 100755
 From c232be1ba2a99e3b2dbd85325bd30465d92f77a0 Mon Sep 17 00:00:00 2001
 From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 01:33:54 +0300
-Subject: [PATCH 10/10] FFmpeg banner: toolchain paths too
+Subject: [PATCH 10/11] FFmpeg banner: toolchain paths too
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -1630,6 +1630,54 @@ index 31f7a1c..b9c4dce 100755
      make -j"$JOBS"
      make install
      # Keep the tree for config.h (the kit build needs it), drop the objects.
+-- 
+2.56.1
+
+
+From fdf7c78e71c536d9f04edbbb9490c3512d0a4f33 Mon Sep 17 00:00:00 2001
+From: 24bit192kHz <118996408+24bit192kHz@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 02:45:25 +0300
+Subject: [PATCH 11/11] Settings pages: setToggleKey:on: for hosts that show a
+ page's settings in their own screen
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/Settings/ModernSettingsPageViewController.h | 5 +++++
+ src/Settings/ModernSettingsPageViewController.m | 7 +++++++
+ 2 files changed, 12 insertions(+)
+
+diff --git a/src/Settings/ModernSettingsPageViewController.h b/src/Settings/ModernSettingsPageViewController.h
+index 0fde4c5..d85c98c 100644
+--- a/src/Settings/ModernSettingsPageViewController.h
++++ b/src/Settings/ModernSettingsPageViewController.h
+@@ -33,4 +33,9 @@
+ - (void)updateVisibleToggles;
+ - (void)switchChanged:(UISwitch*)sender;
+ 
++// Sets a switch as if the user had flipped it on this page: stores the value and
++// runs whatever the page does on the change. For hosts that show the page's
++// settings in their own screen (Piko).
++- (void)setToggleKey:(NSString*)key on:(BOOL)on;
++
+ @end
+diff --git a/src/Settings/ModernSettingsPageViewController.m b/src/Settings/ModernSettingsPageViewController.m
+index 91418a1..6669b6b 100644
+--- a/src/Settings/ModernSettingsPageViewController.m
++++ b/src/Settings/ModernSettingsPageViewController.m
+@@ -273,6 +273,13 @@
+     }
+ }
+ 
++- (void)setToggleKey:(NSString*)key on:(BOOL)on {
++    UISwitch* toggle = [[UISwitch alloc] init];
++    toggle.on = on;
++    objc_setAssociatedObject(toggle, @"prefKey", key, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    [self switchChanged:toggle];
++}
++
+ - (void)updateAndAnimateChangesForKey:(NSString*)key {
+     NSArray* oldVisibleToggles = self.visibleToggles;
+     [self updateVisibleToggles];
 -- 
 2.56.1
 

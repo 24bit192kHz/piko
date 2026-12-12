@@ -1,7 +1,8 @@
-// "Piko" and "NeoFreeBird" at the top of X's own settings, as Piko for Android puts its entry there. X 12.50's
-// settings root is the Swift XSettings.SettingsListViewController (a UITableView of XDesignSystem.ListRow cells with a
-// Swift data source), which NeoFreeBird's hooks on T1SettingsViewController no longer reach. The two rows are the
-// table's header view, drawn like X's rows (font, colour and chevron taken from one of them).
+// "Piko" at the top of X's own settings, as Piko for Android puts its entry there. X 12.50's settings root is the
+// Swift XSettings.SettingsListViewController (a UITableView of XDesignSystem.ListRow cells with a Swift data source),
+// which NeoFreeBird's hooks on T1SettingsViewController no longer reach. The row is the table's header view, drawn
+// like X's rows (font, colour and chevron taken from one of them). NeoFreeBird's own ways into its settings (the
+// long press on the bird, its old settings row) open Piko's too: there is one settings screen.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -51,14 +52,6 @@ static UIImage *PSEIcon(NSString *name, UIColor *color) {
     SEL sel = NSSelectorFromString(@"tfn_vectorImageNamed:fitsSize:fillColor:");
     if (![UIImage respondsToSelector:sel]) return nil;
     return ((UIImage * (*)(id, SEL, NSString *, CGSize, UIColor *)) objc_msgSend)(UIImage.class, sel, name, CGSizeMake(24, 24), color);
-}
-
-static id PSEAccount(void) {
-    Class host = objc_getClass("T1HostViewController");
-    if (![host respondsToSelector:NSSelectorFromString(@"sharedHostViewController")]) return nil;
-    id h = ((id (*)(id, SEL))objc_msgSend)(host, NSSelectorFromString(@"sharedHostViewController"));
-    return [h respondsToSelector:NSSelectorFromString(@"currentAccount")]
-        ? ((id (*)(id, SEL))objc_msgSend)(h, NSSelectorFromString(@"currentAccount")) : nil;
 }
 
 static void PSEPush(UIViewController *from, UIViewController *vc) {
@@ -137,15 +130,7 @@ static void PSEInstall(UIViewController *vc) {
     PikoSettingsEntryRow *piko = PSERow(@"Piko", PSEIcon(@"settings_stroke", model.textColor) ?: [UIImage systemImageNamed:@"gearshape"],
                                         model, chevron, chevronTint);
     piko.action = ^{ PSEPush(weakVC, [PikoSettingsViewController new]); };
-    NSMutableArray<PikoSettingsEntryRow *> *rows = [NSMutableArray arrayWithObject:piko];
-    Class bht = objc_getClass("BHTManager");
-    SEL make = NSSelectorFromString(@"BHTSettingsWithAccount:");
-    if ([bht respondsToSelector:make]) {
-        PikoSettingsEntryRow *nfb = PSERow(@"NeoFreeBird", PSEIcon(@"twitter", model.textColor) ?: [UIImage systemImageNamed:@"bird"],
-                                           model, chevron, chevronTint);
-        nfb.action = ^{ PSEPush(weakVC, ((UIViewController * (*)(id, SEL, id)) objc_msgSend)(bht, make, PSEAccount())); };
-        [rows addObject:nfb];
-    }
+    NSArray<PikoSettingsEntryRow *> *rows = @[ piko ];
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, kRowHeight * rows.count)];
     [rows enumerateObjectsUsingBlock:^(PikoSettingsEntryRow *row, NSUInteger i, BOOL *stop) {
         row.frame = CGRectMake(0, kRowHeight * i, header.bounds.size.width, kRowHeight);
@@ -162,7 +147,16 @@ static void PSELayout(UIViewController *self, SEL _cmd) {
     PSEInstall(self);
 }
 
+static UIViewController *PSENFBSettings(__unused id cls, __unused SEL _cmd, __unused id account) {
+    return [PikoSettingsViewController new];
+}
+
 __attribute__((constructor)) static void PikoSettingsEntryInit(void) {
     Class list = PSEListClass();
     if (list) MSHookMessageEx(list, @selector(viewDidLayoutSubviews), (IMP)PSELayout, (IMP *)&PSEOrigLayout);
+    // NeoFreeBird's image may load after this one: hook it once every image is in.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        Class bht = objc_getClass("BHTManager");
+        if (bht) MSHookMessageEx(object_getClass(bht), NSSelectorFromString(@"BHTSettingsWithAccount:"), (IMP)PSENFBSettings, NULL);
+    });
 }
