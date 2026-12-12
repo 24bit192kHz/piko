@@ -11,9 +11,7 @@
 # Downloads
 VID_PUBLIC_FOLDER               ios: downloads go to Photos (no top-level folders there); the subfolder is a Photos album
 VID_MEDIA_HANDLE                ios: Photos has no file names
-VID_NATIVE_DOWNLOADER_FILENAME  ios: Photos has no file names
-EXTERNAL_DOWNLOADER             android: hands links to another Android app
-EXTERNAL_DOWNLOADER_PACKAGE_NAME android: hands links to another Android app
+EXTERNAL_DOWNLOADER_PACKAGE_NAME ios: iOS has no package names; the share sheet the item opens picks the downloader app
 VID_NATIVE_DOWNLOADER           nfb:download_videos
 VID_NATIVE_DOWNLOADER_AUTODOWNLOAD_HIGHEST_VIDEO_RES nfb:download_highest_quality
 VID_NATIVE_DOWNLOADER_SHOW_DOWNLOAD_ICON nfb:download_videos

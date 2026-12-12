@@ -323,6 +323,23 @@ NSArray *PikoPostMenuItems(PikoPost *post) {
                 });
             })];
     }
+    // EXTERNAL_DOWNLOADER: Android hands the post link to a chosen app; iOS has no package names, so the system
+    // share sheet comes up with the link and the downloader app is picked there.
+    if ([d boolForKey:@"external_downloader"] && post.statusID > 0 && !PPHidden(@"piko_pref_external_downloader_text")) {
+        NSString *domain = [[d stringForKey:@"sharing_domain"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        NSString *link = [NSString stringWithFormat:@"https://%@/%@/status/%lld", domain.length ? domain : @"x.com",
+                                                    post.handle.length ? post.handle : @"i", post.statusID];
+        [items addObject:PPItem(@"piko_pref_external_downloader_text", @"square.and.arrow.down.on.square", ^{
+            PPAfterSheet(^{
+                UIViewController *top = PPTop();
+                UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[ [NSURL URLWithString:link] ]
+                                                                                   applicationActivities:nil];
+                share.popoverPresentationController.sourceView = top.view;
+                share.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMaxY(top.view.bounds), 1, 1);
+                [top presentViewController:share animated:YES completion:nil];
+            });
+        })];
+    }
     if ([d boolForKey:@"native_translator"] && post.text.length && !PPHidden(@"piko_title_native_translator")) {
         PikoPost *p = post;
         NSString *title = PPX(@"XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings", @"TRANSLATION_BUTTON_TITLE")

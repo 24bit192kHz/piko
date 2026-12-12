@@ -6,6 +6,8 @@
 #import <Photos/Photos.h>
 #import <objc/runtime.h>
 #import "PikoBridge.h"
+#import "PikoMenu.h"
+#import "PikoAlbum.h"
 
 static void (*PAOrigSave)(id, SEL, NSURL *);
 static void (*PAOrigSaveGIF)(id, SEL, NSURL *);
@@ -25,13 +27,88 @@ static PHAssetCollection *PAAlbum(NSString *name) {
     return created ? [PHAssetCollection fetchAssetCollectionsWithLocalIdentifiers:@[ created ] options:nil].firstObject : nil;
 }
 
-/// YES when saved into the album (with the asset); NO to leave it to NeoFreeBird.
-static BOOL PASaveInAlbum(NSURL *url, BOOL video) {
+#pragma mark - File names (VID_NATIVE_DOWNLOADER_FILENAME)
+
+// Android names a download after its post (NativeDownloader.generateFileName); Photos keeps a file's name as the
+// asset's original file name (shown when it is exported, shared or AirDropped), and the share sheet path saves the
+// file under it. The post is the one a Piko download button or menu item started from (NeoFreeBird's own buttons
+// keep their names).
+static NSString *gPAName;
+static CFAbsoluteTime gPAAt;
+static NSInteger gPASaved;
+
+static id PAValue(id obj, NSString *key) {
+    @try { return obj && key ? [obj valueForKey:key] : nil; } @catch (__unused NSException *e) { return nil; }
+}
+
+void PikoDownloadFrom(id viewModel) {
+    PikoPost *post = PikoPostFromViewModel(viewModel);
+    NSString *sid = post.statusID ? [NSString stringWithFormat:@"%lld", post.statusID] : nil;
+    NSString *name = nil;
+    switch ([[PikoDefaults() stringForKey:@"vid_native_downloader_filename"] integerValue]) {
+        case 1: name = post.handle.length && sid ? [NSString stringWithFormat:@"%@_%@", post.handle, sid] : sid; break;
+        case 2: {
+            id shown = PAValue(viewModel, @"representedStatus") ?: viewModel;
+            NSString *full = nil;
+            for (NSString *k in @[ @"fromUserFullName", @"fromUserDisplayName" ]) {
+                id v = PAValue(shown, k);
+                if ([v isKindOfClass:NSString.class] && [v length]) { full = v; break; }
+            }
+            name = full && sid ? [NSString stringWithFormat:@"%@_%@", full, sid] : sid;
+            break;
+        }
+        case 3: name = post.authorID && sid ? [NSString stringWithFormat:@"%lld_%@", post.authorID, sid] : sid; break;
+        case 5: {
+            NSDateFormatter *f = [NSDateFormatter new];
+            f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+            f.dateFormat = @"yyyyMMdd_HHmmss";
+            name = [f stringFromDate:NSDate.date];
+            break;
+        }
+        default: name = sid; break;
+    }
+    // what a file name can't hold
+    NSCharacterSet *bad = [NSCharacterSet characterSetWithCharactersInString:@"/\\:?*\"<>|\n\r\t"];
+    name = [[name componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@"_"];
+    @synchronized (PikoDefaults()) {
+        gPAName = name.length ? name : nil;
+        gPAAt = CFAbsoluteTimeGetCurrent();
+        gPASaved = 0;
+    }
+}
+
+NSURL *PikoDownloadNamed(NSURL *file, NSUInteger index, NSUInteger count) {
+    NSString *name;
+    NSInteger n;
+    @synchronized (PikoDefaults()) {
+        if (!gPAName || CFAbsoluteTimeGetCurrent() - gPAAt > 600 || !file.isFileURL) return file;
+        name = gPAName;
+        n = count > 1 ? (NSInteger)index + 1 : ++gPASaved;  // Android: _1, _2 … when a post has several
+    }
+    if (count > 1 || n > 1) name = [NSString stringWithFormat:@"%@_%ld", name, (long)n];
+    NSString *ext = file.pathExtension.length ? file.pathExtension : @"mp4";
+    NSURL *dir = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"piko-dl-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+    NSURL *dst = [[dir URLByAppendingPathComponent:name] URLByAppendingPathExtension:ext];
+    if (![NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil] ||
+        ![NSFileManager.defaultManager moveItemAtURL:file toURL:dst error:nil])
+        return file;
+#ifdef PIKO_DEV
+    PikoMenuLog([NSString stringWithFormat:@"download: named %@", dst.lastPathComponent]);
+#endif
+    return dst;
+}
+
+PHAssetCollection *PikoDownloadAlbum(void) {
     NSString *name = [[PikoDefaults() stringForKey:@"vid_subfolder"]
         stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!name.length || [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite] != PHAuthorizationStatusAuthorized)
-        return NO;
-    PHAssetCollection *album = PAAlbum(name);
+        return nil;
+    return PAAlbum(name);
+}
+
+/// YES when saved into the album (with the asset); NO to leave it to NeoFreeBird.
+static BOOL PASaveInAlbum(NSURL *url, BOOL video) {
+    PHAssetCollection *album = PikoDownloadAlbum();
     if (!album) return NO;
     NSError *error = nil;
     BOOL ok = [PHPhotoLibrary.sharedPhotoLibrary performChangesAndWait:^{
@@ -44,9 +121,11 @@ static BOOL PASaveInAlbum(NSURL *url, BOOL video) {
 }
 
 static void PASave(id self, SEL _cmd, NSURL *url) {
+    url = PikoDownloadNamed(url, 0, 1);
     if (!PASaveInAlbum(url, YES)) PAOrigSave(self, _cmd, url);
 }
 static void PASaveGIF(id self, SEL _cmd, NSURL *url) {
+    url = PikoDownloadNamed(url, 0, 1);
     if (!PASaveInAlbum(url, NO)) PAOrigSaveGIF(self, _cmd, url);
 }
 

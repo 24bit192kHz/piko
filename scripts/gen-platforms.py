@@ -231,7 +231,7 @@ def parse_options():
     for line in IOS_OPTIONS.read_text().splitlines():
         line = line.split("#")[0].strip()
         if line:
-            setting, value, label = line.split()
+            setting, value, label = line.split(None, 2)
             out.setdefault(setting, []).append((value, label))
     return out
 

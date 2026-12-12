@@ -114,8 +114,8 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `VID_SUBFOLDER` | Download subfolder | piko: on the Piko screen |  |
 | `VID_MEDIA_HANDLE` | Download preference | ios: Photos has no file names |  |
 | `CUSTOM_SHARING_DOMAIN` | Custom sharing domain | nfb:sharing_domain |  |
-| `EXTERNAL_DOWNLOADER` | Enable external downloader | android: hands links to another Android app |  |
-| `EXTERNAL_DOWNLOADER_PACKAGE_NAME` | External downloader package name | android: hands links to another Android app |  |
+| `EXTERNAL_DOWNLOADER` | Enable external downloader | piko: on the Piko screen |  |
+| `EXTERNAL_DOWNLOADER_PACKAGE_NAME` | External downloader package name | ios: iOS has no package names; the share sheet the item opens picks the downloader app |  |
 | `MISC_BLOCK_UPDATE_SCREEN` | Block update screen | piko: on the Piko screen | partial 2026-12-10: on by default (m82) → the app launches and loads home as before; the out-of-date screen was not provoked on device (forcing restricted_client_shutdown could delete local data on the signed-in test install), so only the switch override and the skipped shutdown step are in place |
 | `MISC_FONT` | Disable chirp font | ios: always Apple's system font, Android's default (PikoFonts.x maps X's Chirp to it); no font setting (user choice) | pass 2026-12-11 (m156): before, the timeline's labels/buttons used Chirp UI VF 202601 (UILabel x52, UIButtonLabel x57…); after, all report .AppleSystemUIFont (UILabel x73, UIButtonLabel x65…), names bold, post text regular (Piko dev log) |
 | `MISC_DISABLE_SCREENSHOT_DETECTION` | Disable screenshot detection | nfb:block_screenshot_detection |  |
@@ -185,7 +185,7 @@ Kinds: **piko** on the Piko screen (shared core or a Piko hook), **nfb** NeoFree
 | `VID_NATIVE_DOWNLOADER_SHOW_VARIANTS_ICON` | Show variants icon | nfb:download_highest_quality |  |
 | `VID_INLINE_DOWNLOAD_BUTTON` | Show download button inline | piko: on the Piko screen | pass 2026-12-11 (m132): a download button last in every post's action bar on Home; on @e1eeu's video one tap downloads the highest quality (1.1 MB) straight to the save sheet ("Video sichern"); on a text post it says "No media found"; long press (m140) = Android's "Download all": text post → "No media found", a 2-photo post → "Download started" and both in Photos at full size, a video → its best mp4 in Photos (replaces NeoFreeBird's post-as-image gesture on this button only) |
 | `BROWSE_OBJECT` |  | android: internal |  |
-| `VID_NATIVE_DOWNLOADER_FILENAME` | Save filename pattern | ios: Photos has no file names |  |
+| `VID_NATIVE_DOWNLOADER_FILENAME` | Save filename pattern | piko: on the Piko screen |  |
 | `NATIVE_TRANSLATOR` | Enable native post translation | piko: on the Piko screen | pass 2026-12-10 (m84, defaults Google → English): share sheet of a German post shows "Übersetzung zeigen" (X's TRANSLATION_BUTTON_TITLE); tapping it shows "Original (Deutsch) übersetzt von Google translator" with "on December 31st A NRW Allstars track including a Kollegah part is released", OK and "Text kopieren"; Piko screen shows Translation providers "Google translator" and Translate to "Englisch", the language list (device languages, sorted) opens at the ticked choice. Google V2 and FxTwitter providers not tried on device |
 | `NATIVE_TRANSLATOR_PROVIDERS` | Translation providers | piko: on the Piko screen |  |
 | `NATIVE_TRANSLATOR_LANG` | Translate to | piko: on the Piko screen |  |

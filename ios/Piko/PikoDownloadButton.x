@@ -10,6 +10,7 @@
 #import <Photos/Photos.h>
 #import <objc/runtime.h>
 #import "PikoBridge.h"
+#import "PikoAlbum.h"
 #import "PikoMenu.h"
 
 @interface TTAStatusInlineActionButton : UIView
@@ -109,7 +110,8 @@ static void PDBSaveToPhotos(NSArray<NSArray *> *items) {
                 NSURL *dst = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:
                               [NSString stringWithFormat:@"piko-%@.%@", NSUUID.UUID.UUIDString, ext]];
                 if ([NSFileManager.defaultManager moveItemAtURL:loc toURL:dst error:nil]) {
-                    @synchronized(files) { files[i] = @[ dst, @(video) ]; }
+                    NSURL *named = PikoDownloadNamed(dst, i, items.count);
+                    @synchronized(files) { files[i] = @[ named, @(video) ]; }
                 }
             }
             dispatch_group_leave(group);
@@ -122,11 +124,15 @@ static void PDBSaveToPhotos(NSArray<NSArray *> *items) {
             PikoToast(PikoString(@"piko_pref_native_downloader_no_media"));
             return;
         }
+        PHAssetCollection *album = PikoDownloadAlbum();
         [PHPhotoLibrary.sharedPhotoLibrary performChanges:^{
+            NSMutableArray *added = [NSMutableArray array];
             for (NSArray *f in got) {
-                if ([f[1] boolValue]) [PHAssetChangeRequest creationRequestForAssetFromVideoAtFileURL:f[0]];
-                else [PHAssetChangeRequest creationRequestForAssetFromImageAtFileURL:f[0]];
+                PHAssetChangeRequest *r = [f[1] boolValue] ? [PHAssetChangeRequest creationRequestForAssetFromVideoAtFileURL:f[0]]
+                                                           : [PHAssetChangeRequest creationRequestForAssetFromImageAtFileURL:f[0]];
+                if (r.placeholderForCreatedAsset) [added addObject:r.placeholderForCreatedAsset];
             }
+            if (album && added.count) [[PHAssetCollectionChangeRequest changeRequestForAssetCollection:album] addAssets:added];
         } completionHandler:^(BOOL ok, __unused NSError *error) {
             for (NSArray *f in got) [NSFileManager.defaultManager removeItemAtURL:f[0] error:nil];
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -176,6 +182,7 @@ static void PDBDownloadAll(NSArray *media) {
 
 static BOOL PDBDownload(id viewModel, id owner) {
     NSArray *media = PDBMedia(viewModel);
+    PikoDownloadFrom(viewModel);
     NSMutableArray *videos = [NSMutableArray array];
     NSMutableArray<NSString *> *photos = [NSMutableArray array];
     for (id m in media) {
@@ -222,6 +229,7 @@ BOOL PikoDownloadPost(id viewModel) {
 - (void)didLongPressActionButton:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateBegan) return;
     [[UIImpactFeedbackGenerator new] impactOccurred];
+    PikoDownloadFrom(self.viewModel);
     PDBDownloadAll(PDBMedia(self.viewModel));
 }
 

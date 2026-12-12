@@ -42,6 +42,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"customisation_sidebar_tabs": @[@(PikoSettingString), @[@"Premium", @"Grok", @"Money", @"XLite", @"Jobs"]],
         @"customisation_timeline_tabs": @[@(PikoSettingString), @"show_both"],
         @"deleted_quotes": @[@(PikoSettingBool), @YES],
+        @"external_downloader": @[@(PikoSettingBool), @YES],
         @"hide_unfollowed_threads": @[@(PikoSettingBool), @YES],
         @"hide_withheld": @[@(PikoSettingBool), @YES],
         @"logging_response": @[@(PikoSettingBool), @NO],
@@ -86,6 +87,7 @@ NSDictionary<NSString *, NSArray *> *PikoSettingsAll(void) {
         @"timeline_show_source_label": @[@(PikoSettingBool), @NO],
         @"timeline_unshort_url": @[@(PikoSettingBool), @YES],
         @"vid_inline_download_button": @[@(PikoSettingBool), @YES],
+        @"vid_native_downloader_filename": @[@(PikoSettingString), @"0"],
         @"vid_native_downloader_show_copy_icon": @[@(PikoSettingBool), @YES],
         @"vid_subfolder": @[@(PikoSettingString), @"Twitter"],
         @"voice_note_cut_button": @[@(PikoSettingBool), @YES],
@@ -112,7 +114,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_enable_force_pip", @"desc": @"piko_pref_enable_force_pip_desc", @"key": @"premium_enable_force_pip"},
             @{@"kind": @(PikoRowButton), @"title": @"tab_customization_screen_title", @"desc": @"", @"key": @"premium_custom_navbar", @"nfb": @[@"showCustomTabBarVC:"]}]},
         @{@"section": @"Download", @"title": @"piko_title_download", @"rows": @[
-            @{@"kind": @(PikoRowText), @"title": @"piko_pref_download_folder", @"desc": @"piko_pref_download_folder_desc", @"key": @"vid_subfolder"}]},
+            @{@"kind": @(PikoRowText), @"title": @"piko_pref_download_folder", @"desc": @"piko_pref_download_folder_desc", @"key": @"vid_subfolder"},
+            @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_external_downloader_toggle", @"desc": @"", @"key": @"external_downloader"}]},
         @{@"section": @"Ads", @"title": @"piko_title_ads", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_promoted_posts", @"desc": @"", @"key": @"ads_hide_promoted_posts"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_hide_paid_partnership", @"desc": @"piko_pref_hide_paid_partnership_desc", @"key": @"ads_hide_paid_partnership"},
@@ -153,7 +156,8 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_native_downloader_autodownload_highest_video_res", @"desc": @"piko_pref_native_downloader_autodownload_highest_video_res_desc", @"key": @"vid_native_downloader_autodownload_highest_video_res", @"nfb": @[@"download_highest_quality"]},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_native_downloader_show_copy_icon", @"desc": @"", @"key": @"vid_native_downloader_show_copy_icon"},
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_native_downloader_inline_button", @"desc": @"piko_pref_native_downloader_inline_button_desc", @"key": @"vid_inline_download_button"},
-            @{@"kind": @(PikoRowText), @"title": @"piko_pref_download_folder", @"desc": @"piko_pref_download_folder_desc", @"key": @"vid_subfolder"}]},
+            @{@"kind": @(PikoRowText), @"title": @"piko_pref_download_folder", @"desc": @"piko_pref_download_folder_desc", @"key": @"vid_subfolder"},
+            @{@"kind": @(PikoRowList), @"title": @"piko_pref_native_downloader_filename_title", @"desc": @"", @"key": @"vid_native_downloader_filename", @"options": @[@[@"1", @"=username_tweetid"], @[@"2", @"=name_tweetid"], @[@"3", @"=userid_tweetid"], @[@"4", @"=tweetid"], @[@"5", @"=Current timestamp"]]}]},
         @{@"section": @"Native", @"title": @"piko_title_native_translator", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_native_translator_toggle", @"desc": @"", @"key": @"native_translator"},
             @{@"kind": @(PikoRowList), @"title": @"piko_native_translator_provider", @"desc": @"", @"key": @"native_translator_providers", @"options": @[@[@"0", @"piko_native_translator_google"], @[@"1", @"piko_native_translator_google_v2"], @[@"2", @"piko_native_translator_fxtwitter"]]},
@@ -170,7 +174,7 @@ NSArray<NSDictionary *> *PikoSettingsLayout(void) {
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_share_image_autocleanup", @"desc": @"piko_share_image_autocleanup_desc", @"key": @"share_image_autocleanup"}]},
         @{@"section": @"Native", @"title": @"piko_title_native_share_menu", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_native_share_menu_toggle", @"desc": @"", @"key": @"native_share_menu"},
-            @{@"kind": @(PikoRowMulti), @"title": @"piko_native_share_menu_items_to_hide", @"desc": @"", @"key": @"native_share_menu_to_hide", @"options": @[@[@"copy_tweet_link", @"x:T1Strings_T1Strings/COPY_LINK_ACTION_LABEL"], @[@"share_tweet_sheet_title", @"x:TwitterTweetAnatomy_TwitterTweetAnatomyStrings/SHARE_VIA_ACTION"], @[@"piko_share_image_instagram_stories", @"piko_share_image_instagram_stories"], @[@"piko_title_native_translator", @"x:XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings/TRANSLATION_BUTTON_TITLE"], @[@"piko_title_native_reader_mode", @"piko_title_native_reader_mode"]]}]},
+            @{@"kind": @(PikoRowMulti), @"title": @"piko_native_share_menu_items_to_hide", @"desc": @"", @"key": @"native_share_menu_to_hide", @"options": @[@[@"copy_tweet_link", @"x:T1Strings_T1Strings/COPY_LINK_ACTION_LABEL"], @[@"share_tweet_sheet_title", @"x:TwitterTweetAnatomy_TwitterTweetAnatomyStrings/SHARE_VIA_ACTION"], @[@"piko_share_image_instagram_stories", @"piko_share_image_instagram_stories"], @[@"piko_title_native_translator", @"x:XServiceLibraries.framework/TwitterSharedStrings_TwitterSharedStrings/TRANSLATION_BUTTON_TITLE"], @[@"piko_title_native_reader_mode", @"piko_title_native_reader_mode"], @[@"piko_pref_external_downloader_text", @"piko_pref_external_downloader_text"]]}]},
         @{@"section": @"Misc", @"title": @"piko_title_misc", @"rows": @[
             @{@"kind": @(PikoRowSwitch), @"title": @"piko_pref_auto_update", @"desc": @"piko_pref_auto_update_desc", @"key": @"auto_update"},
             @{@"kind": @(PikoRowButton), @"title": @"piko_pref_update_check_now", @"desc": @"piko_pref_update_check_now_desc", @"key": @"update_check_now"},
