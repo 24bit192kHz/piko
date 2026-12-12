@@ -131,9 +131,29 @@ static NSArray<NSArray<NSString *> *> *PikoRowOptions(NSDictionary *row) {
 
 void PikoReaderClearCache(void);
 
+static NSString *const PikoValueMark = @"\u2063";
+
 static NSString *PikoAppend(NSString *desc, NSString *value) {
     if (!value.length) return desc;
-    return desc.length ? [NSString stringWithFormat:@"%@\n\n%@", desc, value] : value;
+    return [NSString stringWithFormat:@"%@%@%@", desc ?: @"", desc.length ? @"\n" : @"", [PikoValueMark stringByAppendingString:value]];
+}
+
+/// The summary with the row's current value (after PikoValueMark) on its own line in the tint colour, so it reads as
+/// the value rather than as a stray label (as Android's preference summary sets it apart).
+static id PikoSummary(NSString *desc, UIColor *tint) {
+    NSRange mark = [desc rangeOfString:PikoValueMark options:NSBackwardsSearch];
+    if (mark.location == NSNotFound) return desc;
+    UIFont *plain = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:desc attributes:@{
+        NSFontAttributeName : plain,
+        NSForegroundColorAttributeName : UIColor.secondaryLabelColor }];
+    NSUInteger from = NSMaxRange(mark);
+    UIFontDescriptor *bd = [plain.fontDescriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitBold];
+    UIFont *bold = (bd ? [UIFont fontWithDescriptor:bd size:0] : nil) ?: plain;
+    [a addAttributes:@{ NSForegroundColorAttributeName : tint ?: UIColor.systemBlueColor, NSFontAttributeName : bold }
+               range:NSMakeRange(from, desc.length - from)];
+    [a deleteCharactersInRange:mark];
+    return a;
 }
 
 /// Android's category icons (ic_vector_<name>) are X for iOS's vector images of the same name.
@@ -188,6 +208,8 @@ static UIImage *PikoCategoryIcon(NSString *android) {
     _search.searchBar.searchBarStyle = UISearchBarStyleMinimal;
     [_search.searchBar sizeToFit];
     self.tableView.tableHeaderView = _search.searchBar;
+    // X's floating compose button stays over the settings on iPad (split view): room so the last rows clear it.
+    self.tableView.contentInset = UIEdgeInsetsMake(0, 0, 96, 0);
     self.definesPresentationContext = YES;
 }
 
@@ -389,9 +411,11 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
         }
         cell.accessibilityIdentifier = key;
     }
-    cell.detailTextLabel.text = desc;
-    cell.detailTextLabel.numberOfLines = 0;
     cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    id summary = PikoSummary(desc, self.view.tintColor);
+    if ([summary isKindOfClass:NSAttributedString.class]) cell.detailTextLabel.attributedText = summary;
+    else cell.detailTextLabel.text = summary;
+    cell.detailTextLabel.numberOfLines = 0;
     return cell;
 }
 
@@ -592,3 +616,16 @@ static NSDictionary *PikoResolve(NSDictionary *row) {
 }
 
 @end
+
+#ifdef PIKO_DEV
+// Dev builds: an uncaught exception's reason and stack go to Documents/piko-crash.txt before the app dies.
+static void PikoDevException(NSException *e) {
+    NSString *dir = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *text = [NSString stringWithFormat:@"%@\n%@: %@\n%@\n", NSDate.date, e.name, e.reason,
+                      [e.callStackSymbols componentsJoinedByString:@"\n"]];
+    [text writeToFile:[dir stringByAppendingPathComponent:@"piko-crash.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+__attribute__((constructor)) static void PikoDevExceptionInit(void) {
+    NSSetUncaughtExceptionHandler(PikoDevException);
+}
+#endif
