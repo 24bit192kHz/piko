@@ -234,6 +234,8 @@ static NSArray *PTSidebarClaim(NSArray *panels) {
 // X for iOS limits its tab entries to the bar's capacity in -_t1_tabEntriesLimitedToBottomCapacity:;
 // the hidden ones leave before that, so the rest move up. Home always stays. X for Android has no profile
 // tab (the profile is in the side menu), so X for iOS's (panel 8, the picture at the right) always goes.
+// X for iOS also shows a Communities tab (panel 9) where X for Android shows none, so while the setting was
+// never changed it goes too; once the user picks tabs, their list decides.
 static NSSet<NSNumber *> *PTNavbarHidden(void) {
     static NSDictionary<NSString *, NSNumber *> *map;
     static dispatch_once_t once;
@@ -242,6 +244,7 @@ static NSSet<NSNumber *> *PTNavbarHidden(void) {
                 @"BOOKMARKS": @6, @"DMS": @4, @"X_CHAT": @4, @"GROK": @14, @"MEDIA_TAB": @26};
     });
     NSMutableSet *ids = [NSMutableSet setWithObject:@8];
+    if (![PikoDefaults() persistentDomainForName:@"piko"][@"customisation_navbar_tabs"]) [ids addObject:@9];
     for (NSString *name in PTChosen(@"customisation_navbar_tabs")) {
         NSNumber *n = map[[[name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] uppercaseString]];
         if (n) [ids addObject:n];
